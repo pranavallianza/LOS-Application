@@ -27,6 +27,7 @@ function getRequestHeaders() {
 }
 
 async function requestLookupApi(path, options = {}) {
+<<<<<<< HEAD
   try {
     const response = await axios({
       method: options.method || "GET",
@@ -37,6 +38,24 @@ async function requestLookupApi(path, options = {}) {
       headers: getRequestHeaders(),
     });
     const result = response.data;
+=======
+  const { params, ...fetchOptions } = options;
+  const url = new URL(`${API_V1_URL}${path}`, window.location.origin);
+  if (params && typeof params === 'object') {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+    });
+  }
+
+  const response = await fetch(url.toString(), {
+    ...fetchOptions,
+    headers: getRequestHeaders(),
+    cache: "no-store",
+  });
+  console.log(`Lookup API request to ${path} returned status ${response.status}`);
+  console.log(response, "ad");
+  console.log(options, "options");
+>>>>>>> 27f4e79e120119f74452ccabfd520d85f57b4b93
 
     if (result?.success === false) {
       throw new Error(result.message || result.error || "The lookup request failed.");
@@ -78,6 +97,23 @@ function toDisplayStatus(status, isActive = true) {
 //     subLookups: [],
 //   }));
 // }
+
+export async function fetchLookups(params = {}, signal) {
+  const result = await requestLookupApi("/lookups", {
+    method: "GET",
+    params: {
+      search: params.search ?? "",
+      status: params.status ?? "ALL",
+    },
+    signal,
+  });
+
+  if (!Array.isArray(result?.data)) {
+    throw new Error("The lookup service returned an unsupported lookup list.");
+  }
+
+  return result.data;
+}
 
 export async function getLookupTypes(signal) {
   const result = await requestLookupApi("/lookups", {
