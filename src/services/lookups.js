@@ -119,7 +119,16 @@ export async function getLookupTypes(signal) {
     description: lookup.description ?? "",
     status: toDisplayStatus(lookup.status, lookup.isActive),
     isFixed: Boolean(lookup.isFixed),
-    subLookups: [],
+    subLookups: Array.isArray(lookup.subLookups)
+      ? lookup.subLookups.map((option, index) => ({
+          id: option.id ?? option.code ?? `${lookup.code}-${index}`,
+          code: option.code ?? option.sub_lookup_code ?? "",
+          name: option.name ?? option.description ?? option.code ?? "",
+          description: option.description ?? option.name ?? "",
+          status: toDisplayStatus(option.status, option.isActive),
+          displayOrder: option.displayOrder ?? option.display_order ?? index + 1,
+        }))
+      : [],
   }));
 }
 

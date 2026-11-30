@@ -19,7 +19,7 @@ export default function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
-  const [tempSessionToken, setTempSessionToken] = useState("");
+  const [tempToken, setTempToken] = useState("");
   const [devOtp, setDevOtp] = useState("");
   const [otp, setOtp] = useState("");
   const otpInputRefs = useRef([]);
@@ -83,16 +83,21 @@ export default function LoginForm() {
 
     try {
       if (otpStep) {
-        const response = await verifyOtp({ tempSessionToken, otp: otp.replace(/\D/g, "") });
+        const response = await verifyOtp({
+          email,
+          tempToken,
+          otp: otp.replace(/\D/g, ""),
+        });
         window.localStorage.setItem("authData", JSON.stringify(response.data));
       } else {
         const response = await login({ email, password });
-        if (response.data?.otpRequired) {
-          if (!response.data.tempSessionToken) {
-            throw new Error("The login response did not include a temporary session token");
+        const returnedTempToken = response.data?.tempToken;
+        if (response.data?.otpRequired || returnedTempToken) {
+          if (!returnedTempToken) {
+            throw new Error("The login response did not include a temporary token");
           }
 
-          setTempSessionToken(response.data.tempSessionToken);
+          setTempToken(returnedTempToken);
           const returnedDevOtp = response.data.devOtp;
           const visibleDevOtp =
             typeof returnedDevOtp === "string" ||
@@ -317,7 +322,7 @@ export default function LoginForm() {
                   type="button"
                   onClick={() => {
                     setOtpStep(false);
-                    setTempSessionToken("");
+                    setTempToken("");
                     setDevOtp("");
                     setOtp("");
                     setError("");
