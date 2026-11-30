@@ -28,6 +28,9 @@ function getRequestHeaders() {
 
 async function requestLookupApi(path, options = {}) {
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> d4d408cad5791905d89c3c1d767b8bc4ff23f80a
   try {
     const response = await axios({
       method: options.method || "GET",
@@ -38,6 +41,7 @@ async function requestLookupApi(path, options = {}) {
       headers: getRequestHeaders(),
     });
     const result = response.data;
+<<<<<<< HEAD
 =======
   const { params, ...fetchOptions } = options;
   const url = new URL(`${API_V1_URL}${path}`, window.location.origin);
@@ -56,6 +60,8 @@ async function requestLookupApi(path, options = {}) {
   console.log(response, "ad");
   console.log(options, "options");
 >>>>>>> 27f4e79e120119f74452ccabfd520d85f57b4b93
+=======
+>>>>>>> d4d408cad5791905d89c3c1d767b8bc4ff23f80a
 
     if (result?.success === false) {
       throw new Error(result.message || result.error || "The lookup request failed.");

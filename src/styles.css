@@ -2750,7 +2750,7 @@ td strong {
 .customer-onboarding-stepper .customer-onboarding-step.active .loan-step-bubble {
   box-shadow: none;
 }
-.customer-onboarding-stepper .customer-onboarding-step.complete {
+.customer-onboarding-stepper .customer-onboarding-step.complete.active {
   border-color: #c8e5d2;
   background: #e7f5ec;
   color: #245c47;
@@ -2817,6 +2817,10 @@ td strong {
 }
 .customer-onboarding-shell .name-four-col {
   grid-template-columns: 90px repeat(3, minmax(0, 1fr));
+}
+.customer-onboarding-shell .customer-title-row,
+.customer-onboarding-shell .customer-identity-row {
+  grid-template-columns: 130px repeat(3, minmax(0, 1fr));
 }
 .customer-onboarding-shell .personal-dob-field {
   grid-column: span 2;
