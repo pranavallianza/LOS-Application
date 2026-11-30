@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -23,32 +23,126 @@ import {
 } from 'lucide-react';
 import AppShell from '../../../components/AppShell';
 import LeadDatePicker from '../../../components/LeadDatePicker';
-import { api } from '../../../services/api.js';
 import {
   getRetailCustomerOnboardingLead,
   getRetailCustomerOnboardingLeads,
 } from '../../../services/retail_customer_onboarding';
+import { getBankBranches } from '../../../services/bank_branch';
 import {
   createIndividualCustomer,
+  getIndividualCustomer,
   getIndividualCustomerDocuments,
   getIndividualCustomers,
+  updateIndividualCustomer,
 } from '../../../services/individual_customer_onboarding.js';
 import { getLookupTypes } from '../../../services/lookups.js';
 import {
   createCustomerRecord,
-  getCustomerLoanHistory,
   normalizeCustomerType,
   readCustomerRecords,
   writeCustomerRecords,
 } from '../../../services/customerStorage';
 
-function createCustomerId(records) {
-  let id;
-  do {
-    const suffix = String(Math.floor(Math.random() * 100000)).padStart(5, '0');
-    id = `CUS-${new Date().getFullYear()}-${suffix}`;
-  } while (records.some((record) => record.id === id));
-  return id;
+function getCustomerResponseData(result) {
+  const data = result?.data && !Array.isArray(result.data) ? result.data : result;
+  return data?.customer ?? data;
+}
+
+function getCustomerCode(customer) {
+  return customer?.customerCode
+    ?? customer?.customer_code
+    ?? customer?.code
+    ?? customer?.id
+    ?? '';
+}
+
+function getCustomerFormData(customer) {
+  const savedForm = customer.onboardingForm && typeof customer.onboardingForm === 'object'
+    ? customer.onboardingForm
+    : customer.formData && typeof customer.formData === 'object'
+      ? customer.formData
+      : customer;
+  const personal = savedForm.personal || {};
+  const identity = savedForm.identity || {};
+  const family = savedForm.family || {};
+  const address = savedForm.address || {};
+  const employment = savedForm.employment || {};
+  const income = savedForm.income || {};
+  const bank = savedForm.bank || {};
+
+  return {
+    ...savedForm,
+    branchId: String(savedForm.branchId ?? ''),
+    branch: savedForm.branchName ?? savedForm.branch ?? '',
+    leadId: savedForm.leadId ?? '',
+    title: personal.title ?? savedForm.title ?? '',
+    fullName: personal.firstName ?? savedForm.fullName ?? '',
+    middleName: personal.middleName ?? savedForm.middleName ?? '',
+    lastName: personal.lastName ?? savedForm.lastName ?? '',
+    dob: personal.dob ?? savedForm.dob ?? '',
+    gender: personal.gender ?? savedForm.gender ?? '',
+    maritalStatus: personal.maritalStatus ?? savedForm.maritalStatus ?? '',
+    customerType: personal.customerType ?? savedForm.customerType ?? '',
+    kycStatus: personal.kycStatus ?? savedForm.kycStatus ?? '',
+    occupation: personal.occupation ?? savedForm.occupation ?? '',
+    mobileNo: personal.mobile ?? savedForm.mobileNo ?? '',
+    alternateContact: personal.alternateContact ?? savedForm.alternateContact ?? '',
+    email: personal.email ?? savedForm.email ?? '',
+    panCard: identity.panNumber ?? savedForm.panCard ?? '',
+    aadhaarNumber: identity.aadhaarNumber ?? savedForm.aadhaarNumber ?? '',
+    kycRegn: identity.ckycNumber ?? savedForm.kycRegn ?? '',
+    fatherTitle: family.fatherTitle ?? savedForm.fatherTitle ?? '',
+    fatherFirstName: family.fatherFirstName ?? savedForm.fatherFirstName ?? '',
+    fatherMiddleName: family.fatherMiddleName ?? savedForm.fatherMiddleName ?? '',
+    fatherLastName: family.fatherLastName ?? savedForm.fatherLastName ?? '',
+    motherTitle: family.motherTitle ?? savedForm.motherTitle ?? '',
+    motherFirstName: family.motherFirstName ?? savedForm.motherFirstName ?? '',
+    motherMiddleName: family.motherMiddleName ?? savedForm.motherMiddleName ?? '',
+    motherLastName: family.motherLastName ?? savedForm.motherLastName ?? '',
+    spouseTitle: family.spouseTitle ?? savedForm.spouseTitle ?? '',
+    spouseFirstName: family.spouseFirstName ?? savedForm.spouseFirstName ?? '',
+    spouseMiddleName: family.spouseMiddleName ?? savedForm.spouseMiddleName ?? '',
+    spouseLastName: family.spouseLastName ?? savedForm.spouseLastName ?? '',
+    residentialStatus: address.residentialStatus ?? savedForm.residentialStatus ?? '',
+    residentialType: address.residentialType ?? savedForm.residentialType ?? '',
+    flatBuildingName: address.flatBuildingName ?? savedForm.flatBuildingName ?? '',
+    streetRoad: address.streetRoad ?? savedForm.streetRoad ?? '',
+    landMark: address.landmark ?? savedForm.landMark ?? '',
+    city: address.city ?? savedForm.city ?? '',
+    state: address.state ?? savedForm.state ?? '',
+    pinCode: address.pinCode ?? savedForm.pinCode ?? '',
+    employmentType: employment.employmentType ?? savedForm.employmentType ?? '',
+    employerType: employment.employerType ?? savedForm.employerType ?? '',
+    loanCategory: employment.loanCategory ?? savedForm.loanCategory ?? 'Retail',
+    designation: employment.designation ?? savedForm.designation ?? '',
+    employerName: employment.employerName ?? savedForm.employerName ?? '',
+    dateOfJoining: employment.dateOfJoining ?? savedForm.dateOfJoining ?? '',
+    qualification: employment.qualification ?? savedForm.qualification ?? '',
+    empEmailId: employment.empEmailId ?? savedForm.empEmailId ?? '',
+    listedStatus: employment.listedStatus ?? savedForm.listedStatus ?? '',
+    yearsOfService: employment.yearsOfService ?? savedForm.yearsOfService ?? '',
+    location: employment.location ?? savedForm.location ?? '',
+    dateOfRetirement: employment.dateOfRetirement ?? savedForm.dateOfRetirement ?? '',
+    appointmentLetter: employment.appointmentLetter ?? savedForm.appointmentLetter ?? null,
+    annualIncome: income.annualIncome ?? savedForm.annualIncome ?? '',
+    otherSourceIncome: income.otherSourceIncome ?? savedForm.otherSourceIncome ?? '',
+    totalGrossIncome: income.totalGrossIncome ?? savedForm.totalGrossIncome ?? '',
+    totalNetIncome: income.totalNetIncome ?? savedForm.totalNetIncome ?? '',
+    incomeTax: income.incomeTax ?? savedForm.incomeTax ?? '',
+    incomeTaxFilerStatus: income.incomeTaxFilerStatus ?? savedForm.incomeTaxFilerStatus ?? '',
+    riskCategory: income.riskCategory ?? savedForm.riskCategory ?? '',
+    salaryCertificate: income.salaryCertificate ?? savedForm.salaryCertificate ?? null,
+    formNo16: income.formNo16 ?? savedForm.formNo16 ?? null,
+    bankName: bank.bankName ?? savedForm.bankName ?? '',
+    bankAccountNo: bank.accountNumber ?? savedForm.bankAccountNo ?? '',
+    bankAccountType: bank.accountType ?? savedForm.bankAccountType ?? '',
+    bankAccountStatus: bank.accountStatus ?? savedForm.bankAccountStatus ?? '',
+    previousEmployment: savedForm.previousEmployment ?? employment.previousEmployment,
+    taxReturns: savedForm.taxReturns ?? income.taxReturns,
+    loanHistory: savedForm.loanHistory,
+    references: savedForm.references,
+    documents: savedForm.documents,
+  };
 }
 
 const wizardSteps = [
@@ -73,13 +167,119 @@ const LOOKUP_NAME_ALIASES = {
   documentname: ['documentname', 'documenttype'],
 };
 
-function getLookupOptions(lookupTypes, label) {
+const CUSTOMER_LOOKUP_FIELDS = [
+  ['title', 'Title'],
+  ['gender', 'Gender'],
+  ['maritalStatus', 'Marital Status'],
+  ['customerType', 'Customer Type'],
+  ['kycStatus', 'KYC Status'],
+  ['fatherTitle', 'Title'],
+  ['motherTitle', 'Title'],
+  ['spouseTitle', 'Title'],
+  ['residentialStatus', 'Residential Status'],
+  ['residentialType', 'Residential Type'],
+  ['employmentType', 'Employment Type'],
+  ['employerType', 'Employer Type'],
+  ['listedStatus', 'Listed Status'],
+  ['riskCategory', 'Risk Category'],
+  ['incomeTaxFilerStatus', 'Income Tax Filer Status'],
+];
+
+function findLookupType(lookupTypes, label) {
   const lookupName = String(label).replace(/\s*\*$/, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const acceptedNames = LOOKUP_NAME_ALIASES[lookupName] || [lookupName];
-  const lookup = lookupTypes.find((item) =>
+  return lookupTypes.find((item) =>
     acceptedNames.includes(String(item.name || '').replace(/[^a-z0-9]/gi, '').toLowerCase()),
   );
-  return lookup?.subLookups?.map((option) => option.name).filter(Boolean) || [];
+}
+
+function getLookupOptions(lookupTypes, label) {
+  return findLookupType(lookupTypes, label)?.subLookups
+    ?.filter((option) => option.status !== 'Inactive')
+    .map((option) => option.name)
+    .filter(Boolean) || [];
+}
+
+function getLookupPlaceholder(lookupTypes, label) {
+  const lookupCode = findLookupType(lookupTypes, label)?.code;
+  return lookupCode ? `Select ${lookupCode}` : 'Select';
+}
+
+function getLookupValueCode(lookupTypes, label, value) {
+  if (value === undefined || value === null || String(value).trim() === '') return value;
+
+  const lookupType = findLookupType(lookupTypes, label);
+  const selectedValue = String(value).trim();
+  const option = lookupType?.subLookups?.find((item) =>
+    String(item.name || '').trim().toLowerCase() === selectedValue.toLowerCase()
+    || String(item.code || '').trim() === selectedValue,
+  );
+
+  if (!option?.code) {
+    throw new Error(`Could not find a sublookup code for "${selectedValue}" in ${label}.`);
+  }
+  if (option.status === 'Inactive') {
+    throw new Error(`The selected ${label} value "${selectedValue}" is inactive.`);
+  }
+
+  return option.code;
+}
+
+function getLookupValueName(lookupTypes, label, value) {
+  if (value === undefined || value === null || String(value).trim() === '') return value;
+
+  const selectedValue = String(value).trim();
+  const option = findLookupType(lookupTypes, label)?.subLookups?.find(
+    (item) => String(item.code || '').trim() === selectedValue,
+  );
+  return option?.name || value;
+}
+
+function mapCustomerLookupValues(customer, lookupTypes) {
+  const mappedCustomer = { ...customer };
+  for (const [field, lookupLabel] of CUSTOMER_LOOKUP_FIELDS) {
+    mappedCustomer[field] = getLookupValueCode(lookupTypes, lookupLabel, customer[field]);
+  }
+
+  mappedCustomer.previousEmployment = customer.previousEmployment?.map((record) => ({
+    ...record,
+    employmentType: getLookupValueCode(
+      lookupTypes,
+      'Employment Type',
+      record.employmentType,
+    ),
+  }));
+
+  return mappedCustomer;
+}
+
+function mapCustomerLookupCodesToLabels(customer, lookupTypes) {
+  let changed = false;
+  const mappedCustomer = { ...customer };
+
+  for (const [field, lookupLabel] of CUSTOMER_LOOKUP_FIELDS) {
+    const name = getLookupValueName(lookupTypes, lookupLabel, customer[field]);
+    if (name !== customer[field]) {
+      mappedCustomer[field] = name;
+      changed = true;
+    }
+  }
+
+  if (Array.isArray(customer.previousEmployment)) {
+    const previousEmployment = customer.previousEmployment.map((record) => {
+      const employmentType = getLookupValueName(
+        lookupTypes,
+        'Employment Type',
+        record.employmentType,
+      );
+      if (employmentType === record.employmentType) return record;
+      changed = true;
+      return { ...record, employmentType };
+    });
+    if (changed) mappedCustomer.previousEmployment = previousEmployment;
+  }
+
+  return changed ? mappedCustomer : customer;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -92,7 +292,6 @@ const NAME_MAX_LENGTH = 50;
 const NAME_REGEX = /^[A-Za-z][A-Za-z .'-]*$/;
 const LETTERS_AND_COMMON_PUNCTUATION_REGEX = /^[A-Za-z][A-Za-z .'&-]*$/;
 const LEAD_ID_REGEX = /^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$/;
-const BRANCH_REGEX = /^[A-Za-z ]{3,50}$/;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const ACCEPTED_FILE_EXTENSIONS = ['pdf', 'jpg', 'jpeg', 'png'];
 const PERSON_NAME_FIELDS = new Set([
@@ -277,6 +476,7 @@ const createInitialForm = () => ({
   leadId: '',
   panCard: '',
   branch: '',
+  branchId: '',
   title: '',
   fullName: '',
   middleName: '',
@@ -531,10 +731,6 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
         errors.leadId = 'Lead ID must be 1 to 50 letters or numbers, with hyphens between segments.';
       }
     }
-    if (String(values.branch ?? '').trim() && !BRANCH_REGEX.test(values.branch.trim())) {
-      errors.branch = 'Branch must contain 3 to 50 letters and spaces only.';
-    }
-
     required('title', values.title, 'Title is required.');
     required('fullName', values.fullName, 'First name is required.');
     required('lastName', values.lastName, 'Last name is required.');
@@ -1038,7 +1234,8 @@ function SelectField({
   options,
   placeholder = 'Select',
   error,
-  className = ''
+  className = '',
+  disabled = false
 }) {
   const isRequired = /\s\*$/.test(label);
   const displayLabel = isRequired ? label.replace(/\s\*$/, '') : label;
@@ -1050,16 +1247,21 @@ function SelectField({
       <select
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
+        disabled={disabled}
         aria-label={displayLabel}
         aria-invalid={Boolean(error)}
         aria-required={isRequired || undefined}
       >
         <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
+        {options.map((option) => {
+          const optionValue = typeof option === 'object' ? option.value : option;
+          const optionLabel = typeof option === 'object' ? option.label : option;
+          return (
+            <option key={optionValue} value={optionValue}>
+              {optionLabel}
+            </option>
+          );
+        })}
       </select>
 
       <FieldError message={error} />
@@ -1166,6 +1368,9 @@ export default function LoanApplicationPage() {
   const [leadPrefilled, setLeadPrefilled] = useState(false);
   const [lookupTypes, setLookupTypes] = useState([]);
   const [lookupError, setLookupError] = useState('');
+  const [bankBranches, setBankBranches] = useState([]);
+  const [branchLoadError, setBranchLoadError] = useState('');
+  const [branchesLoading, setBranchesLoading] = useState(true);
   const [customerDocumentsLoading, setCustomerDocumentsLoading] = useState(false);
   const [customerDocumentsError, setCustomerDocumentsError] = useState('');
   const [documentsLoadedLeadId, setDocumentsLoadedLeadId] = useState('');
@@ -1234,6 +1439,42 @@ export default function LoanApplicationPage() {
 
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    if (!lookupTypes.length) return;
+    setForm((previous) => mapCustomerLookupCodesToLabels(previous, lookupTypes));
+  }, [form, lookupTypes]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setBranchesLoading(true);
+    getBankBranches(controller.signal)
+      .then(setBankBranches)
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setBranchLoadError(error instanceof Error ? error.message : 'Unable to load branches.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBranchesLoading(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!bankBranches.length) return;
+    const selectedBranch = form.branchId
+      ? bankBranches.find((branch) => String(branch.id) === String(form.branchId))
+      : bankBranches.find((branch) =>
+        String(branch.branchName || '').toLowerCase() === String(form.branch || '').toLowerCase(),
+      );
+    if (selectedBranch?.branchName && selectedBranch.branchName !== form.branch) {
+      setForm((previous) => previous.branchId === form.branchId
+        ? { ...previous, branchId: String(selectedBranch.id), branch: selectedBranch.branchName }
+        : previous);
+    }
+  }, [bankBranches, form.branchId, form.branch]);
 
   useEffect(() => {
     const leadId = String(form.leadId || '').trim();
@@ -1314,64 +1555,75 @@ export default function LoanApplicationPage() {
     const requestedCustomerId = new URLSearchParams(window.location.search).get('edit');
     if (!requestedCustomerId) {
       setIsInitialized(true);
-      return;
+      return undefined;
     }
 
     setIsEditMode(true);
     setCustomerId(requestedCustomerId);
-    try {
-      const customer = readCustomerRecords(api.customers).find(
-        (record) => record.id === requestedCustomerId,
-      );
-      if (!customer) {
-        setLoadError('The selected customer could not be found.');
-        return;
+    const controller = new AbortController();
+    let active = true;
+
+    const loadCustomer = async () => {
+      try {
+        const response = await getIndividualCustomer(requestedCustomerId, controller.signal);
+        const customer = getCustomerResponseData(response);
+        if (!customer || typeof customer !== 'object') {
+          throw new Error('The customer service returned an invalid customer record.');
+        }
+
+        const savedForm = getCustomerFormData(customer);
+        const savedFatherName = splitName(savedForm.fatherName);
+        const savedMotherName = splitName(savedForm.motherName);
+        const [firstName, ...lastNameParts] = String(
+          customer.name || customer.customerName || '',
+        ).trim().split(/\s+/);
+        const digitsOnlyPhone = String(customer.phone || customer.mobileNo || '').replace(/\D/g, '');
+        const loadedLoanHistory = Array.isArray(savedForm.loanHistory) ? savedForm.loanHistory : [];
+        const customerCode = getCustomerCode(customer) || requestedCustomerId;
+
+        setCustomerId(String(customerCode));
+        setForm({
+          ...createInitialForm(),
+          ...savedForm,
+          fatherFirstName: savedForm.fatherFirstName || savedFatherName.firstName,
+          fatherMiddleName: savedForm.fatherMiddleName ?? savedFatherName.middleName,
+          fatherLastName: savedForm.fatherLastName || savedFatherName.lastName,
+          motherFirstName: savedForm.motherFirstName || savedMotherName.firstName,
+          motherMiddleName: savedForm.motherMiddleName ?? savedMotherName.middleName,
+          motherLastName: savedForm.motherLastName || savedMotherName.lastName,
+          fullName: savedForm.fullName || firstName || '',
+          lastName: savedForm.lastName || lastNameParts.join(' '),
+          customerType: normalizeCustomerType(
+            savedForm.customerType || customer.type,
+            savedForm.age || getAge(savedForm.dob)
+          ),
+          kycStatus: savedForm.kycStatus || customer.kyc || '',
+          mobileNo: savedForm.mobileNo || (MOBILE_REGEX.test(digitsOnlyPhone) ? digitsOnlyPhone : ''),
+          email: savedForm.email || customer.email || '',
+          documents: createDocuments(),
+          taxReturns: Array.isArray(savedForm.taxReturns) ? savedForm.taxReturns : createTaxReturns(),
+          previousEmployment: Array.isArray(savedForm.previousEmployment) && savedForm.previousEmployment.length
+            ? savedForm.previousEmployment
+            : [createPreviousEmployment()],
+          loanHistory: loadedLoanHistory.length ? loadedLoanHistory : [createLoanHistoryRow()],
+          references: Array.isArray(savedForm.references) && savedForm.references.length >= 2
+            ? savedForm.references.slice(0, 2)
+            : [createReference(), createReference()],
+        });
+      } catch (error) {
+        if (active && !controller.signal.aborted) {
+          setLoadError(error instanceof Error ? `Customer details could not be loaded: ${error.message}` : 'Customer details could not be loaded.');
+        }
+      } finally {
+        if (active) setIsInitialized(true);
       }
+    };
 
-      const savedForm = customer.onboardingForm && typeof customer.onboardingForm === 'object'
-        ? customer.onboardingForm
-        : {};
-      const savedFatherName = splitName(savedForm.fatherName);
-      const savedMotherName = splitName(savedForm.motherName);
-      const [firstName, ...lastNameParts] = String(customer.name || '').trim().split(/\s+/);
-      const digitsOnlyPhone = String(customer.phone || '').replace(/\D/g, '');
-      const loadedLoanHistory = Array.isArray(savedForm.loanHistory) && savedForm.loanHistory.length
-        ? savedForm.loanHistory
-        : getCustomerLoanHistory(customer.id, api.applications);
-
-      setForm({
-        ...createInitialForm(),
-        ...savedForm,
-        fatherFirstName: savedForm.fatherFirstName || savedFatherName.firstName,
-        fatherMiddleName: savedForm.fatherMiddleName ?? savedFatherName.middleName,
-        fatherLastName: savedForm.fatherLastName || savedFatherName.lastName,
-        motherFirstName: savedForm.motherFirstName || savedMotherName.firstName,
-        motherMiddleName: savedForm.motherMiddleName ?? savedMotherName.middleName,
-        motherLastName: savedForm.motherLastName || savedMotherName.lastName,
-        fullName: savedForm.fullName || firstName || '',
-        lastName: savedForm.lastName || lastNameParts.join(' '),
-        customerType: normalizeCustomerType(
-          savedForm.customerType || customer.type,
-          savedForm.age || getAge(savedForm.dob)
-        ),
-        kycStatus: savedForm.kycStatus || customer.kyc || '',
-        mobileNo: savedForm.mobileNo || (MOBILE_REGEX.test(digitsOnlyPhone) ? digitsOnlyPhone : ''),
-        email: savedForm.email || customer.email || '',
-        documents: createDocuments(),
-        taxReturns: Array.isArray(savedForm.taxReturns) ? savedForm.taxReturns : createTaxReturns(),
-        previousEmployment: Array.isArray(savedForm.previousEmployment) && savedForm.previousEmployment.length
-          ? savedForm.previousEmployment
-          : [createPreviousEmployment()],
-        loanHistory: loadedLoanHistory.length ? loadedLoanHistory : [createLoanHistoryRow()],
-        references: Array.isArray(savedForm.references) && savedForm.references.length >= 2
-          ? savedForm.references.slice(0, 2)
-          : [createReference(), createReference()],
-      });
-    } catch (error) {
-      setLoadError(error instanceof Error ? `Customer details could not be loaded: ${error.message}` : 'Customer details could not be loaded.');
-    } finally {
-      setIsInitialized(true);
-    }
+    loadCustomer();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
 
   const updateField = (field, value) => {
@@ -1383,6 +1635,12 @@ export default function LoanApplicationPage() {
           ? 'Female'
           : form.gender
       : form.gender;
+    const selectedBranch = field === 'branchId'
+      ? bankBranches.find((branch) => String(branch.id) === String(value))
+      : null;
+    const branchUpdate = field === 'branchId'
+      ? { branch: selectedBranch?.branchName || '' }
+      : {};
     const employmentReset = field === 'employmentType' && value !== form.employmentType
       ? {
         designation: '', employerName: '', dateOfJoining: '', qualification: '',
@@ -1394,6 +1652,7 @@ export default function LoanApplicationPage() {
     const nextForm = {
       ...form,
       [field]: sanitizedValue,
+      ...branchUpdate,
       ...(field === 'title' ? { gender: mappedGender } : {}),
       ...employmentReset,
       ...(field === 'dob' ? { age: getAge(sanitizedValue) } : {})
@@ -1402,6 +1661,7 @@ export default function LoanApplicationPage() {
     setForm((previous) => ({
       ...previous,
       [field]: sanitizedValue,
+      ...branchUpdate,
       ...(field === 'title' ? { gender: mappedGender } : {}),
       ...employmentReset,
       ...(field === 'dob' ? { age: getAge(sanitizedValue) } : {})
@@ -1536,85 +1796,109 @@ export default function LoanApplicationPage() {
   };
 
   const navigateToStep = (targetStep) => {
+    setSaveError('');
+
+    const firstStepToValidate = targetStep < currentStep ? targetStep : currentStep;
+    for (let stepIndex = firstStepToValidate; stepIndex <= targetStep; stepIndex += 1) {
+      const errors = validateStep(stepIndex, form, lookupTypes);
+      setValidationErrors((previous) => ({
+        ...previous,
+        [stepIndex]: errors
+      }));
+
+      if (Object.keys(errors).length > 0) {
+        setCurrentStep(stepIndex);
+        return;
+      }
+    }
+
     setCurrentStep(targetStep);
   };
 
   const goNext = async () => {
     if (!validateCurrentStep()) {
-      if (isLastStep) {
+      return;
+    }
+
+    if (isLastStep) {
+      const allErrors = wizardSteps.map((_, index) =>
+        validateStep(index, form, lookupTypes)
+      );
+      const firstInvalidStep = allErrors.findIndex(
+        (errors) => Object.keys(errors).length > 0
+      );
+
+      if (firstInvalidStep !== -1) {
         setSaveError('Please correct the highlighted fields before submitting.');
+        setValidationErrors((previous) => ({
+          ...previous,
+          [firstInvalidStep]: allErrors[firstInvalidStep]
+        }));
+        setCurrentStep(firstInvalidStep);
+        return;
       }
-      return;
     }
 
-    if (!isLastStep) {
-      setCurrentStep((previous) => previous + 1);
-      return;
-    }
-
-    const allErrors = wizardSteps.map((_, index) =>
-      validateStep(index, form, lookupTypes)
-    );
-
-    const firstInvalidStep = allErrors.findIndex(
-      (errors) => Object.keys(errors).length > 0
-    );
-
-    if (firstInvalidStep !== -1) {
-      setSaveError('Please correct the highlighted fields before submitting.');
-      setValidationErrors((previous) => ({
-        ...previous,
-        [firstInvalidStep]: allErrors[firstInvalidStep]
-      }));
-
-      setCurrentStep(firstInvalidStep);
-      return;
-    }
+    const formToSave = {
+      ...form,
+      fatherName: [form.fatherFirstName, form.fatherMiddleName, form.fatherLastName]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(' '),
+      motherName: [form.motherFirstName, form.motherMiddleName, form.motherLastName]
+        .map((part) => String(part || '').trim())
+        .filter(Boolean)
+        .join(' ')
+    };
 
     setIsSaving(true);
+    setSaveError('');
     try {
-      const records = readCustomerRecords(api.customers);
-      const existingCustomer = records.find((record) => record.id === customerId);
-      const formToSave = {
-        ...form,
-        fatherName: [form.fatherFirstName, form.fatherMiddleName, form.fatherLastName]
-          .map((part) => String(part || '').trim())
-          .filter(Boolean)
-          .join(' '),
-        motherName: [form.motherFirstName, form.motherMiddleName, form.motherLastName]
-          .map((part) => String(part || '').trim())
-          .filter(Boolean)
-          .join(' ')
-      };
-      const savedCustomer = await createIndividualCustomer(formToSave);
-      const savedCustomerData = savedCustomer?.data && !Array.isArray(savedCustomer.data)
-        ? savedCustomer.data
-        : savedCustomer;
-      const id = customerId || String(
-        savedCustomerData?.customerCode
-        ?? savedCustomerData?.customer_code
-        ?? savedCustomerData?.code
-        ?? savedCustomerData?.id
-        ?? createCustomerId(records),
-      );
-      const updatedCustomer = createCustomerRecord(formToSave, {
-        ...(existingCustomer || {}),
-        id,
-      });
-      writeCustomerRecords([
-        ...records.filter((record) => record.id !== id),
-        updatedCustomer,
-      ]);
-      setCustomerId(id);
-      setSaveError('');
-      setSubmissionSuccess(true);
-      if (!isEditMode) {
-        setIsEditMode(true);
+      const apiFormToSave = mapCustomerLookupValues(formToSave, lookupTypes);
+      let savedCustomerCode = customerId;
+      if (savedCustomerCode) {
+        await updateIndividualCustomer(savedCustomerCode, apiFormToSave, currentStep);
+      } else {
+        const response = await createIndividualCustomer(apiFormToSave, currentStep);
+        const savedCustomer = getCustomerResponseData(response);
+        savedCustomerCode = String(getCustomerCode(savedCustomer) || '');
+        if (!savedCustomerCode) {
+          throw new Error('The customer service did not return a customer code after saving.');
+        }
+        setCustomerId(savedCustomerCode);
+      }
+
+      let cacheWarning = '';
+      try {
+        const records = readCustomerRecords();
+        const existingCustomer = records.find(
+          (record) => String(record.id) === String(savedCustomerCode),
+        );
+        const updatedCustomer = createCustomerRecord(formToSave, {
+          ...(existingCustomer || {}),
+          id: String(savedCustomerCode),
+        });
+        writeCustomerRecords([
+          ...records.filter((record) => String(record.id) !== String(savedCustomerCode)),
+          updatedCustomer,
+        ]);
+      } catch (error) {
+        cacheWarning = error instanceof Error
+          ? `Customer was saved to the API, but the local profile cache could not be updated: ${error.message}`
+          : 'Customer was saved to the API, but the local profile cache could not be updated.';
+      }
+
+      setSaveError(cacheWarning);
+      if (isLastStep) {
+        setSubmissionSuccess(true);
+        if (!isEditMode) setIsEditMode(true);
+      } else {
+        setCurrentStep((previous) => previous + 1);
       }
     } catch (error) {
       setSaveError(error instanceof Error
-        ? `Customer Onboarding submission failed. ${error.message}`
-        : 'Customer Onboarding submission failed.');
+        ? `Customer step could not be saved. ${error.message}`
+        : 'Customer step could not be saved.');
       setSubmissionSuccess(false);
     } finally {
       setIsSaving(false);
@@ -1770,6 +2054,7 @@ export default function LoanApplicationPage() {
         .customer-onboarding-notice-success{border-color:#c9e6d6;background:#f1fbf5;color:#25613d}
         .customer-onboarding-notice-error{border-color:#efcaca;background:#fff5f5;color:#8f2d2d}
         .customer-onboarding-notice span{font-size:12px}
+        .customer-onboarding-save-error{position:static;top:auto;right:auto;z-index:auto;width:min(420px,100%);margin:12px 0 0 auto;box-shadow:none}
         .customer-lead-id-control{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center}
         .customer-onboarding-shell .loan-field .customer-lead-id-control input{box-sizing:border-box;flex:1;min-width:0;height:38px!important;min-height:38px!important;padding:0 38px 0 10px;border:1px solid #c6dacf;border-radius:8px;background:#fff;color:#263f42;font:inherit}
         .customer-onboarding-shell .loan-field .customer-lead-search-button{display:grid!important;box-sizing:border-box;width:40px!important;height:38px!important;min-height:38px!important;flex:none;place-items:center;padding:0!important;border:1px solid #bfd0d1;border-radius:8px;background:#fff;color:#117a70;cursor:pointer}
@@ -1839,6 +2124,7 @@ export default function LoanApplicationPage() {
                   className={`loan-step customer-onboarding-step ${isActive ? 'active' : ''} ${isDone ? 'done' : ''} ${isComplete ? 'complete' : ''
                     }`}
                   onClick={() => navigateToStep(index)}
+                  disabled={isSaving}
                   aria-current={isActive ? 'step' : undefined}
                   aria-label={`Step ${index + 1}: ${step.label}${isComplete ? ', completed' : ''}`}
                 >
@@ -1873,8 +2159,6 @@ export default function LoanApplicationPage() {
               {lookupError}
             </div>
           )}
-          {saveError && <div className="customer-onboarding-notice customer-onboarding-notice-error" role="alert">{saveError}</div>}
-
           {/* Step 1: Personal Details */}
           {currentStep === 0 && (
             <div className="loan-form-section">
@@ -1898,21 +2182,34 @@ export default function LoanApplicationPage() {
                   maxLength={10}
                   error={currentStepErrors.panCard}
                 />
-                <Field
+                <SelectField
                   label="Branch"
-                  value={form.branch}
-                  onChange={(value) => updateField('branch', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.branch}
+                  value={form.branchId}
+                  onChange={(value) => updateField('branchId', value)}
+                  options={bankBranches
+                    .filter((branch) =>
+                      branch.id !== undefined
+                      && branch.id !== null
+                      && typeof branch.branchName === 'string'
+                      && branch.branchName.trim(),
+                    )
+                    .map((branch) => ({
+                      value: String(branch.id),
+                      label: branch.branchName,
+                    }))}
+                  placeholder={branchesLoading ? 'Loading branches...' : 'Select branch'}
+                  error={branchLoadError || currentStepErrors.branch}
+                  disabled={branchesLoading || Boolean(branchLoadError)}
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-title-row">
                 <SelectField
                   label="Title *"
                   value={form.title}
                   onChange={(value) => updateField('title', value)}
                   options={getLookupOptions(lookupTypes, 'Title')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
                   error={currentStepErrors.title}
                 />
 
@@ -1972,12 +2269,13 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-title-row">
                 <SelectField
                   label="Title *"
                   value={form.fatherTitle}
                   onChange={(value) => updateField('fatherTitle', value)}
                   options={getLookupOptions(lookupTypes, 'Title')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
                   error={currentStepErrors.fatherTitle}
                 />
                 <Field
@@ -2003,12 +2301,13 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-title-row">
                 <SelectField
                   label="Title *"
                   value={form.motherTitle}
                   onChange={(value) => updateField('motherTitle', value)}
                   options={getLookupOptions(lookupTypes, 'Title')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
                   error={currentStepErrors.motherTitle}
                 />
                 <Field
@@ -2034,12 +2333,13 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-title-row">
                 <SelectField
                   label={form.maritalStatus === 'Married' ? 'Title *' : 'Title'}
                   value={form.spouseTitle}
                   onChange={(value) => updateField('spouseTitle', value)}
                   options={getLookupOptions(lookupTypes, 'Title')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
                   error={currentStepErrors.spouseTitle}
                 />
                 <Field
@@ -2065,7 +2365,7 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-identity-row">
                 <Field
                   label="Customer *"
                   value={form.customerType}
@@ -2096,7 +2396,7 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-identity-row">
                 <Field
                   label="Gender *"
                   value={form.gender}
@@ -2146,7 +2446,7 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col">
+              <div className="field-grid name-four-col customer-identity-row">
                 <Field
                   label="Marital Status"
                   value={form.maritalStatus}
@@ -2175,6 +2475,7 @@ export default function LoanApplicationPage() {
                     updateField('residentialStatus', value)
                   }
                   options={getLookupOptions(lookupTypes, 'Residential Status')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Residential Status')}
                   error={currentStepErrors.residentialStatus}
                 />
 
@@ -2185,6 +2486,7 @@ export default function LoanApplicationPage() {
                     updateField('residentialType', value)
                   }
                   options={getLookupOptions(lookupTypes, 'Residential Type')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Residential Type')}
                   error={currentStepErrors.residentialType}
                 />
 
@@ -2275,6 +2577,7 @@ export default function LoanApplicationPage() {
                   value={form.employmentType}
                   onChange={(value) => updateField('employmentType', value)}
                   options={getLookupOptions(lookupTypes, 'Employment Type')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Employment Type')}
                   error={currentStepErrors.employmentType}
                 />
 
@@ -2283,6 +2586,7 @@ export default function LoanApplicationPage() {
                   value={form.employerType}
                   onChange={(value) => updateField('employerType', value)}
                   options={getLookupOptions(lookupTypes, 'Employer Type')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Employer Type')}
                 />
 
                 <Field
@@ -2354,6 +2658,7 @@ export default function LoanApplicationPage() {
                   value={form.listedStatus}
                   onChange={(value) => updateField('listedStatus', value)}
                   options={getLookupOptions(lookupTypes, 'Listed Status')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Listed Status')}
                 />
 
                 {form.employmentType === 'Self Employed' && (
@@ -2581,6 +2886,7 @@ export default function LoanApplicationPage() {
                   value={form.riskCategory}
                   onChange={(value) => updateField('riskCategory', value)}
                   options={getLookupOptions(lookupTypes, 'Risk Category')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Risk Category')}
                   error={currentStepErrors.riskCategory}
                 />
 
@@ -2591,6 +2897,7 @@ export default function LoanApplicationPage() {
                     updateField('incomeTaxFilerStatus', value)
                   }
                   options={getLookupOptions(lookupTypes, 'Income Tax Filer Status')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'Income Tax Filer Status')}
                   error={currentStepErrors.incomeTaxFilerStatus}
                 />
               </div>
@@ -2791,7 +3098,9 @@ export default function LoanApplicationPage() {
                               aria-label="Document name"
                               aria-invalid={Boolean(currentStepErrors[`documents.${index}.name`])}
                             >
-                              <option value="" />
+                              <option value="">
+                                {getLookupPlaceholder(lookupTypes, 'Document Name')}
+                              </option>
                               {getLookupOptions(lookupTypes, 'Document Name').map((option) => (
                                 <option key={option} value={option}>{option}</option>
                               ))}
@@ -3195,6 +3504,7 @@ export default function LoanApplicationPage() {
                 type="button"
                 className="loan-back-button"
                 onClick={goBack}
+                disabled={isSaving}
               >
                 <ArrowLeft size={16} />
                 Back
@@ -3208,10 +3518,18 @@ export default function LoanApplicationPage() {
               disabled={isSaving}
               style={{ height: '36px', minWidth: '112px', width: 'auto', padding: '0 14px', gap: '6px', borderRadius: '7px', fontSize: '13px', background: '#368262', borderColor: '#368262' }}
             >
-              {isSaving ? 'Saving...' : isLastStep ? 'Save and Continue' : 'Continue'}
+              {isSaving ? 'Saving...' : isLastStep ? 'Save and Finish' : 'Save and Continue'}
               <ArrowRight size={14} />
             </button>
           </div>
+          {saveError && (
+            <div
+              className="customer-onboarding-notice customer-onboarding-notice-error customer-onboarding-save-error"
+              role="alert"
+            >
+              {saveError}
+            </div>
+          )}
         </div>
       </div>
       {leadPickerOpen && (

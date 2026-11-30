@@ -76,8 +76,9 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
   }
 
   const accessToken = result?.data?.accessToken;
+  const otpRequired = result?.data?.otpRequired || result?.data?.tempToken;
   if (
-    (requireAccessToken || !result?.data?.otpRequired) &&
+    (requireAccessToken || !otpRequired) &&
     !readSessionAccessToken(accessToken)
   ) {
     return NextResponse.json(
@@ -87,7 +88,7 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
   }
 
   const response = NextResponse.json(result, { status: upstream.status });
-  if (accessToken && !result?.data?.otpRequired) {
+  if (accessToken && !otpRequired) {
     response.cookies.set(AUTH_SESSION_COOKIE, accessToken, sessionCookieOptions);
   }
 
@@ -95,14 +96,21 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
 }
 
 export async function clearAuthSession(request) {
-  const accessToken = readSessionAccessToken(
-    request.cookies.get(AUTH_SESSION_COOKIE)?.value,
-  );
-  let response;
+  const authorization = request.headers.get("authorization");
+  if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
+    const response = NextResponse.json(
+      { success: false, message: "A bank code bearer token is required to log out." },
+      { status: 401 },
+    );
+    response.cookies.set(AUTH_SESSION_COOKIE, "", {
+      ...sessionCookieOptions,
+      maxAge: 0,
+    });
+    return response;
+  }
 
-  if (!accessToken) {
-    response = NextResponse.json({ success: true });
-  } else if (!API_BASE_URL) {
+  let response;
+  if (!API_BASE_URL) {
     response = NextResponse.json(
       { success: false, message: "NEXT_PUBLIC_API_URL is not configured." },
       { status: 500 },
@@ -110,9 +118,9 @@ export async function clearAuthSession(request) {
   } else {
     let upstream;
     try {
-      upstream = await fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+      upstream = await fetch(`${API_BASE_URL}/api/auth/logout`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
+        headers: { Authorization: authorization },
         cache: "no-store",
       });
     } catch {
