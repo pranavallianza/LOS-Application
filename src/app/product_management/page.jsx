@@ -31,7 +31,7 @@ const directoryFieldList = [
 ];
 const lookupNamesByField = {
   emiFixedDate: ['EMI Fixed Date', 'EMI Fixed Date Applicable', 'Yes No', 'Yes/No'],
-  emi: ['EMI', 'E.M.I.', 'EMI Timing', 'Repayment Timing'],
+  emi: ['EMI', 'E.M.I', 'EMI Timing', 'Repayment Timing'],
   emiType: ['EMI Type', 'E.M.I. Type'],
   minTenureUnit: ['Unit', 'Tenure Unit', 'Tenure'],
   maxTenureUnit: ['Unit', 'Tenure Unit', 'Tenure'],

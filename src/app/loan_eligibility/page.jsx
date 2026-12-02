@@ -1,23 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CirclePlus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
-import { assessLoanEligibility } from '../../services/loanEligibility';
-import { getLeads } from '../../services/localLeads';
-
-const POLICY = {
-  maxFoir: 50,
-  reviewFoir: 40,
-  cibilFloor: 650,
-  maxHomeLtv: {
-    upTo30L: 90,
-    upTo75L: 80,
-    above75L: 75
-  }
-};
+import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -29,6 +17,7 @@ const LOAN_PRODUCTS = [
 ];
 
 const MAX_FINANCIAL_ROWS = 10;
+const LEADS_PER_PAGE = 10;
 
 export function isSecuredProduct(productName) {
   return /home|vehicle|gold|secured/i.test(productName);
@@ -107,147 +96,95 @@ const percent = value => (
   Number.isFinite(value) ? `${value.toFixed(2)}%` : '—'
 );
 
-export function calculateEmi(principal, annualRate, tenureMonths) {
-  if (
-    !Number.isFinite(principal) ||
-    !Number.isFinite(annualRate) ||
-    !Number.isFinite(tenureMonths) ||
-    principal <= 0 ||
-    annualRate < 0 ||
-    tenureMonths <= 0
-  ) {
-    return 0;
+function firstValue(source, ...keys) {
+  for (const key of keys) {
+    if (source?.[key] !== undefined && source[key] !== null && source[key] !== '') {
+      return source[key];
+    }
   }
-
-  const monthlyRate = annualRate / 1200;
-  if (monthlyRate === 0) return principal / tenureMonths;
-
-  const factor = (1 + monthlyRate) ** tenureMonths;
-  return (principal * monthlyRate * factor) / (factor - 1);
+  return null;
 }
 
-export function calculatePrincipal(emi, annualRate, tenureMonths) {
-  if (
-    !Number.isFinite(emi) ||
-    !Number.isFinite(annualRate) ||
-    !Number.isFinite(tenureMonths) ||
-    emi <= 0 ||
-    annualRate < 0 ||
-    tenureMonths <= 0
-  ) {
-    return 0;
+function formatMessages(value) {
+  if (Array.isArray(value)) {
+    return value.map(item => (
+      typeof item === 'string'
+        ? item
+        : item?.message ?? item?.defaultMessage ?? JSON.stringify(item)
+    ));
   }
-
-  const monthlyRate = annualRate / 1200;
-  if (monthlyRate === 0) return emi * tenureMonths;
-  return (emi * (1 - (1 + monthlyRate) ** -tenureMonths)) / monthlyRate;
+  if (typeof value === 'string' && value.trim()) return [value];
+  if (value && typeof value === 'object') {
+    return Object.entries(value).map(([field, message]) => (
+      `${field}: ${typeof message === 'string' ? message : message?.message ?? JSON.stringify(message)}`
+    ));
+  }
+  return [];
 }
 
-function homeLtvLimit(amount) {
-  if (amount <= 3000000) return POLICY.maxHomeLtv.upTo30L;
-  if (amount <= 7500000) return POLICY.maxHomeLtv.upTo75L;
-  return POLICY.maxHomeLtv.above75L;
-}
-
-export function calculateAssessment(form) {
-  const requestedAmount = numberValue(form.requestedAmount);
-  const annualInterestRate = numberValue(form.annualInterestRate);
-  const tenureMonths = numberValue(form.tenureMonths);
-  const securityValue = numberValue(form.securityValue);
-  const cibilScore = numberValue(form.cibilScore);
-  const existingMonthlyDebt = numberValue(form.existingMonthlyDebt) || 0;
-  const totalIncome = form.rows.reduce(
-    (total, row) => total + (row.type === 'Income' ? numberValue(row.amount) || 0 : 0),
-    0
+function normalizeAssessment(result, assessmentId, form) {
+  const outerResponse = result?.data && typeof result.data === 'object'
+    ? { ...result, ...result.data }
+    : result || {};
+  const assessmentDetails = outerResponse.assessment
+    ?? outerResponse.assessmentResult
+    ?? outerResponse.assessment_result
+    ?? outerResponse.result;
+  const response = assessmentDetails && typeof assessmentDetails === 'object'
+    ? { ...outerResponse, ...assessmentDetails }
+    : outerResponse;
+  const metrics = response.metrics ?? response.ratios ?? {};
+  const eligibilityValue = firstValue(response, 'isEligible', 'is_eligible', 'eligible', 'approved', 'isApproved');
+  const decisionValue = firstValue(response, 'decision', 'eligibilityStatus', 'eligibility_status', 'status');
+  const decisionText = typeof decisionValue === 'string'
+    ? decisionValue
+    : typeof eligibilityValue === 'string' ? eligibilityValue : '';
+  const isEligible = eligibilityValue === true
+    || (typeof eligibilityValue === 'string' && /^(true|yes|eligible|approved)$/i.test(eligibilityValue.trim()))
+    || (/eligible|approved/i.test(decisionText) && !/not eligible|ineligible|rejected|declined/i.test(decisionText));
+  const validation = firstValue(response, 'validation', 'validationResult', 'validation_result', 'validationErrors', 'validation_errors', 'errors');
+  const validationMessages = formatMessages(
+    validation && typeof validation === 'object'
+      ? validation.errors ?? validation.messages ?? validation.violations
+      : validation
   );
-  const totalExpenses = form.rows.reduce(
-    (total, row) => total + (row.type === 'Expense' ? numberValue(row.amount) || 0 : 0),
-    0
-  );
-  const netIncome = Math.max(0, totalIncome - totalExpenses);
-  const requestedEmi = requestedAmount && annualInterestRate !== null && tenureMonths
-    ? calculateEmi(requestedAmount, annualInterestRate, tenureMonths)
-    : 0;
-  const totalMonthlyObligations = existingMonthlyDebt + requestedEmi;
-  const foir = netIncome > 0
-    ? (totalMonthlyObligations / netIncome) * 100
-    : null;
-  const dti = totalIncome > 0
-    ? (totalMonthlyObligations / totalIncome) * 100
-    : null;
-  const ltv = securityValue > 0 && requestedAmount
-    ? (requestedAmount / securityValue) * 100
-    : null;
-
-  const isHomeLoan = /home/i.test(form.productName);
-  const maxAffordableEmi = Math.max(
-    0,
-    Math.min(
-      netIncome - existingMonthlyDebt,
-      (netIncome * POLICY.maxFoir) / 100 - existingMonthlyDebt
-    )
-  );
-  const affordableAmount = annualInterestRate !== null && tenureMonths
-    ? calculatePrincipal(maxAffordableEmi, annualInterestRate, tenureMonths)
-    : 0;
-  const ltvLimit = isHomeLoan && requestedAmount
-    ? homeLtvLimit(requestedAmount)
-    : null;
-  const securityLimitAmount = ltvLimit !== null && securityValue
-    ? (securityValue * ltvLimit) / 100
-    : Infinity;
-  const eligibleAmount = requestedAmount !== null
-    ? Math.max(0, Math.min(requestedAmount, affordableAmount, securityLimitAmount))
-    : 0;
-  const eligibleEmi = eligibleAmount > 0 && annualInterestRate !== null && tenureMonths
-    ? calculateEmi(eligibleAmount, annualInterestRate, tenureMonths)
-    : 0;
+  const reasons = formatMessages(firstValue(
+    response,
+    'reasons',
+    'reason',
+    'messages',
+    'validationMessages',
+    'validation_messages'
+  ));
+  const message = firstValue(response, 'message', 'description');
+  if (!reasons.length && message) reasons.push(String(message));
 
   return {
-    totalIncome,
-    totalExpenses,
-    netIncome,
-    existingMonthlyDebt,
-    requestedEmi,
-    totalMonthlyObligations,
-    foir,
-    dti,
-    ltv,
-    ltvLimit,
-    eligibleAmount,
-    eligibleEmi,
-    cibilScore
+    assessmentId,
+    decision: decisionText || (typeof eligibilityValue === 'boolean' ? (eligibilityValue ? 'Eligible' : 'Not Eligible') : 'Assessment received'),
+    isEligible,
+    eligibleAmount: numberValue(firstValue(
+      response,
+      'eligibleAmount',
+      'eligible_amount',
+      'maxEligibleAmount',
+      'max_eligible_amount',
+      'eligibleLoanAmount',
+      'eligible_loan_amount'
+    )),
+    eligibleEmi: numberValue(firstValue(response, 'eligibleEmi', 'eligible_emi', 'emi', 'monthlyEmi', 'monthly_emi')),
+    foir: numberValue(firstValue(response, 'foir', 'foirRatio') ?? firstValue(metrics, 'foir', 'foirRatio')),
+    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status'),
+    dti: numberValue(firstValue(response, 'dti', 'dtiRatio') ?? firstValue(metrics, 'dti', 'dtiRatio')),
+    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status'),
+    ltv: numberValue(firstValue(response, 'ltv', 'ltvRatio') ?? firstValue(metrics, 'ltv', 'ltvRatio')),
+    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status'),
+    cibilScore: numberValue(firstValue(response, 'cibilScore', 'cibil_score')) ?? numberValue(form.cibilScore),
+    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status'),
+    reasons,
+    validation,
+    validationMessages
   };
-}
-
-export function validate(form) {
-  const errors = {};
-
-  const requiredFields = [
-    ['leadId', 'Lead ID is required.'],
-    ['applicantName', 'Applicant name is required.'],
-    ['productName', 'Loan product is required.'],
-    ['requestedAmount', 'Loan amount is required.'],
-    ['annualInterestRate', 'Interest rate is required.'],
-    ['tenureMonths', 'Tenure is required.'],
-    ['cibilScore', 'CIBIL score is required.'],
-    ['existingMonthlyDebt', 'Enter existing monthly debt, or 0 if you have none.']
-  ];
-  requiredFields.forEach(([field, message]) => {
-    if (!String(form[field] ?? '').trim()) errors[field] = message;
-  });
-
-  const rows = Array.isArray(form.rows) ? form.rows : [];
-  if (!rows.some(row => row.type === 'Income')) errors.income = 'Add at least one income entry.';
-  rows.forEach(row => {
-    const source = String(row.source ?? '').trim();
-    const amount = String(row.amount ?? '').trim();
-    if (!String(row.type ?? '').trim()) errors[`row-${row.id}-type`] = 'Entry type is required.';
-    if (!source) errors[`row-${row.id}-source`] = 'Source is required.';
-    if (!amount) errors[`row-${row.id}-amount`] = 'Amount is required.';
-  });
-
-  return errors;
 }
 
 function approvalLetter(form, assessment) {
@@ -280,13 +217,6 @@ Yours sincerely,
 <Contact_Details>`;
 }
 
-function actionFor(value, goodLimit, reviewLimit) {
-  if (!Number.isFinite(value)) return 'Enter details';
-  if (value <= goodLimit) return 'Within limit';
-  if (value <= reviewLimit) return 'Review';
-  return 'Outside limit';
-}
-
 export default function LoanEligibilityPage() {
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
@@ -294,30 +224,68 @@ export default function LoanEligibilityPage() {
   const [assessment, setAssessment] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
+  const [apiValidationErrors, setApiValidationErrors] = useState([]);
   const [leadPickerOpen, setLeadPickerOpen] = useState(false);
   const [leads, setLeads] = useState([]);
   const [leadSearch, setLeadSearch] = useState('');
+  const [leadPage, setLeadPage] = useState(0);
+  const [leadHasNext, setLeadHasNext] = useState(false);
+  const [leadTotalPages, setLeadTotalPages] = useState(null);
+  const [leadLoading, setLeadLoading] = useState(false);
+  const [leadError, setLeadError] = useState('');
+  const [leadRetryCount, setLeadRetryCount] = useState(0);
 
   const securedProduct = isSecuredProduct(form.productName);
-  const hasLtvLimit = Number.isFinite(assessment?.ltvLimit);
-  const cibilAction = !assessment
-    ? 'Pending'
-    : assessment.cibilScore >= POLICY.cibilFloor ? 'Within limit' : 'Outside limit';
-  const ltvAction = !assessment
-    ? 'Pending'
-    : !Number.isFinite(assessment.ltv)
-      ? 'Optional'
-    : hasLtvLimit
-      ? actionFor(assessment.ltv, assessment.ltvLimit - 5, assessment.ltvLimit)
-      : 'Calculated';
   const decision = assessment
     ? assessment.decision
     : 'Assessment pending';
+  const normalizedLeadSearch = leadSearch.trim();
+
+  useEffect(() => {
+    if (!leadPickerOpen) return undefined;
+
+    const controller = new AbortController();
+    setLeadLoading(true);
+    setLeadError('');
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const result = await getEligibilityLeads({
+          page: leadPage,
+          size: LEADS_PER_PAGE,
+          status: '',
+          search: normalizedLeadSearch,
+          signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        setLeads(result.items);
+        setLeadHasNext(result.hasNext);
+        setLeadTotalPages(result.totalPages);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setLeads([]);
+        setLeadHasNext(false);
+        setLeadTotalPages(null);
+        setLeadError(error instanceof Error ? error.message : 'Unable to load leads.');
+      } finally {
+        if (!controller.signal.aborted) setLeadLoading(false);
+      }
+    }, normalizedLeadSearch ? 300 : 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [leadPickerOpen, leadPage, normalizedLeadSearch, leadRetryCount]);
 
   function openLeadPicker() {
     setLeadPickerOpen(true);
     setLeadSearch('');
-    setLeads(getLeads());
+    setLeadPage(0);
+    setLeads([]);
+    setLeadHasNext(false);
+    setLeadTotalPages(null);
+    setLeadError('');
   }
 
   function selectLead(lead) {
@@ -398,6 +366,7 @@ export default function LoanEligibilityPage() {
     ));
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
     setLeadPickerOpen(false);
   }
 
@@ -410,6 +379,7 @@ export default function LoanEligibilityPage() {
     }));
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function updateRow(id, field, value) {
@@ -432,6 +402,7 @@ export default function LoanEligibilityPage() {
     });
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function addRow() {
@@ -445,6 +416,7 @@ export default function LoanEligibilityPage() {
     setErrors(current => ({ ...current, rows: '' }));
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function removeRow(id) {
@@ -462,155 +434,50 @@ export default function LoanEligibilityPage() {
     }));
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    const nextErrors = validate(form);
-    setErrors(nextErrors);
-    setFormError('');
-
-    if (Object.keys(nextErrors).length) {
-      setAssessment(null);
-      return;
-    }
     if (!window.confirm('Submit this eligibility assessment for calculation?')) return;
 
-    const result = calculateAssessment(form);
-    const reasons = [];
-    if (result.cibilScore < POLICY.cibilFloor) {
-      reasons.push(`CIBIL score is below the indicative ${POLICY.cibilFloor} screening floor.`);
-    }
-    if (result.eligibleAmount <= 0) {
-      reasons.push('The entered income and expenses do not support an eligible loan amount.');
-    }
-
-    const reviewReasons = [];
-    if (result.foir > POLICY.reviewFoir && result.foir <= POLICY.maxFoir) {
-      reviewReasons.push(`FOIR is above ${POLICY.reviewFoir}% and requires a manual review.`);
-    }
-    if (result.dti > POLICY.reviewFoir && result.dti <= POLICY.maxFoir) {
-      reviewReasons.push(`DTI is above ${POLICY.reviewFoir}% and requires a manual review.`);
-    }
-    if (
-      result.ltv !== null &&
-      result.ltvLimit !== null &&
-      result.ltv > result.ltvLimit - 5 &&
-      result.ltv <= result.ltvLimit
-    ) {
-      reviewReasons.push('LTV is close to the indicative limit and requires a manual review.');
-    }
-    if (result.eligibleAmount > 0 && result.eligibleAmount < numberValue(form.requestedAmount)) {
-      reviewReasons.push('The requested amount is higher than the indicative eligible amount.');
-    }
-
+    setErrors({});
+    setAssessment(null);
+    setFormError('');
+    setApiValidationErrors([]);
     setSaving(true);
     try {
       const apiResult = await assessLoanEligibility({
-        lead_id: form.leadId.trim(),
-        customer_name: form.applicantName.trim(),
-        product: form.productName,
-        requested_amount: numberValue(form.requestedAmount),
-        annual_interest_rate: numberValue(form.annualInterestRate),
-        tenure_months: numberValue(form.tenureMonths),
-        security_value: numberValue(form.securityValue),
-        income_expenses: form.rows
-          .filter(row => row.source.trim() || row.amount !== '')
-          .map(row => ({
-            type: row.type.toLowerCase(),
+        leadId: form.leadId.trim(),
+        applicantName: form.applicantName.trim(),
+        productName: form.productName,
+        requestedAmount: numberValue(form.requestedAmount),
+        annualInterestRate: numberValue(form.annualInterestRate),
+        tenureMonths: numberValue(form.tenureMonths),
+        securityValue: numberValue(form.securityValue),
+        existingMonthlyDebt: numberValue(form.existingMonthlyDebt),
+        cibilScore: numberValue(form.cibilScore),
+        rows: form.rows.map(row => ({
+            type: row.type,
             source: row.source.trim(),
-            amount: numberValue(row.amount) || 0
-          })),
-        cibil_score: result.cibilScore,
-        calculated_metrics: {
-          total_income: result.totalIncome,
-          total_expense: result.totalExpenses,
-          net_income: result.netIncome,
-          existing_monthly_debt: result.existingMonthlyDebt,
-          proposed_emi: result.requestedEmi,
-          foir: result.foir,
-          dti: result.dti,
-          ltv: result.ltv,
-          max_affordable_loan: result.eligibleAmount
-        }
+            amount: numberValue(row.amount)
+          }))
       });
 
-      const remote = apiResult.configured
-        ? apiResult.result?.data || apiResult.result
-        : null;
-      const remoteDecision = remote?.decision ?? remote?.eligible;
-      const remoteEligibleAmount = numberValue(
-        remote?.eligible_amount ?? remote?.eligibleAmount ?? remote?.max_eligible_amount
-      );
-      let finalDecision = reasons.length
-        ? 'Not Eligible'
-        : reviewReasons.length
-          ? 'Refer for Review'
-          : 'Eligible';
-      let finalReasons = reasons;
-      let finalEligibleAmount = result.eligibleAmount;
-
-      if (remoteEligibleAmount !== null && remoteEligibleAmount >= 0) {
-        finalEligibleAmount = remoteEligibleAmount;
-      }
-
-      const reducedAmount = finalEligibleAmount > 0 &&
-        finalEligibleAmount < numberValue(form.requestedAmount);
-      if (remoteDecision === false) {
-        finalDecision = 'Not Eligible';
-        finalReasons = [remote?.message || 'The lender assessment did not approve this application.'];
-      } else if (remoteDecision === true) {
-        finalDecision = finalEligibleAmount <= 0
-          ? 'Not Eligible'
-          : reducedAmount || reviewReasons.length
-            ? 'Refer for Review'
-            : 'Eligible';
-        finalReasons = finalEligibleAmount <= 0
-          ? ['The lender assessment returned no eligible loan amount.']
-          : reviewReasons;
-      } else if (typeof remoteDecision === 'string') {
-        if (/not eligible|ineligible|reject|declin|outside/i.test(remoteDecision)) {
-          finalDecision = 'Not Eligible';
-          finalReasons = [remote?.message || 'The lender assessment did not approve this application.'];
-        } else if (/refer|review|pending/i.test(remoteDecision)) {
-          finalDecision = 'Refer for Review';
-          finalReasons = [remote?.message || 'The lender assessment requires a manual review.'];
-        } else if (/eligible|approve|accept/i.test(remoteDecision)) {
-          finalDecision = finalEligibleAmount <= 0
-            ? 'Not Eligible'
-            : reducedAmount || reviewReasons.length
-              ? 'Refer for Review'
-              : 'Eligible';
-          finalReasons = finalEligibleAmount <= 0
-            ? ['The lender assessment returned no eligible loan amount.']
-            : reviewReasons;
-        } else {
-          finalDecision = 'Refer for Review';
-          finalReasons = [remote?.message || 'The lender returned a result that requires manual review.'];
-        }
-      } else if (!reasons.length) {
-        finalReasons = reviewReasons;
-      }
-
-      const finalEligibleEmi = finalEligibleAmount > 0
-        ? calculateEmi(
-          finalEligibleAmount,
-          numberValue(form.annualInterestRate),
-          numberValue(form.tenureMonths)
-        )
-        : 0;
-
-      setAssessment({
-        ...result,
-        eligibleAmount: finalEligibleAmount,
-        eligibleEmi: finalEligibleEmi,
-        decision: finalDecision,
-        reasons: finalReasons,
-        isEligible: finalDecision === 'Eligible' && finalEligibleAmount > 0
-      });
+      setAssessment(normalizeAssessment(
+        apiResult.result,
+        apiResult.assessmentId,
+        form
+      ));
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to assess eligibility.');
+      const validationErrors = error?.validationErrors || {};
+      setErrors(validationErrors);
+      setApiValidationErrors(Object.entries(validationErrors).map(([field, message]) => ({
+        field,
+        message: typeof message === 'string' ? message : JSON.stringify(message)
+      })));
       setAssessment(null);
     } finally {
       setSaving(false);
@@ -618,7 +485,7 @@ export default function LoanEligibilityPage() {
   }
 
   function saveAndContinue() {
-    if (!assessment?.isEligible || saving) return;
+    if (!assessment?.isEligible || !Number.isFinite(assessment.eligibleAmount) || saving) return;
 
     try {
       const fullName = form.applicantName.trim().split(/\s+/);
@@ -672,6 +539,7 @@ export default function LoanEligibilityPage() {
     setErrors({});
     setAssessment(null);
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   const totals = form.rows.reduce((result, row) => {
@@ -679,12 +547,6 @@ export default function LoanEligibilityPage() {
     result[row.type] += amount;
     return result;
   }, { Income: 0, Expense: 0 });
-  const filteredLeads = leads.filter(lead => (
-    `${getLeadId(lead)} ${getLeadName(lead)} ${getLeadProduct(lead)}`
-      .toLowerCase()
-      .includes(leadSearch.trim().toLowerCase())
-  ));
-
   return (
     <AppShell title="Loan Eligibility">
       <style>{styles}</style>
@@ -696,7 +558,7 @@ export default function LoanEligibilityPage() {
               ? 'pending'
               : assessment.isEligible
                 ? 'checked'
-                : assessment.decision === 'Refer for Review'
+                : /review|refer|pending|received/i.test(assessment.decision)
                   ? 'review'
                   : 'rejected'
           }`}>
@@ -949,17 +811,21 @@ export default function LoanEligibilityPage() {
                 <div className={`eligibility-results ${assessment ? 'calculated' : 'pending'}`}>
                   <ResultField
                     label="Indicative eligible amount (Rs.)"
-                    value={assessment ? money(assessment.eligibleAmount) : 'Pending'}
+                    value={assessment
+                      ? Number.isFinite(assessment.eligibleAmount) ? money(assessment.eligibleAmount) : 'Not provided'
+                      : 'Pending'}
                   />
                   <ResultField label="Interest (%)" value={assessment ? `${form.annualInterestRate}%` : 'Pending'} />
                   <ResultField label="Tenure (mo)" value={assessment ? form.tenureMonths : 'Pending'} />
                   <ResultField
                     label="EMI (Rs.)"
-                    value={assessment ? money(assessment.eligibleEmi) : 'Pending'}
+                    value={assessment
+                      ? Number.isFinite(assessment.eligibleEmi) ? money(assessment.eligibleEmi) : 'Not provided'
+                      : 'Pending'}
                   />
                 </div>
                 <p className={`assessment-state ${assessment ? 'calculated' : ''}`} role="status">
-                  {assessment ? 'Values calculated from the submitted details.' : 'Results are pending assessment.'}
+                  {assessment ? 'Assessment and validation response received from the backend.' : 'Results are pending assessment.'}
                 </p>
 
                 <div className="table-scroll ratio-scroll">
@@ -973,25 +839,25 @@ export default function LoanEligibilityPage() {
                           FOIR <span className="ratio-description">Debt + proposed EMI ÷ net income</span>
                         </th>
                         <td>{assessment ? percent(assessment.foir) : 'Pending'}</td>
-                        <td>{assessment ? actionFor(assessment.foir, POLICY.reviewFoir, POLICY.maxFoir) : 'Pending'}</td>
+                        <td>{assessment ? assessment.foirStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Debt-to-Income Ratio: existing monthly debt plus proposed EMI divided by gross monthly income.">
                           DTI <span className="ratio-description">Debt + proposed EMI ÷ gross income</span>
                         </th>
                         <td>{assessment ? percent(assessment.dti) : 'Pending'}</td>
-                        <td>{assessment ? actionFor(assessment.dti, POLICY.reviewFoir, POLICY.maxFoir) : 'Pending'}</td>
+                        <td>{assessment ? assessment.dtiStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Loan-to-Value Ratio: requested loan amount divided by the value of the security offered.">
                           LTV <span className="ratio-description">Requested loan ÷ security value</span>
                         </th>
                         <td>{assessment ? percent(assessment.ltv) : 'Pending'}</td>
-                        <td>{assessment ? assessment.ltv === null ? 'Optional' : ltvAction : 'Pending'}</td>
+                        <td>{assessment ? assessment.ltvStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
-                        <th scope="row" title={`CIBIL score used for screening; ${POLICY.cibilFloor} is the indicative screening floor.`}>
-                          CIBIL Score <span className="ratio-description">Screening floor {POLICY.cibilFloor}</span>
+                        <th scope="row" title="CIBIL score status returned by the eligibility service.">
+                          CIBIL Score <span className="ratio-description">Backend status</span>
                         </th>
                         <td>
                           <input
@@ -1007,7 +873,7 @@ export default function LoanEligibilityPage() {
                             aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : undefined}
                           />
                         </td>
-                        <td>{cibilAction}</td>
+                        <td>{assessment ? assessment.cibilStatus || '—' : 'Pending'}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -1025,7 +891,7 @@ export default function LoanEligibilityPage() {
                   <button className="secondary-button" type="button" onClick={reset}>
                     <RotateCcw size={15} /> Cancel
                   </button>
-                  {assessment?.isEligible && (
+                  {assessment?.isEligible && Number.isFinite(assessment.eligibleAmount) && (
                     <button className="continue-button" type="button" onClick={saveAndContinue}>
                       Save &amp; Continue
                     </button>
@@ -1038,7 +904,7 @@ export default function LoanEligibilityPage() {
               <div className={`assessment-result ${
                 assessment.isEligible
                   ? 'eligible'
-                  : assessment.decision === 'Refer for Review'
+                  : /review|refer|pending|received/i.test(assessment.decision)
                     ? 'review'
                     : 'not-eligible'
               }`} role="status">
@@ -1046,17 +912,30 @@ export default function LoanEligibilityPage() {
                 {assessment.reasons.length > 0 && (
                   <ul>{assessment.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
                 )}
+                {assessment.validationMessages.length > 0 && (
+                  <div>
+                    <strong>Backend validation</strong>
+                    <ul>{assessment.validationMessages.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul>
+                  </div>
+                )}
                 {!assessment.reasons.length && (
                   <p className="assessment-note">
-                    INDICATIVE ONLY — FINAL APPROVAL SUBJECT TO VERIFICATION.
+                    The eligibility result and rules are provided by the assessment service.
                   </p>
                 )}
               </div>
             )}
 
             {formError && <p className="form-error" role="alert">{formError}</p>}
+            {apiValidationErrors.length > 0 && (
+              <ul className="form-error-list" role="alert">
+                {apiValidationErrors.map(({ field, message }) => (
+                  <li key={`${field}-${message}`}>{field !== 'general' ? `${field}: ` : ''}{message}</li>
+                ))}
+              </ul>
+            )}
 
-            {assessment?.isEligible && assessment.cibilScore >= POLICY.cibilFloor && (
+            {assessment?.isEligible && Number.isFinite(assessment.eligibleAmount) && (
               <details className="approval-letter">
                 <summary>View in-principle approval letter</summary>
                 <p className="letter-disclaimer">Draft only: this indicative estimate is not a loan sanction or a bank-issued approval.</p>
@@ -1103,12 +982,27 @@ export default function LoanEligibilityPage() {
                   id="lead-picker-search"
                   type="search"
                   value={leadSearch}
-                  onChange={event => setLeadSearch(event.target.value)}
+                  onChange={event => {
+                    setLeadSearch(event.target.value);
+                    setLeadPage(0);
+                  }}
                   placeholder="Search by lead ID or applicant name"
                   autoComplete="off"
                   autoFocus
                 />
               </label>
+              {leadError && (
+                <p className="lead-picker-error" role="alert">
+                  {leadError}
+                  <button
+                    className="lead-picker-retry"
+                    type="button"
+                    onClick={() => setLeadRetryCount(current => current + 1)}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
               <div className="lead-picker-table-wrap">
                 <table className="lead-picker-table">
                   <thead>
@@ -1121,8 +1015,16 @@ export default function LoanEligibilityPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLeads.length ? (
-                      filteredLeads.map((lead, index) => {
+                    {leadLoading ? (
+                      <tr>
+                        <td className="lead-picker-empty" colSpan="5">Loading leads...</td>
+                      </tr>
+                    ) : leadError ? (
+                      <tr>
+                        <td className="lead-picker-empty" colSpan="5">Leads could not be loaded.</td>
+                      </tr>
+                    ) : leads.length ? (
+                      leads.map((lead, index) => {
                         const leadId = getLeadId(lead);
                         return (
                           <tr key={leadId || index}>
@@ -1146,13 +1048,34 @@ export default function LoanEligibilityPage() {
                     ) : (
                       <tr>
                         <td className="lead-picker-empty" colSpan="5">
-                          {leads.length ? 'No leads match your search.' : 'No leads are available.'}
+                          {normalizedLeadSearch ? 'No leads match your search.' : 'No leads are available.'}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {(leadPage > 0 || leadHasNext || (leadTotalPages && leadTotalPages > 1)) && (
+                <nav className="lead-picker-pagination" aria-label="Lead search pages">
+                  <span>
+                    Page {leadPage + 1}{leadTotalPages ? ` of ${leadTotalPages}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLeadPage(current => Math.max(0, current - 1))}
+                    disabled={leadLoading || leadPage === 0}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeadPage(current => current + 1)}
+                    disabled={leadLoading || !leadHasNext}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
             </section>
           </div>
         )}
@@ -1257,7 +1180,11 @@ const styles = `
 .lead-picker-select:hover{background:#0c6662}
 .lead-picker-select:disabled{opacity:.5;cursor:not-allowed}
 .lead-picker-empty{height:90px!important;text-align:center!important;color:#718284!important}
-.lead-picker-error{margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
+.lead-picker-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
+.lead-picker-retry,.lead-picker-pagination button{min-height:30px;padding:0 10px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#354d4f;font-size:11px;cursor:pointer}
+.lead-picker-retry:hover,.lead-picker-pagination button:hover:not(:disabled){background:#f5f8f7}
+.lead-picker-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 18px 14px;color:#718486;font-size:11px}
+.lead-picker-pagination button:disabled{opacity:.5;cursor:not-allowed}
 .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
 .table-help{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#687a74;font-size:11px;line-height:1.45}
 .row-count{flex:none;color:#168b73;font-size:10px;font-weight:700}
@@ -1318,6 +1245,7 @@ const styles = `
 .approval-letter pre{overflow:auto;white-space:pre-wrap;font:12px/1.6 Arial,sans-serif}
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
+.form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
 @media(max-width:960px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.eligibility-page{padding:14px;border-radius:0}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.eligibility-heading{margin-bottom:10px}.eligibility-title{font-size:20px}.form-panel,.assessment-panel{padding:12px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-id-field{max-width:none}.table-help{align-items:flex-start;flex-direction:column;gap:4px}.lead-picker-overlay{padding:10px}.lead-picker-header{padding:14px}.lead-picker-table-wrap{margin:0 12px 12px}.lead-picker-search{margin:12px 12px 8px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:1fr}}
