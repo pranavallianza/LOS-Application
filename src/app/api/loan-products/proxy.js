@@ -7,8 +7,8 @@ export async function proxyLoanProductRequest(request, method, productId) {
     return Response.json({ message }, { status: 401 });
   }
 
-  const configuredUrl = process.env.NEXT_PUBLIC_API_URL
-    || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL;
+  const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
+    || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim();
   const apiBaseUrl = configuredUrl?.trim()
     .replace(/\/+$/, '')
     .replace(/\/api(?:\/v\d+)?$/i, '');
@@ -24,6 +24,8 @@ export async function proxyLoanProductRequest(request, method, productId) {
     Authorization: authorization,
     Accept: request.headers.get('accept') || 'application/json',
   });
+  const bankCode = request.headers.get('x-bank-code');
+  if (bankCode) headers.set('X-Bank-Code', bankCode);
   const contentType = request.headers.get('content-type');
   if (contentType) headers.set('Content-Type', contentType);
 

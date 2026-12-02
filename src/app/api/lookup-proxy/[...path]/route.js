@@ -21,9 +21,13 @@ function isAllowedPath(method, path) {
 }
 
 function getUpstreamUrl(request, path) {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim().replace(/\/+$/, "");
+  const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
+    || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim();
+  const apiBaseUrl = configuredUrl
+    ?.replace(/\/+$/, "")
+    .replace(/\/api(?:\/v\d+)?$/i, "");
   if (!apiBaseUrl) {
-    throw new Error("NEXT_PUBLIC_LOAN_PRODUCTS_API_URL is not configured.");
+    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
   const encodedPath = path.map((segment) => encodeURIComponent(segment)).join("/");
