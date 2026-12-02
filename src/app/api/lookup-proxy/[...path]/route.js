@@ -21,9 +21,13 @@ function isAllowedPath(method, path) {
 }
 
 function getUpstreamUrl(request, path) {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim().replace(/\/+$/, "");
+  const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
+    || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim();
+  const apiBaseUrl = configuredUrl
+    ?.replace(/\/+$/, "")
+    .replace(/\/api(?:\/v\d+)?$/i, "");
   if (!apiBaseUrl) {
-    throw new Error("NEXT_PUBLIC_LOAN_PRODUCTS_API_URL is not configured.");
+    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
   const encodedPath = path.map((segment) => encodeURIComponent(segment)).join("/");
@@ -41,8 +45,11 @@ async function proxyLookupRequest(request, context, method) {
   let upstreamUrl;
   try {
     upstreamUrl = getUpstreamUrl(request, path);
-  } catch (error) {
-    return Response.json({ message: error.message }, { status: 500 });
+  } catch {
+    return Response.json(
+      { message: "The lookup service is temporarily unavailable. Please try again later." },
+      { status: 500 },
+    );
   }
 
   const headers = new Headers({ Accept: request.headers.get("accept") || "application/json" });

@@ -25,8 +25,7 @@ import {
 } from 'lucide-react';
 import AppShell from './AppShell';
 import Card from './Card';
-import { api } from '../services/api.js';
-import { readCustomerRecords } from '../services/customerStorage';
+import { getIndividualCustomer } from '../services/individual_customer_onboarding.js';
 
 const PROFILE_TABS = [
   { id: 'personal', label: 'Personal Details', icon: User },
@@ -38,15 +37,15 @@ const PROFILE_TABS = [
   { id: 'references', label: 'Reference', icon: UsersRound },
 ];
 
-function formatDisplayCustomerName(customer) {
+function formatDisplayCustomerName(customer, normalizedForm) {
   if (!customer) return 'Customer Profile';
-  const form = customer.onboardingForm || {};
+  const form = normalizedForm || customer.onboardingForm || customer.formData || {};
   let title = form.title || customer.title || '';
   let firstName = form.fullName || customer.firstName || '';
   let lastName = form.lastName || customer.lastName || '';
 
-  if (!firstName && customer.name) {
-    const parts = customer.name.trim().split(/\s+/);
+  if (!firstName && (customer.name || customer.customerName)) {
+    const parts = String(customer.name || customer.customerName).trim().split(/\s+/);
     if (/^(mr|mrs|ms|dr|miss|shri|smt)\.?$/i.test(parts[0])) {
       title = title || parts[0];
       firstName = parts[1] || '';
@@ -57,7 +56,10 @@ function formatDisplayCustomerName(customer) {
     }
   }
 
-  const cleanTitle = title.replace(/\.$/, '');
+  const titleText = typeof title === 'object' && title !== null
+    ? title.name ?? title.label ?? title.value ?? ''
+    : title;
+  const cleanTitle = String(titleText ?? '').replace(/\.$/, '');
   const nameDisplay = [cleanTitle, firstName, lastName].filter(Boolean).join(' ');
   return nameDisplay || customer.name || '';
 }
@@ -65,70 +67,95 @@ function formatDisplayCustomerName(customer) {
 function getCustomerForm(customer) {
   const savedForm = customer.onboardingForm && typeof customer.onboardingForm === 'object'
     ? customer.onboardingForm
-    : {};
-  const [firstName, ...lastNameParts] = String(customer.name || '').trim().split(/\s+/);
+    : customer.formData && typeof customer.formData === 'object'
+      ? customer.formData
+      : customer;
+  const personal = savedForm.personal || {};
+  const identity = savedForm.identity || {};
+  const family = savedForm.family || {};
+  const address = savedForm.address || {};
+  const employment = savedForm.employment || {};
+  const income = savedForm.income || {};
+  const bank = savedForm.bank || {};
+  const [firstName, ...lastNameParts] = String(customer.name || customer.customerName || '').trim().split(/\s+/);
 
   return {
     ...savedForm,
     leadId: savedForm.leadId || customer.leadId || '',
-    panCard: savedForm.panCard || customer.panCard || '',
-    branch: savedForm.branch || customer.branch || '',
-    title: savedForm.title || customer.title || '',
-    fullName: savedForm.fullName || firstName || '',
-    middleName: savedForm.middleName || '',
-    lastName: savedForm.lastName || lastNameParts.join(' ') || '',
-    dob: savedForm.dob || '',
-    age: savedForm.age || '',
-    fatherName: savedForm.fatherName || [savedForm.fatherFirstName, savedForm.fatherMiddleName, savedForm.fatherLastName].filter(Boolean).join(' '),
-    motherName: savedForm.motherName || [savedForm.motherFirstName, savedForm.motherMiddleName, savedForm.motherLastName].filter(Boolean).join(' '),
-    email: savedForm.email || customer.email || '',
-    customerType: savedForm.customerType || customer.type || '',
-    kycStatus: savedForm.kycStatus || customer.kyc || '',
-    aadhaarNumber: savedForm.aadhaarNumber || customer.aadhaarNumber || '',
-    gender: savedForm.gender || '',
-    kycRegn: savedForm.kycRegn || '',
-    maritalStatus: savedForm.maritalStatus || '',
-    mobileNo: savedForm.mobileNo || customer.phone || '',
-    alternateContact: savedForm.alternateContact || '',
-    occupation: savedForm.occupation || '',
-    residentialStatus: savedForm.residentialStatus || '',
-    residentialType: savedForm.residentialType || '',
-    flatBuildingName: savedForm.flatBuildingName || '',
-    streetRoad: savedForm.streetRoad || '',
-    landMark: savedForm.landMark || '',
-    city: savedForm.city || '',
-    state: savedForm.state || '',
-    pinCode: savedForm.pinCode || '',
-    employmentType: savedForm.employmentType || '',
-    employerType: savedForm.employerType || '',
-    loanCategory: savedForm.loanCategory || '',
-    designation: savedForm.designation || '',
-    employerName: savedForm.employerName || '',
-    dateOfJoining: savedForm.dateOfJoining || '',
-    qualification: savedForm.qualification || '',
-    empEmailId: savedForm.empEmailId || '',
-    listedStatus: savedForm.listedStatus || '',
-    yearsOfService: savedForm.yearsOfService || '',
-    location: savedForm.location || '',
-    dateOfRetirement: savedForm.dateOfRetirement || '',
-    appointmentLetter: savedForm.appointmentLetter || null,
-    annualIncome: savedForm.annualIncome || '',
-    otherSourceIncome: savedForm.otherSourceIncome || '',
-    totalGrossIncome: savedForm.totalGrossIncome || '',
-    totalNetIncome: savedForm.totalNetIncome || '',
-    incomeTax: savedForm.incomeTax || '',
-    incomeTaxFilerStatus: savedForm.incomeTaxFilerStatus || '',
-    bankName: savedForm.bankName || '',
-    bankAccountNo: savedForm.bankAccountNo || '',
-    bankAccountType: savedForm.bankAccountType || '',
-    bankAccountStatus: savedForm.bankAccountStatus || '',
-    riskCategory: savedForm.riskCategory || '',
-    salaryCertificate: savedForm.salaryCertificate || null,
-    formNo16: savedForm.formNo16 || null,
+    panCard: identity.panNumber ?? savedForm.panCard ?? customer.panCard ?? '',
+    branch: savedForm.branchName ?? savedForm.branch ?? customer.branch ?? '',
+    title: personal.title ?? savedForm.title ?? customer.title ?? '',
+    fullName: personal.firstName ?? savedForm.fullName ?? firstName ?? '',
+    middleName: personal.middleName ?? savedForm.middleName ?? '',
+    lastName: personal.lastName ?? savedForm.lastName ?? lastNameParts.join(' ') ?? '',
+    dob: personal.dob ?? savedForm.dob ?? '',
+    age: savedForm.age ?? personal.age ?? '',
+    fatherName: savedForm.fatherName || [family.fatherFirstName ?? savedForm.fatherFirstName, family.fatherMiddleName ?? savedForm.fatherMiddleName, family.fatherLastName ?? savedForm.fatherLastName].filter(Boolean).join(' '),
+    motherName: savedForm.motherName || [family.motherFirstName ?? savedForm.motherFirstName, family.motherMiddleName ?? savedForm.motherMiddleName, family.motherLastName ?? savedForm.motherLastName].filter(Boolean).join(' '),
+    fatherTitle: family.fatherTitle ?? savedForm.fatherTitle ?? '',
+    fatherFirstName: family.fatherFirstName ?? savedForm.fatherFirstName ?? '',
+    fatherMiddleName: family.fatherMiddleName ?? savedForm.fatherMiddleName ?? '',
+    fatherLastName: family.fatherLastName ?? savedForm.fatherLastName ?? '',
+    motherTitle: family.motherTitle ?? savedForm.motherTitle ?? '',
+    motherFirstName: family.motherFirstName ?? savedForm.motherFirstName ?? '',
+    motherMiddleName: family.motherMiddleName ?? savedForm.motherMiddleName ?? '',
+    motherLastName: family.motherLastName ?? savedForm.motherLastName ?? '',
+    spouseTitle: family.spouseTitle ?? savedForm.spouseTitle ?? '',
+    spouseFirstName: family.spouseFirstName ?? savedForm.spouseFirstName ?? '',
+    spouseMiddleName: family.spouseMiddleName ?? savedForm.spouseMiddleName ?? '',
+    spouseLastName: family.spouseLastName ?? savedForm.spouseLastName ?? '',
+    email: personal.email ?? savedForm.email ?? customer.email ?? '',
+    customerType: personal.customerType ?? savedForm.customerType ?? customer.type ?? '',
+    kycStatus: personal.kycStatus ?? savedForm.kycStatus ?? customer.kyc ?? '',
+    aadhaarNumber: identity.aadhaarNumber ?? savedForm.aadhaarNumber ?? customer.aadhaarNumber ?? '',
+    gender: personal.gender ?? savedForm.gender ?? '',
+    kycRegn: identity.ckycNumber ?? savedForm.kycRegn ?? '',
+    maritalStatus: personal.maritalStatus ?? savedForm.maritalStatus ?? '',
+    mobileNo: personal.mobile ?? savedForm.mobileNo ?? customer.phone ?? '',
+    alternateContact: personal.alternateContact ?? savedForm.alternateContact ?? '',
+    occupation: personal.occupation ?? savedForm.occupation ?? '',
+    residentialStatus: address.residentialStatus ?? savedForm.residentialStatus ?? '',
+    residentialType: address.residentialType ?? savedForm.residentialType ?? '',
+    flatBuildingName: address.flatBuildingName ?? savedForm.flatBuildingName ?? '',
+    streetRoad: address.streetRoad ?? savedForm.streetRoad ?? '',
+    landMark: address.landmark ?? savedForm.landMark ?? '',
+    city: address.city ?? savedForm.city ?? '',
+    state: address.state ?? savedForm.state ?? '',
+    pinCode: address.pinCode ?? savedForm.pinCode ?? '',
+    employmentType: employment.employmentType ?? savedForm.employmentType ?? '',
+    employerType: employment.employerType ?? savedForm.employerType ?? '',
+    loanCategory: employment.loanCategory ?? savedForm.loanCategory ?? '',
+    designation: employment.designation ?? savedForm.designation ?? '',
+    employerName: employment.employerName ?? savedForm.employerName ?? '',
+    dateOfJoining: employment.dateOfJoining ?? savedForm.dateOfJoining ?? '',
+    qualification: employment.qualification ?? savedForm.qualification ?? '',
+    empEmailId: employment.empEmailId ?? savedForm.empEmailId ?? '',
+    listedStatus: employment.listedStatus ?? savedForm.listedStatus ?? '',
+    yearsOfService: employment.yearsOfService ?? savedForm.yearsOfService ?? '',
+    location: employment.location ?? savedForm.location ?? '',
+    dateOfRetirement: employment.dateOfRetirement ?? savedForm.dateOfRetirement ?? '',
+    appointmentLetter: employment.appointmentLetter ?? savedForm.appointmentLetter ?? null,
+    annualIncome: income.annualIncome ?? savedForm.annualIncome ?? '',
+    otherSourceIncome: income.otherSourceIncome ?? savedForm.otherSourceIncome ?? '',
+    totalGrossIncome: income.totalGrossIncome ?? savedForm.totalGrossIncome ?? '',
+    totalNetIncome: income.totalNetIncome ?? savedForm.totalNetIncome ?? '',
+    incomeTax: income.incomeTax ?? savedForm.incomeTax ?? '',
+    incomeTaxFilerStatus: income.incomeTaxFilerStatus ?? savedForm.incomeTaxFilerStatus ?? '',
+    bankName: bank.bankName ?? savedForm.bankName ?? '',
+    bankAccountNo: bank.accountNumber ?? savedForm.bankAccountNo ?? '',
+    bankAccountType: bank.accountType ?? savedForm.bankAccountType ?? '',
+    bankAccountStatus: bank.accountStatus ?? savedForm.bankAccountStatus ?? '',
+    riskCategory: income.riskCategory ?? savedForm.riskCategory ?? '',
+    salaryCertificate: income.salaryCertificate ?? savedForm.salaryCertificate ?? null,
+    formNo16: income.formNo16 ?? savedForm.formNo16 ?? null,
     documents: Array.isArray(savedForm.documents) ? savedForm.documents : [],
-    taxReturns: Array.isArray(savedForm.taxReturns) ? savedForm.taxReturns : [],
+    taxReturns: Array.isArray(savedForm.taxReturns)
+      ? savedForm.taxReturns
+      : Array.isArray(income.taxReturns) ? income.taxReturns : [],
     previousEmployment: Array.isArray(savedForm.previousEmployment)
       ? savedForm.previousEmployment.filter((row) => Object.values(row).some((value) => String(value ?? '').trim()))
+      : Array.isArray(employment.previousEmployment)
+        ? employment.previousEmployment.filter((row) => Object.values(row).some((value) => String(value ?? '').trim()))
       : [],
     loanHistory: Array.isArray(savedForm.loanHistory)
       ? savedForm.loanHistory.filter((loan) => Object.entries(loan).some(([key, value]) =>
@@ -137,6 +164,11 @@ function getCustomerForm(customer) {
       : [],
     references: Array.isArray(savedForm.references) ? savedForm.references : [],
   };
+}
+
+function getCustomerResponseData(result) {
+  const data = result?.data && !Array.isArray(result.data) ? result.data : result;
+  return data?.customer ?? data;
 }
 
 function displayValue(value, label = '') {
@@ -182,15 +214,35 @@ export default function CustomerProfileView({ customerId }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const record = readCustomerRecords(api.customers).find((item) => item.id === customerId);
-      if (!record) setLoadError('The selected customer could not be found.');
-      else setCustomer(record);
-    } catch (error) {
-      setLoadError(error instanceof Error ? `Customer details could not be loaded: ${error.message}` : 'Customer details could not be loaded.');
-    } finally {
-      setIsLoading(false);
-    }
+    const controller = new AbortController();
+    let active = true;
+    setCustomer(null);
+    setLoadError('');
+    setIsLoading(true);
+
+    getIndividualCustomer(customerId, controller.signal)
+      .then((response) => {
+        const record = getCustomerResponseData(response);
+        if (!record || typeof record !== 'object' || Array.isArray(record)) {
+          throw new Error('The customer service returned an invalid customer record.');
+        }
+        if (active) setCustomer(record);
+      })
+      .catch((error) => {
+        if (active && !controller.signal.aborted) {
+          setLoadError(error instanceof Error
+            ? `Customer details could not be loaded: ${error.message}`
+            : 'Customer details could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [customerId]);
 
   const handleTabKeyDown = (event) => {
@@ -208,10 +260,10 @@ export default function CustomerProfileView({ customerId }) {
   };
 
   const form = customer ? getCustomerForm(customer) : null;
-  const customerName = customer ? formatDisplayCustomerName(customer) : 'Customer Profile';
+  const customerName = customer ? formatDisplayCustomerName(customer, form) : 'Customer Profile';
   const customerPhone = customer?.phone || form?.mobileNo || '';
   const customerEmail = customer?.email || form?.email || '';
-  const kycStatus = form?.kycStatus || customer?.kyc || '';
+  const kycStatus = displayValue(form?.kycStatus || customer?.kyc || '');
   const activeLoans = customer?.activeLoans ?? (form?.loanHistory?.length || 0);
   const customerInitials = customerName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
@@ -270,7 +322,7 @@ export default function CustomerProfileView({ customerId }) {
                 </div>
               </div>
               <div className="customer-view-summary-stats">
-                <div><span>Customer type</span><strong>{form?.customerType || customer?.type || ''}</strong></div>
+                <div><span>Customer type</span><strong>{displayValue(form?.customerType || customer?.type || '')}</strong></div>
                 <div><span>KYC status</span><strong className="customer-view-kyc-value">{kycStatus}</strong></div>
                 <div><span>Active loans</span><strong>{activeLoans}</strong></div>
               </div>
@@ -454,10 +506,10 @@ export default function CustomerProfileView({ customerId }) {
                             {form.previousEmployment.map((row, index) => (
                               <tr key={index}>
                                 <td className="row-sr">{index + 1}</td>
-                                <td>{row.employmentType || ''}</td>
-                                <td><strong>{row.employerName || ''}</strong></td>
-                                <td>{row.designation || ''}</td>
-                                <td>{row.location || ''}</td>
+                                <td>{displayValue(row.employmentType)}</td>
+                                <td><strong>{displayValue(row.employerName)}</strong></td>
+                                <td>{displayValue(row.designation)}</td>
+                                <td>{displayValue(row.location)}</td>
                                 <td>{displayValue(row.dateOfJoining, 'Date')}</td>
                                 <td>{displayValue(row.dateOfRelieving, 'Date')}</td>
                               </tr>
@@ -516,7 +568,7 @@ export default function CustomerProfileView({ customerId }) {
                               {form.taxReturns.map((tax, index) => (
                                 <tr key={index}>
                                   <td className="row-sr">{index + 1}</td>
-                                  <td><strong>{tax.financialYear || ''}</strong></td>
+                                  <td><strong>{displayValue(tax.financialYear)}</strong></td>
                                   <td style={{ textAlign: 'right' }}>{displayValue(tax.grossIncome, 'income')}</td>
                                   <td style={{ textAlign: 'right' }}>{displayValue(tax.tdsPaid, 'tds')}</td>
                                 </tr>
@@ -554,7 +606,7 @@ export default function CustomerProfileView({ customerId }) {
                           {form.documents.map((doc, index) => (
                             <tr key={index}>
                               <td className="row-sr">{index + 1}</td>
-                              <td><strong>{doc.name || ''}</strong></td>
+                              <td><strong>{displayValue(doc.name)}</strong></td>
                               <td>
                                 {doc.file ? (
                                   <span className="view-file-pill">
@@ -565,10 +617,10 @@ export default function CustomerProfileView({ customerId }) {
                                   <span style={{ color: '#90a4a8', fontSize: '12px' }} />
                                 )}
                               </td>
-                              <td>{doc.expiryDate || ''}</td>
+                              <td>{displayValue(doc.expiryDate, 'date')}</td>
                               <td>
                                 <span className="view-doc-status-pill">
-                                  {doc.remarks || 'Verified'}
+                                  {displayValue(doc.remarks || 'Verified')}
                                 </span>
                               </td>
                             </tr>
@@ -606,9 +658,9 @@ export default function CustomerProfileView({ customerId }) {
                           {form.loanHistory.map((loan, index) => (
                             <tr key={index}>
                               <td className="row-sr">{index + 1}</td>
-                              <td><strong>{loan.bankName || ''}</strong></td>
-                              <td>{loan.accountNumber || ''}</td>
-                              <td>{loan.loanType || ''}</td>
+                              <td><strong>{displayValue(loan.bankName)}</strong></td>
+                              <td>{displayValue(loan.accountNumber)}</td>
+                              <td>{displayValue(loan.loanType)}</td>
                               <td style={{ textAlign: 'right' }}>{displayValue(loan.totalOutstanding, 'outstanding')}</td>
                               <td style={{ textAlign: 'right' }}>{displayValue(loan.emi, 'emi')}</td>
                               <td>{displayValue(loan.expiryDate, 'date')}</td>

@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import PageHeader from '../../components/PageHeader';
+import { getBankOrganization, getBankProfile } from '../../services/bankProfile';
+import { saveBankMaster } from '../../services/bankmaster';
 import { getLookupOptions, getLookupTypes } from '../../services/lookups';
 
 const steps = [
@@ -25,7 +27,6 @@ const steps = [
 
 const emptyAccount = () => ({ particulars: '', bankName: '', accountType: '', accountNumber: '', micrCode: '', ifscCode: '' });
 const bankMasterLookups = [
-  { field: 'addressType', label: 'Address Type' },
   { field: 'particulars', label: 'Particulars' },
   { field: 'accountType', label: 'Account Type' },
   { field: 'approvalAuthority', label: 'Loan Approval Authority' }
@@ -47,11 +48,97 @@ const validateAccount = (account, prefix = 'account-draft-') => {
 };
 const emptyForm = () => ({
   bankCode: '', bankName: '', bankType: '', licenseNumber: '', pan: '', gstNumber: '', branchCount: '',
-  addressType: '', pincode: '', address1: '', addressLine2: '', landmark: '', city: '', state: '',
+  addressType: '', pincode: '', address: '', addressLine2: '', landmark: '', city: '', state: '',
   contactNumber: '', emailId: '',
   accounts: [], approvalAuthority: '',
   singlePartyLimit: '', groupExposureLimit: '', sanctionMargin: '', penaltyCharge: '', penaltyRate: ''
 });
+const getOrganizationValue = (organization, ...keys) => {
+  const value = keys.map((key) => organization?.[key]).find((item) => item !== undefined && item !== null);
+  return value === undefined ? '' : String(value);
+};
+function mapOrganizationToForm(response, bankProfileResponse) {
+  const organization = response?.data?.organization
+    ?? response?.data
+    ?? response?.organization
+    ?? response
+    ?? {};
+  const bankProfile = bankProfileResponse?.data?.organization
+    ?? bankProfileResponse?.data
+    ?? bankProfileResponse?.organization
+    ?? bankProfileResponse
+    ?? {};
+  const accounts = Array.isArray(organization.accounts) ? organization.accounts : [];
+
+  return {
+    ...emptyForm(),
+    bankCode: getOrganizationValue(organization, 'bankCode', 'bank_code'),
+    bankName: getOrganizationValue(organization, 'bankName', 'bank_name'),
+    bankType: getOrganizationValue(organization, 'bankType', 'bank_type'),
+    licenseNumber: getOrganizationValue(organization, 'RegistrationlicenseNumber', 'registrationLicenseNumber', 'licenseNumber', 'license_number'),
+    pan: getOrganizationValue(organization, 'pan', 'PAN'),
+    gstNumber: getOrganizationValue(organization, 'gstNumber', 'gst_number'),
+    branchCount: getOrganizationValue(organization, 'No.ofBranches', 'numberOfBranches', 'number_of_branches'),
+    addressType: getOrganizationValue(bankProfile, 'addressType', 'address_type')
+      || getOrganizationValue(organization, 'addressType', 'address_type'),
+    address: getOrganizationValue(organization, 'address', 'address1'),
+    addressLine2: getOrganizationValue(organization, 'addressLine2', 'address_line2', 'address2'),
+    landmark: getOrganizationValue(organization, 'landmark'),
+    city: getOrganizationValue(organization, 'city'),
+    state: getOrganizationValue(organization, 'state'),
+    pincode: getOrganizationValue(organization, 'pincode', 'pinCode', 'pin_code'),
+    contactNumber: getOrganizationValue(bankProfile, 'contactNumber', 'primaryContactNumber', 'primary_contact_number', 'contactPhone', 'contact_phone')
+      || getOrganizationValue(organization, 'contactNumber', 'primaryContactNumber', 'primary_contact_number', 'contactPhone', 'contact_phone'),
+    emailId: getOrganizationValue(bankProfile, 'emailId', 'email', 'contactEmail', 'contact_email')
+      || getOrganizationValue(organization, 'emailId', 'email', 'contactEmail', 'contact_email'),
+    approvalAuthority: getOrganizationValue(organization, 'LoanApprovalAuthority', 'loanApprovalAuthority', 'approvalAuthority'),
+    singlePartyLimit: getOrganizationValue(organization, 'singlePartyLimit', 'single_party_limit'),
+    groupExposureLimit: getOrganizationValue(organization, 'groupExposureLimit', 'group_exposure_limit'),
+    sanctionMargin: getOrganizationValue(organization, 'sanctionMargin', 'sanction_margin'),
+    penaltyCharge: getOrganizationValue(organization, 'penaltyCharge', 'penalty_charge'),
+    penaltyRate: getOrganizationValue(organization, 'penaltyRate', 'penalty_rate'),
+    accounts: accounts.map((account) => ({
+      particulars: getOrganizationValue(account, 'particulars'),
+      bankName: getOrganizationValue(account, 'bankName', 'bank_name'),
+      accountType: getOrganizationValue(account, 'accountType', 'account_type'),
+      accountNumber: getOrganizationValue(account, 'accountNumber', 'account_number'),
+      micrCode: getOrganizationValue(account, 'micrCode', 'micr_code'),
+      ifscCode: getOrganizationValue(account, 'IFSCCode', 'ifscCode', 'ifsc_code')
+    }))
+  };
+}
+function toOrganizationPayload(form) {
+  return {
+    bankCode: form.bankCode,
+    bankName: form.bankName,
+    bankType: form.bankType,
+    RegistrationlicenseNumber: form.licenseNumber,
+    pan: form.pan,
+    gstNumber: form.gstNumber,
+    'No.ofBranches': form.branchCount,
+    addressType: form.addressType,
+    address: form.address,
+    addressLine2: form.addressLine2,
+    landmark: form.landmark,
+    city: form.city,
+    state: form.state,
+    pincode: form.pincode,
+    singlePartyLimit: form.singlePartyLimit,
+    groupExposureLimit: form.groupExposureLimit,
+    sanctionMargin: form.sanctionMargin,
+    penaltyCharge: form.penaltyCharge,
+    penaltyRate: form.penaltyRate,
+    LoanApprovalAuthority: form.approvalAuthority,
+    accounts: form.accounts.map((account) => ({
+      particulars: account.particulars,
+      bankName: account.bankName,
+      accountType: account.accountType,
+      accountNumber: account.accountNumber,
+      micrCode: account.micrCode,
+      IFSCCode: account.ifscCode
+    }))
+  };
+}
 
 function validateStep(stepIndex, values) {
   const errors = {};
@@ -176,9 +263,52 @@ export default function BankMaster() {
   const [editingAccountIndex, setEditingAccountIndex] = useState(null);
   const [accountEntryOpen, setAccountEntryOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [profileError, setProfileError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [lookupOptions, setLookupOptions] = useState({});
   const [lookupsLoading, setLookupsLoading] = useState(true);
   const [lookupError, setLookupError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadBankOrganization() {
+      setProfileLoading(true);
+      setProfileError('');
+      try {
+        const [organizationResult, profileResult] = await Promise.allSettled([
+          getBankOrganization(controller.signal),
+          getBankProfile(controller.signal)
+        ]);
+        if (controller.signal.aborted) return;
+        if (organizationResult.status === 'rejected') throw organizationResult.reason;
+        if (profileResult.status === 'rejected') {
+          setProfileError(
+            `Unable to load contact and address profile details: ${profileResult.reason instanceof Error ? profileResult.reason.message : 'The profile request failed.'}`
+          );
+        }
+        if (!controller.signal.aborted) {
+          const organization = mapOrganizationToForm(
+            organizationResult.value,
+            profileResult.status === 'fulfilled' ? profileResult.value : null
+          );
+          setForm(organization);
+          setOriginalForm(organization);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setProfileError(error instanceof Error ? error.message : 'Unable to load Bank Master details.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setProfileLoading(false);
+      }
+    }
+
+    loadBankOrganization();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -200,10 +330,7 @@ export default function BankMaster() {
           const options = (await getLookupOptions(lookup.code, controller.signal))
             .filter((option) => option.status === 'Active' && (option.name || option.code))
             .sort((first, second) => first.displayOrder - second.displayOrder)
-            .map((option) => ({
-              id: option.id,
-              name: option.name || option.code
-            }));
+            .map((option) => ({ ...option, name: option.name || option.code }));
           if (!options.length) {
             throw new Error(`The active ${label} lookup has no options.`);
           }
@@ -230,12 +357,14 @@ export default function BankMaster() {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, [field]: '' }));
     setNotice('');
+    setSaveError('');
   }
 
   function updateAccountDraft(field, value) {
     setAccountDraft((current) => ({ ...current, [field]: value }));
     setErrors((current) => ({ ...current, accountDraft: '', [`account-draft-${field}`]: '' }));
     setNotice('');
+    setSaveError('');
   }
 
   function addAccount() {
@@ -266,6 +395,7 @@ export default function BankMaster() {
     setAccountEntryOpen(false);
     setErrors({});
     setNotice('');
+    setSaveError('');
   }
 
   function editAccount(index) {
@@ -274,6 +404,7 @@ export default function BankMaster() {
     setAccountEntryOpen(true);
     setErrors({});
     setNotice('');
+    setSaveError('');
   }
 
   function closeAccountEntry() {
@@ -282,6 +413,7 @@ export default function BankMaster() {
     setAccountEntryOpen(false);
     setErrors({});
     setNotice('');
+    setSaveError('');
   }
 
   function removeAccount(index) {
@@ -294,6 +426,7 @@ export default function BankMaster() {
     }
     setErrors({});
     setNotice('');
+    setSaveError('');
   }
 
   function validateCurrentStep() {
@@ -327,8 +460,7 @@ export default function BankMaster() {
 
   function continueAfterAccountDraft() {
     if (!validateCurrentStep()) return;
-    setOriginalForm({ ...form, accounts: form.accounts.map((account) => ({ ...account })) });
-    setNotice('Account details are held in this page only and have not been saved to a backend.');
+    setNotice('Account details added to the draft.');
     setErrors({});
     setActiveStep(3);
   }
@@ -341,9 +473,10 @@ export default function BankMaster() {
     setErrors({});
     setActiveStep(0);
     setNotice('Draft changes discarded.');
+    setSaveError('');
   }
 
-  function submitForm(event) {
+  async function submitForm(event) {
     event.preventDefault();
     const allErrors = steps.reduce((collected, _step, index) => ({ ...collected, ...validateStep(index, form) }), {});
     setErrors(allErrors);
@@ -372,13 +505,26 @@ export default function BankMaster() {
       return;
     }
 
-    setOriginalForm({ ...form, accounts: form.accounts.map((account) => ({ ...account })) });
-    setNotice('Draft updated for this page only. No backend is connected, so these changes are not persisted.');
-    setActiveStep(0);
+    setSaving(true);
+    setSaveError('');
+    setNotice('');
+    try {
+      const result = await saveBankMaster(
+        form.bankCode,
+        toOrganizationPayload(form)
+      );
+      setOriginalForm({ ...form, accounts: form.accounts.map((account) => ({ ...account })) });
+      setNotice(result?.message || 'Bank Master details saved successfully.');
+      setProfileError('');
+      setActiveStep(0);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Unable to save Bank Master details.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   const currentStep = steps[activeStep];
-  const StepIcon = currentStep.icon;
   return (
     <AppShell title="">
       <div className="bank-master-page">
@@ -389,8 +535,11 @@ export default function BankMaster() {
             description="Manage organization bank details and account limits."
             marquee
           />
+          {profileLoading && <p className="bank-master-local-mode" role="status">Loading Bank Master details…</p>}
+          {profileError && <p className="bank-master-field-error" role="alert">{profileError}</p>}
           {lookupsLoading && <p className="bank-master-local-mode" role="status">Loading Bank Master lookup options…</p>}
           {lookupError && <p className="bank-master-field-error" role="alert">{lookupError}</p>}
+          {saveError && <p className="bank-master-field-error" role="alert">{saveError}</p>}
           {notice && <p className="bank-master-success" role="status"><Check size={16} />{notice}</p>}
 
           <section className="bank-master-card" aria-label="Bank master editor">
@@ -414,14 +563,6 @@ export default function BankMaster() {
                 </nav>
 
                 <div className={`bank-master-panel${activeStep === 1 ? ' bank-master-panel-address' : ''}`} key={currentStep.id}>
-                  <header className="bank-master-panel-heading">
-                    <span className="bank-master-panel-icon"><StepIcon size={19} /></span>
-                    <div>
-                      <span>STEP {activeStep + 1} OF {steps.length}</span>
-                      <h2>{currentStep.label}</h2>
-                    </div>
-                  </header>
-
                   {activeStep === 0 && (
                     <div className="bank-master-fields">
                       {[
@@ -449,12 +590,10 @@ export default function BankMaster() {
 
                   {activeStep === 1 && (
                     <div className="bank-master-fields bank-master-address-fields">
-                      <LookupSelectField
+                      <TextField
                         label="Address Type"
                         field="addressType"
                         value={form.addressType}
-                        options={lookupOptions.addressType || []}
-                        loading={lookupsLoading}
                         error={errors.addressType}
                         onChange={(event) => updateField('addressType', event.target.value)}
                       />
@@ -657,7 +796,9 @@ export default function BankMaster() {
                           Next <ChevronRight size={17} />
                         </button>
                       ) : (
-                        <button className="bank-master-next" type="submit"><Save size={16} /> Save draft</button>
+                        <button className="bank-master-next" type="submit" disabled={saving}>
+                          <Save size={16} /> {saving ? 'Saving…' : 'Save'}
+                        </button>
                       )}
                     </div>
                   </footer>

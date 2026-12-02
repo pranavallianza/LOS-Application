@@ -55,6 +55,14 @@ function getCustomerEmail(customer) {
   return '—';
 }
 
+function getCustomerCode(customer) {
+  return customer.customerCode
+    ?? customer.customer_code
+    ?? customer.code
+    ?? customer.id
+    ?? '';
+}
+
 function getCustomerLoanAmount(customer) {
   const loanHistory = customer.onboardingForm?.loanHistory || customer.loanHistory || [];
   const amount = customer.loanAmount;
@@ -132,7 +140,7 @@ export default function CustomerManagementPage() {
       const formattedName = formatCustomerNameWithTitle(customer);
       const email = getCustomerEmail(customer);
       const phone = customer.phone || customer.onboardingForm?.mobileNo || '';
-      const customerId = customer.id ?? customer.customerCode ?? customer.customer_code ?? customer.code ?? '';
+      const customerId = getCustomerCode(customer);
       const matchesSearch = !query
         || `${customerId} ${formattedName} ${customer.name || ''} ${phone} ${email}`.toLowerCase().includes(query);
       const matchesKyc = kycFilter === 'All' || customer.kyc === kycFilter;
@@ -159,6 +167,7 @@ export default function CustomerManagementPage() {
     <AppShell title="Customer Management">
       <div className="customer-dashboard">
         <PageHeader
+          className="customer-management-page-header"
           title="Customer Management"
           description="Manage customer profiles, KYC verifications, and credit facilities."
           action={(
@@ -298,7 +307,7 @@ export default function CustomerManagementPage() {
                   const customerEmail = getCustomerEmail(customer);
                   const customerPhone = customer.phone || customer.onboardingForm?.mobileNo || '—';
                   const loanAmount = getCustomerLoanAmount(customer);
-                  const customerId = customer.id ?? customer.customerCode ?? customer.customer_code ?? customer.code ?? '';
+                  const customerId = getCustomerCode(customer);
                   const activeLoanCount = customer.activeLoans ?? '—';
 
                   return (
@@ -330,13 +339,7 @@ export default function CustomerManagementPage() {
                         <div className="customer-row-actions">
                           <Link
                             className="customer-action-btn view"
-                            href="/customer_management/view"
-                            onClick={() => {
-                              window.sessionStorage.setItem(
-                                'customer_management:selectedViewId',
-                                customerId
-                              );
-                            }}
+                            href={`/customer_management/view/${encodeURIComponent(customerId)}`}
                             aria-label={`View ${customerName}`}
                             title="View customer profile"
                             style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
@@ -441,6 +444,11 @@ export default function CustomerManagementPage() {
         .customer-dashboard {
           min-width: 0;
           color: #243039;
+        }
+
+        .customer-dashboard .customer-management-page-header h1 {
+          font-size: 23px;
+          letter-spacing: 0;
         }
 
         .customer-add-button {

@@ -1,11 +1,7 @@
 import axios from "axios";
+import { getLookupOptions, getLookupTypes } from "./lookups.js";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-const API_URL = API_BASE_URL
-  ? /\/api(?:\/v\d+)?$/i.test(API_BASE_URL)
-    ? API_BASE_URL
-    : `${API_BASE_URL}/api`
-  : "";
+const API_URL = "/api/rule-proxy";
 
 function getHeaders() {
   if (typeof window === "undefined") {
@@ -49,10 +45,6 @@ function getErrorMessage(error) {
 }
 
 async function requestRuleApi(method, path, { data, params, signal } = {}) {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios({
       method,
@@ -107,14 +99,7 @@ const normalizeLabel = (value) =>
   String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 export async function getRuleFieldOptions(fieldLabels, signal) {
-  const lookups = await requestRuleApi("GET", "/lookups", {
-    params: { search: "", status: "ALL" },
-    signal,
-  });
-
-  if (!Array.isArray(lookups)) {
-    throw new Error("The lookup service returned an unsupported lookup list.");
-  }
+  const lookups = await getLookupTypes(signal);
 
   const fieldLookups = await Promise.all(
     fieldLabels.map(async (fieldLabel) => {
@@ -125,14 +110,7 @@ export async function getRuleFieldOptions(fieldLabels, signal) {
         throw new Error(`No lookup type labeled "${fieldLabel}" was found.`);
       }
 
-      const options = await requestRuleApi(
-        "GET",
-        `/lookups/${encodeURIComponent(lookup.code)}/sub-lookups`,
-        { signal },
-      );
-      if (!Array.isArray(options)) {
-        throw new Error(`The "${fieldLabel}" lookup values were not returned as a list.`);
-      }
+      const options = await getLookupOptions(lookup.code, signal);
 
       return [
         fieldLabel,

@@ -29,6 +29,13 @@ function authHeaders() {
     throw new Error('Your session has expired. Please sign in again.');
   }
   headers.Authorization = `Bearer ${authData.accessToken}`;
+  const bankCode = authData.bankCode
+    || authData.bank_code
+    || authData.user?.bankCode
+    || authData.user?.bank_code;
+  if (typeof bankCode === 'string' && bankCode.trim()) {
+    headers['X-Bank-Code'] = bankCode.trim();
+  }
   return headers;
 }
 
