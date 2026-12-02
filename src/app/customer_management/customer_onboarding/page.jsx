@@ -185,6 +185,8 @@ const CUSTOMER_LOOKUP_FIELDS = [
   ['incomeTaxFilerStatus', 'Income Tax Filer Status'],
 ];
 
+const CUSTOMER_LOOKUP_FIELDS_SENT_AS_NAMES = new Set(['customerType', 'kycStatus']);
+
 function findLookupType(lookupTypes, label) {
   const lookupName = String(label).replace(/\s*\*$/, '').replace(/[^a-z0-9]/gi, '').toLowerCase();
   const acceptedNames = LOOKUP_NAME_ALIASES[lookupName] || [lookupName];
@@ -237,8 +239,23 @@ function getLookupValueName(lookupTypes, label, value) {
 
 function mapCustomerLookupValues(customer, lookupTypes) {
   const mappedCustomer = { ...customer };
+  const customerType = String(customer.customerType || '').trim().toLowerCase();
+  const customerTypeLookupValue = [
+    'normal',
+    'adult',
+    'minor',
+    'senior',
+    'senior citizen',
+  ].includes(customerType)
+    ? 'Individual'
+    : customer.customerType;
+
   for (const [field, lookupLabel] of CUSTOMER_LOOKUP_FIELDS) {
-    mappedCustomer[field] = getLookupValueCode(lookupTypes, lookupLabel, customer[field]);
+    const value = field === 'customerType' ? customerTypeLookupValue : customer[field];
+    const code = getLookupValueCode(lookupTypes, lookupLabel, value);
+    mappedCustomer[field] = CUSTOMER_LOOKUP_FIELDS_SENT_AS_NAMES.has(field)
+      ? getLookupValueName(lookupTypes, lookupLabel, code)
+      : code;
   }
 
   mappedCustomer.previousEmployment = customer.previousEmployment?.map((record) => ({

@@ -41,8 +41,11 @@ async function proxyLookupRequest(request, context, method) {
   let upstreamUrl;
   try {
     upstreamUrl = getUpstreamUrl(request, path);
-  } catch (error) {
-    return Response.json({ message: error.message }, { status: 500 });
+  } catch {
+    return Response.json(
+      { message: "The lookup service is temporarily unavailable. Please try again later." },
+      { status: 500 },
+    );
   }
 
   const headers = new Headers({ Accept: request.headers.get("accept") || "application/json" });

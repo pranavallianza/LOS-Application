@@ -10,7 +10,7 @@ import {
   getInterestRateMaster,
   getInterestRateProducts,
   updateInterestRateMaster,
-} from '../../services/interestratemaster';
+} from '../../services/interestRateMaster';
 
 const getToday = () => {
   const date = new Date();

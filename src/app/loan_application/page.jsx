@@ -38,8 +38,17 @@ import RetailLoanApplicationForm, {
   readSavedRetailLoanApplications,
 } from '../../components/RetailLoanApplicationForm';
 import RetailLoanApplicationView from '../../components/RetailLoanApplicationView';
+import { getLookupTypes } from '../../services/lookups';
 
 const PAGE_SIZE = 10;
+const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function withCurrentLookupValue(options, currentValue) {
+  const value = String(currentValue ?? '');
+  return value && !options.some((option) => option.value === value)
+    ? [{ value, label: value }, ...options]
+    : options;
+}
 
 export default function LoanDashboardPage() {
   const router = useRouter();
@@ -57,6 +66,9 @@ export default function LoanDashboardPage() {
   const [applicationSaveNotice, setApplicationSaveNotice] = useState('');
   const [showRetailForm, setShowRetailForm] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [applicationStatusOptions, setApplicationStatusOptions] = useState([]);
+  const [applicationStatusLoading, setApplicationStatusLoading] = useState(true);
+  const [applicationStatusError, setApplicationStatusError] = useState('');
   const applicationsAvailable = Array.isArray(api.applications);
   const applications = applicationsAvailable ? dashboardApplications : [];
   const customers = Array.isArray(api.customers) ? api.customers : [];
@@ -109,6 +121,53 @@ export default function LoanDashboardPage() {
     syncApplicationRoute();
     window.addEventListener('popstate', syncApplicationRoute);
     return () => window.removeEventListener('popstate', syncApplicationRoute);
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadApplicationStatuses() {
+      try {
+        const lookupTypes = (await getLookupTypes(controller.signal))
+          .filter((lookup) => lookup.status === 'Active');
+        const aliases = ['applicationstatus', 'loanapplicationstatus', 'status'];
+        const lookup = lookupTypes.find((item) => (
+          [item.code, item.name, item.description]
+            .some((value) => aliases.includes(normalizeLookupName(value)))
+        ));
+        if (!lookup) throw new Error('The active Application Status lookup was not found.');
+
+        const subLookups = Array.isArray(lookup.subLookups) ? lookup.subLookups : [];
+        const options = subLookups
+          .filter((option) => {
+            const status = String(option.status ?? '').toUpperCase();
+            return status ? status === 'ACTIVE' : option.isActive !== false;
+          })
+          .map((option) => {
+            const value = option.name || option.code || option.description || '';
+            return {
+              value,
+              label: option.description || option.name || option.code || '',
+            };
+          })
+          .filter((option) => option.value && option.label);
+        if (!options.length) throw new Error('The active Application Status lookup has no sub-lookups.');
+
+        if (!controller.signal.aborted) {
+          setApplicationStatusOptions(options);
+          setApplicationStatusError('');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setApplicationStatusError(error instanceof Error ? error.message : 'Unable to load application status options.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setApplicationStatusLoading(false);
+      }
+    }
+
+    loadApplicationStatuses();
+    return () => controller.abort();
   }, []);
 
   const applicationRows = useMemo(
@@ -588,6 +647,11 @@ export default function LoanDashboardPage() {
                 </dl>
               ) : (
                 <form className="application-edit-form" onSubmit={saveApplicationEdit} noValidate>
+                  {applicationStatusError && (
+                    <p className="bank-master-alert" role="alert">
+                      Unable to load status dropdown values: {applicationStatusError}
+                    </p>
+                  )}
                   <LoanField
                     id="editApplicationCustomer"
                     label="Customer Name"
@@ -622,7 +686,8 @@ export default function LoanDashboardPage() {
                     label="Status"
                     value={applicationEdit.status}
                     onChange={(value) => setApplicationEdit((current) => ({ ...current, status: value }))}
-                    options={['Draft', 'Pending', 'In review', 'Approved', 'Disbursed', 'Awaiting KYC', 'Returned', 'Rejected'].map((value) => ({ value, label: value }))}
+                    options={withCurrentLookupValue(applicationStatusOptions, applicationEdit.status)}
+                    disabled={applicationStatusLoading || !applicationStatusOptions.length}
                     error={applicationEditErrors.status}
                     required
                   />

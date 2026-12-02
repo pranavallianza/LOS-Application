@@ -10,22 +10,75 @@ import {
   ChevronRight,
   Landmark,
   Plus,
+  Search,
   ShieldCheck,
   Trash2,
   Upload,
   UserRound,
   UsersRound,
   WalletCards,
+  X,
 } from 'lucide-react';
+import { State } from 'country-state-city';
 import AppShell from './AppShell';
 import Card from './Card';
 import PageHeader from './PageHeader';
 import LeadDatePicker from './LeadDatePicker';
 import { getApplicationId, getCustomerName } from './GoldLoanApplication';
-import { getLookupOptions, getLookupTypes } from '../services/lookups';
-import { RETAIL_LOAN_LOOKUP_OPTIONS } from '../data/retailLoanLookups';
+import { getLookupTypes } from '../services/lookups';
+import { getIndividualCustomers } from '../services/individual_customer_onboarding';
 
 export const RETAIL_LOAN_STORAGE_KEY = 'los.retailLoanApplications';
+const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function withCurrentLookupValue(options, currentValue) {
+  const value = String(currentValue ?? '');
+  return value && !options.some((option) => option.value === value)
+    ? [{ value, label: value }, ...options]
+    : options;
+}
+
+function getCustomerPickerCode(customer) {
+  return String(
+    customer?.customerCode
+      ?? customer?.customer_code
+      ?? customer?.code
+      ?? customer?.id
+      ?? '',
+  ).trim();
+}
+
+function getCustomerPickerName(customer) {
+  if (!customer) return 'Name not available';
+  const details = customer.onboardingForm || {};
+  let title = details.title || customer.title || '';
+  let firstName = details.fullName || customer.firstName || '';
+  const middleName = details.middleName || customer.middleName || '';
+  let lastName = details.lastName || customer.lastName || '';
+
+  if (!firstName && customer.name) {
+    const parts = customer.name.trim().split(/\s+/);
+    if (/^(mr|mrs|ms|dr|miss|shri|smt)\.?$/i.test(parts[0])) {
+      title = title || parts[0];
+      firstName = parts[1] || '';
+      lastName = lastName || parts.slice(2).join(' ');
+    } else {
+      firstName = parts[0] || '';
+      lastName = lastName || parts.slice(1).join(' ');
+    }
+  }
+
+  const normalizedTitle = title.trim();
+  const formattedTitle = /^(mr|mrs|ms|dr)$/i.test(normalizedTitle)
+    ? `${normalizedTitle.charAt(0).toUpperCase()}${normalizedTitle.slice(1).toLowerCase()}.`
+    : normalizedTitle;
+  return [formattedTitle, firstName, middleName, lastName].filter(Boolean).join(' ').trim()
+    || customer.name
+    || 'Name not available';
+}
+
+const INDIAN_STATE_OPTIONS = State.getStatesOfCountry('IN')
+  .map(({ name }) => ({ value: name, label: name }));
 
 const RETAIL_STEPS = [
   'Borrower Details',
@@ -287,8 +340,6 @@ const INPUT_VALIDATION = {
   productCode: [CODE_INPUT_PATTERN, 'Use letters, numbers, hyphens, and underscores only.'],
   schemeCode: [CODE_INPUT_PATTERN, 'Use letters, numbers, hyphens, and underscores only.'],
   securityId: [CODE_INPUT_PATTERN, 'Use letters, numbers, hyphens, and underscores only.'],
-  city: [/^[A-Za-z\s]*$/, 'City must contain alphabetic characters and spaces only.'],
-  state: [/^[A-Za-z\s]*$/, 'State must contain alphabetic characters and spaces only.'],
   pincode: [/^\d*$/, 'PIN code must contain digits only.'],
   valuerName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   policyNumber: [/^[A-Za-z0-9/-]*$/, 'Use letters, numbers, hyphens, or slashes only.'],
@@ -296,7 +347,24 @@ const INPUT_VALIDATION = {
   ifscCode: [/^[A-Za-z0-9]*$/, 'IFSC code must contain letters and numbers only.'],
   beneficiaryMobileNumber: [/^\d*$/, 'Mobile number must contain digits only.'],
 };
-const BASIC_DETAILS_LOOKUPS = {
+const RETAIL_FORM_LOOKUPS = {
+  title: { label: 'Title', aliases: ['title', 'salutation'] },
+  accountStatus: { label: 'Account Status', aliases: ['accountstatus'] },
+  modeOfOperation: { label: 'Mode of Operation', aliases: ['modeofoperation'] },
+  nameType: { label: 'Name Type', aliases: ['relatedpartytype', 'partytype', 'nametype'] },
+  relation: { label: 'Relation', aliases: ['relation', 'relationship', 'partyrelation'] },
+  emiApplicable: { label: 'EMI', aliases: ['emi', 'emiapplicable', 'yesno', 'yesorno'] },
+  emiFixDate: { label: 'EMI Fix Date', aliases: ['emifixdate', 'installmentfixdate', 'repaymentday'] },
+  emiType: { label: 'EMI Frequency', aliases: ['emifrequency', 'repaymentfrequency', 'frequency'] },
+  moratoriumApplicable: { label: 'Moratorium', aliases: ['moratorium', 'moratoriumapplicable', 'yesno', 'yesorno'] },
+  moratoriumFrom: {
+    label: 'Moratorium From',
+    aliases: ['moratoriumfrom', 'month', 'monthofyear', 'moratoriummonth'],
+    useCodeValue: true,
+    codeSuffixLength: 2,
+  },
+  principalMoratorium: { label: 'Principal Moratorium', aliases: ['principalmoratorium', 'principalmoratoriumapplicable', 'yesno', 'yesorno'] },
+  interestMoratorium: { label: 'Interest Moratorium', aliases: ['interestmoratorium', 'interestmoratoriumapplicable', 'yesno', 'yesorno'] },
   purposeCode: { label: 'Purpose Code', aliases: ['purposecode', 'purpose', 'purposeofloan', 'purposeloan'], useCodeValue: true },
   prioritySector: { label: 'Priority Sector', aliases: ['prioritysector', 'prioritysectorflag', 'prioritysectoryn', 'yesno', 'yesorno'] },
   prioritySectorCode: { label: 'Priority Code', aliases: ['prioritysectorcode', 'prioritycode', 'sectorcode'], useCodeValue: true },
@@ -328,22 +396,23 @@ const BASIC_DETAILS_LOOKUPS = {
     ],
     useCodeValue: true,
   },
+  securityType: { label: 'Security Type', aliases: ['securitytype'] },
+  assetType: { label: 'Asset Type', aliases: ['assettype'] },
+  policyType: { label: 'Policy Type', aliases: ['policytype', 'insurancetype'] },
+  premiumFrequency: { label: 'Premium Frequency', aliases: ['premiumfrequency', 'paymentfrequency'] },
+  policyStatus: { label: 'Policy Status', aliases: ['policystatus'] },
+  autoRenew: { label: 'Auto Renew', aliases: ['autorenew', 'yesno', 'yesorno'] },
+  disbursementMode: { label: 'Payment Mode', aliases: ['paymentmode', 'disbursementmode'] },
 };
-const TEMPORARY_BASIC_DETAILS_OPTIONS = {
-  purposeCode: ['FAMILY', 'BUSINESS', 'EDUCATION', 'MEDICAL'],
-  prioritySector: ['Yes', 'No'],
-  prioritySectorCode: ['RETAIL'],
-  industryType: ['Agriculture', 'Manufacturing', 'Services', 'Retail', 'Other'],
-  industrySubType: ['Gold', 'Agriculture', 'Manufacturing', 'Trading', 'Other'],
-  physicallyChallenged: ['Yes', 'No'],
-  termCode: ['SHORT', 'MEDIUM'],
-};
-const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const ACCOUNT_STATUS_OPTIONS = ['Operative', 'Inoperative'];
-const MODE_OF_OPERATION_OPTIONS = ['Single', 'Joint', 'Either or Survivor', 'Anyone or Survivor'];
-const PARTY_NAME_TYPE_OPTIONS = ['Applicant', 'Guarantor', 'Co-applicant', 'Nominee'];
-const PARTY_RELATION_OPTIONS = ['Spouse', 'Parent', 'Sibling', 'Child', 'Other'];
-const SALUTATION_OPTIONS = ['Mr', 'Mrs', 'Ms', 'Dr'];
+const RETAIL_BASIC_LOOKUP_FIELDS = [
+  'purposeCode',
+  'prioritySector',
+  'prioritySectorCode',
+  'industryType',
+  'industrySubType',
+  'physicallyChallenged',
+  'termCode',
+];
 function isValidAmount(value) {
   const text = String(value ?? '').trim();
   return /^(?:\d+)(?:\.\d{1,2})?$/.test(text)
@@ -458,23 +527,17 @@ function validateDate(value, label, required = false) {
   return isValidDate(text) ? '' : `Enter a valid ${label.toLowerCase()}.`;
 }
 
-function addCurrentValueToOptions(options, currentValue) {
-  return currentValue && !options.includes(currentValue)
-    ? [currentValue, ...options]
-    : options;
-}
-
-function validateRelatedParty(party, index) {
+function validateRelatedParty(party, index, lookupOptions) {
   const errors = {};
   const prefix = `relatedParties.${index}.`;
-  if (!PARTY_NAME_TYPE_OPTIONS.includes(party.nameType)) {
+  if (!lookupOptions.nameType?.some((option) => option.value === party.nameType)) {
     errors[`${prefix}nameType`] = 'Select a valid name type.';
   }
-  if (!PARTY_RELATION_OPTIONS.includes(party.relation)) {
+  if (!lookupOptions.relation?.some((option) => option.value === party.relation)) {
     errors[`${prefix}relation`] = 'Select a valid relation.';
   }
   errors[`${prefix}customerNo`] = validateCode(party.customerNo, 'Customer number');
-  if (!SALUTATION_OPTIONS.includes(party.salutation)) {
+  if (!lookupOptions.title?.some((option) => option.value === party.salutation)) {
     errors[`${prefix}salutation`] = 'Select a valid salutation.';
   }
   errors[`${prefix}firstName`] = validateText(party.firstName, 'First name', { required: true, pattern: NAME_PATTERN });
@@ -496,7 +559,7 @@ function getRelatedPartyFieldLabel(field) {
   return labels[field] || field;
 }
 
-function validateDisbursementField(form, field, fieldValue = form[field]) {
+function validateDisbursementField(form, field, fieldValue = form[field], lookupOptions = {}) {
   const rawValue = String(fieldValue ?? '');
   const value = rawValue.trim();
   const requiredMessages = {
@@ -512,7 +575,7 @@ function validateDisbursementField(form, field, fieldValue = form[field]) {
   if (!value) return requiredMessages[field] || '';
 
   if (field === 'disbursementMode') {
-    return ['NEFT', 'RTGS', 'IMPS', 'Cheque'].includes(value)
+    return lookupOptions.disbursementMode?.some((option) => option.value === value)
       ? ''
       : 'Select a valid payment mode.';
   }
@@ -799,6 +862,7 @@ function RetailField({
   readOnly = false,
   disabled = false,
   placeholder,
+  lookupCode,
   className = '',
   inputPattern,
   invalidInputMessage,
@@ -845,7 +909,7 @@ function RetailField({
             className="retail-select-control"
             {...inputProps}
           >
-            <option value="">{placeholder || 'Select'}</option>
+            <option value="">{placeholder || (lookupCode ? `Select ${lookupCode}` : 'Select')}</option>
             {options.map((option) => {
               const optVal = typeof option === 'object' ? option.value : option;
               const optLabel = typeof option === 'object' ? option.label : option;
@@ -1092,8 +1156,15 @@ export default function RetailLoanApplicationForm({
   const [saveMessage, setSaveMessage] = useState('');
   const [saveError, setSaveError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [basicLookupOptions, setBasicLookupOptions] = useState({});
-  const [basicLookupsLoading, setBasicLookupsLoading] = useState(true);
+  const [lookupOptions, setLookupOptions] = useState({});
+  const [lookupCodes, setLookupCodes] = useState({});
+  const [lookupsLoading, setLookupsLoading] = useState(true);
+  const [lookupsError, setLookupsError] = useState('');
+  const [customerPickerOpen, setCustomerPickerOpen] = useState(false);
+  const [customerPickerSearch, setCustomerPickerSearch] = useState('');
+  const [customerPickerCustomers, setCustomerPickerCustomers] = useState([]);
+  const [customerPickerLoading, setCustomerPickerLoading] = useState(false);
+  const [customerPickerError, setCustomerPickerError] = useState('');
   const [repaymentPage, setRepaymentPage] = useState(0);
   const [todayDate, setTodayDate] = useState(getTodayDate);
   const submissionLock = useRef(false);
@@ -1109,10 +1180,20 @@ export default function RetailLoanApplicationForm({
     repaymentPageStart,
     repaymentPageStart + REPAYMENT_PAGE_SIZE,
   );
+  const filteredCustomerPickerCustomers = useMemo(() => {
+    const query = customerPickerSearch.trim().toLowerCase();
+    if (!query) return customerPickerCustomers;
+    return customerPickerCustomers.filter((customer) => (
+      `${getCustomerPickerCode(customer)} ${getCustomerPickerName(customer)}`
+        .toLowerCase()
+        .includes(query)
+    ));
+  }, [customerPickerCustomers, customerPickerSearch]);
   const lastRelatedPartyIndex = form.relatedParties.length - 1;
   const lastRelatedParty = form.relatedParties[lastRelatedPartyIndex];
   const canAddRelatedParty = Boolean(
-    lastRelatedParty && Object.keys(validateRelatedParty(lastRelatedParty, lastRelatedPartyIndex)).length === 0,
+    lastRelatedParty
+      && Object.keys(validateRelatedParty(lastRelatedParty, lastRelatedPartyIndex, lookupOptions)).length === 0,
   );
   const totalScheduledInterest = repaymentRows.reduce(
     (total, row) => total + row.interest + (row.capitalizedInterest || 0),
@@ -1144,103 +1225,119 @@ export default function RetailLoanApplicationForm({
   }, [currentStep, form.emiApplicable]);
 
   useEffect(() => {
+    if (!customerPickerOpen) return undefined;
+
     const controller = new AbortController();
+    setCustomerPickerCustomers([]);
+    setCustomerPickerError('');
+    setCustomerPickerLoading(true);
 
-    async function loadBasicDetailsLookups() {
-      setBasicLookupsLoading(true);
-      const getTemporaryOptions = (field) => TEMPORARY_BASIC_DETAILS_OPTIONS[field]
-        .map((value) => ({ value, label: value }));
+    async function loadCustomers() {
       try {
-        const lookupTypes = (await getLookupTypes(controller.signal))
-          .filter((lookup) => lookup.status === 'Active');
-        const entries = await Promise.all(Object.entries(BASIC_DETAILS_LOOKUPS).map(async ([field, config]) => {
-          const matchRank = (lookup) => Math.min(...config.aliases.map((alias, index) => (
-            [lookup.code, lookup.name].some((value) => normalizeLookupName(value) === alias)
-              ? index
-              : Number.POSITIVE_INFINITY
-          )));
-          const extendedMatchRank = (lookup) => {
-            const exactMatchRank = matchRank(lookup);
-            if (Number.isFinite(exactMatchRank)) return exactMatchRank;
-            if (field !== 'termCode') return Number.POSITIVE_INFINITY;
-            const lookupNames = [lookup.code, lookup.name].map((value) => String(value || ''));
-            return lookupNames.some((value) => (
-              /(^|[^a-z])(term|tenure)([^a-z]|$)/i.test(value)
-              && !/(unit|duration|frequency|months?|years?|days?)/i.test(value)
-            ))
-              ? config.aliases.length
-              : Number.POSITIVE_INFINITY;
-          };
-          const candidates = lookupTypes
-            .filter((lookup) => lookup.code && Number.isFinite(extendedMatchRank(lookup)))
-            .sort((first, second) => extendedMatchRank(first) - extendedMatchRank(second));
-
-          if (!candidates.length) {
-            return {
-              field,
-              options: getTemporaryOptions(field),
-              error: new Error(`No active lookup type found for ${config.label}.`),
-              logError: false,
-            };
-          }
-
-          try {
-            const options = await getLookupOptions(candidates[0].code, controller.signal);
-            const activeOptions = options.filter((option) => option.status === 'Active');
-            if (!activeOptions.length) {
-              return {
-                field,
-                options: getTemporaryOptions(field),
-                error: new Error(`The active ${config.label} lookup has no options.`),
-                logError: false,
-              };
-            }
-            return {
-              field,
-              options: activeOptions.map((option) => ({
-                value: config.useCodeValue && option.code ? option.code : option.name || option.code,
-                label: option.name || option.code,
-              })),
-            };
-          } catch (error) {
-            return { field, options: getTemporaryOptions(field), error, logError: true };
-          }
-        }));
-
-        if (!controller.signal.aborted) {
-          setBasicLookupOptions(Object.fromEntries(entries.map(({ field, options }) => [field, options])));
-          const failedEntries = entries.filter((entry) => entry.error);
-          if (failedEntries.length) {
-            failedEntries.forEach(({ field, error, logError }) => {
-              if (logError) {
-                console.warn(`Using temporary options for ${BASIC_DETAILS_LOOKUPS[field].label}.`, error);
-              }
-            });
-          }
-        }
+        const customers = await getIndividualCustomers({
+          size: 50,
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setCustomerPickerCustomers(customers);
       } catch (error) {
         if (!controller.signal.aborted) {
-          console.warn('Using temporary frontend options because Basic Details lookup data could not be loaded.', error);
-          setBasicLookupOptions(Object.fromEntries(
-            Object.keys(TEMPORARY_BASIC_DETAILS_OPTIONS)
-              .map((field) => [field, getTemporaryOptions(field)]),
-          ));
+          setCustomerPickerError(error instanceof Error ? error.message : 'Unable to load customers.');
         }
       } finally {
-        if (!controller.signal.aborted) setBasicLookupsLoading(false);
+        if (!controller.signal.aborted) setCustomerPickerLoading(false);
       }
     }
 
-    loadBasicDetailsLookups();
+    loadCustomers();
+    return () => controller.abort();
+  }, [customerPickerOpen]);
+
+  useEffect(() => {
+    if (!customerPickerOpen) return undefined;
+
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setCustomerPickerOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [customerPickerOpen]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadRetailLookups() {
+      setLookupsLoading(true);
+      try {
+        const lookupTypes = (await getLookupTypes(controller.signal))
+          .filter((lookup) => lookup.status === 'Active');
+        const optionsByField = {};
+        const lookupCodesByField = {};
+        const unavailable = [];
+
+        Object.entries(RETAIL_FORM_LOOKUPS).forEach(([field, definition]) => {
+          const lookup = lookupTypes.find((item) => (
+            [item.code, item.name, item.description]
+              .some((value) => definition.aliases.includes(normalizeLookupName(value)))
+          ));
+          if (!lookup) {
+            optionsByField[field] = [];
+            lookupCodesByField[field] = '';
+            unavailable.push(definition.label);
+            return;
+          }
+
+          lookupCodesByField[field] = lookup.code;
+          const subLookups = Array.isArray(lookup.subLookups) ? lookup.subLookups : [];
+          optionsByField[field] = subLookups
+            .filter((option) => {
+              const status = String(option.status ?? '').toUpperCase();
+              return status ? status === 'ACTIVE' : option.isActive !== false;
+            })
+            .map((option) => {
+              const code = option.code || option.subLookupCode || option.sub_lookup_code || '';
+              const name = option.name || option.subLookupName || option.sub_lookup_name || '';
+              const description = option.description
+                || option.subLookupDescription
+                || option.sub_lookup_description
+                || '';
+              const lookupCode = definition.codeSuffixLength
+                ? code.slice(-definition.codeSuffixLength)
+                : code;
+              return {
+                value: definition.useCodeValue && code ? lookupCode : name || code || description,
+                label: description || name || code,
+              };
+            })
+            .filter((option) => option.value && option.label);
+          if (!optionsByField[field].length) unavailable.push(definition.label);
+        });
+
+        if (!controller.signal.aborted) {
+          setLookupOptions(optionsByField);
+          setLookupCodes(lookupCodesByField);
+          setLookupsError(unavailable.length
+            ? `Lookup options are unavailable for: ${unavailable.join(', ')}.`
+            : '');
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setLookupsError(error instanceof Error ? error.message : 'Unable to load retail loan lookup options.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setLookupsLoading(false);
+      }
+    }
+
+    loadRetailLookups();
     return () => controller.abort();
   }, []);
 
-  const getBasicDetailsLookupOptions = (field) => {
-    const options = basicLookupOptions[field] || [];
-    const currentValue = String(form[field] ?? '');
-    if (!currentValue || options.some((option) => option.value === currentValue)) return options;
-    return [{ value: currentValue, label: currentValue }, ...options];
-  };
+  const getRetailLookupOptions = (field, currentValue = form[field]) => (
+    withCurrentLookupValue(lookupOptions[field] || [], currentValue)
+  );
+  const hasRetailLookupValue = (field, value) => (
+    lookupOptions[field]?.some((option) => option.value === value)
+  );
 
   const updateField = (name, value) => {
     const nextForm = { ...form, [name]: value };
@@ -1428,12 +1525,24 @@ export default function RetailLoanApplicationForm({
     });
   };
 
+  const selectPickerCustomer = (customer) => {
+    const customerCode = getCustomerPickerCode(customer);
+    if (!customerCode) {
+      setCustomerPickerError('This customer does not have a customer ID.');
+      return;
+    }
+
+    updateField('customerId', customerCode);
+    setCustomerPickerOpen(false);
+    setCustomerPickerSearch('');
+  };
+
   const updateDisbursementField = (name, value) => {
     setForm((current) => ({ ...current, [name]: value }));
     setDirty(true);
     setSaveMessage('');
     setErrors((current) => {
-      const error = validateDisbursementField(form, name, value);
+      const error = validateDisbursementField(form, name, value, lookupOptions);
       if (error) return { ...current, [name]: error };
       if (!current[name]) return current;
       const next = { ...current };
@@ -1444,7 +1553,7 @@ export default function RetailLoanApplicationForm({
 
   const blurDisbursementField = (name) => {
     setErrors((current) => {
-      const error = validateDisbursementField(form, name);
+      const error = validateDisbursementField(form, name, form[name], lookupOptions);
       if (error) return { ...current, [name]: error };
       if (!current[name]) return current;
       const next = { ...current };
@@ -1477,7 +1586,7 @@ export default function RetailLoanApplicationForm({
     setDirty(true);
     setErrors((current) => {
       const next = { ...current };
-      const partyErrors = validateRelatedParty(nextParty, index);
+      const partyErrors = validateRelatedParty(nextParty, index, lookupOptions);
       const key = `relatedParties.${index}.${field}`;
       if (partyErrors[key]) next[key] = partyErrors[key];
       else delete next[key];
@@ -1486,7 +1595,7 @@ export default function RetailLoanApplicationForm({
   };
 
   const blurRelatedPartyField = (index, field) => {
-    const partyErrors = validateRelatedParty(form.relatedParties[index], index);
+    const partyErrors = validateRelatedParty(form.relatedParties[index], index, lookupOptions);
     const key = `relatedParties.${index}.${field}`;
     setErrors((current) => {
       if (partyErrors[key]) return { ...current, [key]: partyErrors[key] };
@@ -1517,15 +1626,15 @@ export default function RetailLoanApplicationForm({
       putError('loanAccountNumber', validateCode(values.loanAccountNumber, 'Loan account number'));
       putError('effectiveDate', validateDate(values.effectiveDate, 'Effective date', true));
       if (!String(values.customerId ?? '').trim()) next.customerId = 'Customer ID is required.';
-      if (!['Mr', 'Mrs', 'Ms', 'Dr', 'Other'].includes(values.title)) next.title = 'Select a valid title.';
+      if (!hasRetailLookupValue('title', values.title)) next.title = 'Select a valid title.';
       putError('firstName', validateText(values.firstName, 'First name', { required: true, pattern: NAME_PATTERN }));
       putError('middleName', validateText(values.middleName, 'Middle name', { pattern: NAME_PATTERN }));
       putError('lastName', validateText(values.lastName, 'Last name', { required: true, pattern: NAME_PATTERN }));
       putError('productCode', validateCode(values.productCode, 'Product code', { required: true }));
       putError('productName', validateText(values.productName, 'Product description', { required: true }));
       putError('branch', validateText(values.branch, 'Branch', { minLength: 2, maxLength: 50 }));
-      if (!ACCOUNT_STATUS_OPTIONS.includes(values.accountStatus)) next.accountStatus = 'Select a valid account status.';
-      if (!MODE_OF_OPERATION_OPTIONS.includes(values.modeOfOperation)) next.modeOfOperation = 'Select a valid mode of operation.';
+      if (!hasRetailLookupValue('accountStatus', values.accountStatus)) next.accountStatus = 'Select a valid account status.';
+      if (!hasRetailLookupValue('modeOfOperation', values.modeOfOperation)) next.modeOfOperation = 'Select a valid mode of operation.';
       putError('lastTransactionDate', validateDate(values.lastTransactionDate, 'Last transaction date'));
       if (isValidDate(values.effectiveDate) && isValidDate(values.lastTransactionDate)
         && values.lastTransactionDate < values.effectiveDate) {
@@ -1535,7 +1644,7 @@ export default function RetailLoanApplicationForm({
 
     if (step === 1) {
       values.relatedParties.forEach((party, index) => {
-        Object.assign(next, validateRelatedParty(party, index));
+        Object.assign(next, validateRelatedParty(party, index, lookupOptions));
       });
     }
 
@@ -1553,7 +1662,7 @@ export default function RetailLoanApplicationForm({
       putError('totalInterestRate', values.totalInterestRate
         ? validateRate(values.totalInterestRate, 'Total interest rate', true)
         : '');
-      if (values.emiApplicable === 'Yes' && !['Yes', 'No'].includes(values.moratoriumApplicable)) {
+      if (values.emiApplicable === 'Yes' && !hasRetailLookupValue('moratoriumApplicable', values.moratoriumApplicable)) {
         next.moratoriumApplicable = 'Select Yes or No for Moratorium.';
       }
       if (values.emiApplicable === 'Yes' && values.moratoriumApplicable === 'Yes') {
@@ -1561,10 +1670,10 @@ export default function RetailLoanApplicationForm({
         putError('moratoriumFrom', values.moratoriumFrom
           ? validateDate(values.moratoriumFrom, 'Moratorium from month', true)
           : '');
-        if (!['Yes', 'No'].includes(values.principalMoratorium)) {
+        if (!hasRetailLookupValue('principalMoratorium', values.principalMoratorium)) {
           next.principalMoratorium = 'Select Yes or No for Principal Moratorium.';
         }
-        if (!['Yes', 'No'].includes(values.interestMoratorium)) {
+        if (!hasRetailLookupValue('interestMoratorium', values.interestMoratorium)) {
           next.interestMoratorium = 'Select Yes or No for Interest Moratorium.';
         }
         const moratoriumMonthsText = String(values.moratoriumMonths ?? '').trim();
@@ -1587,7 +1696,7 @@ export default function RetailLoanApplicationForm({
           }
         }
       }
-      if (!['Yes', 'No'].includes(values.emiApplicable)) {
+      if (!hasRetailLookupValue('emiApplicable', values.emiApplicable)) {
         next.emiApplicable = 'Select Yes or No for EMI.';
       }
       if (values.emiApplicable === 'No') {
@@ -1596,10 +1705,10 @@ export default function RetailLoanApplicationForm({
           next.bulletPayment = 'Bullet Payment must be Yes.';
         }
       } else if (values.emiApplicable === 'Yes') {
-        if (!['5', '10', 'Current Date'].includes(String(values.emiFixDate))) {
+        if (!hasRetailLookupValue('emiFixDate', String(values.emiFixDate))) {
           next.emiFixDate = 'Select a valid EMI fix date.';
         }
-        if (!['Monthly', 'Quarterly'].includes(values.emiType)) {
+        if (!hasRetailLookupValue('emiType', values.emiType)) {
           next.emiType = 'Select a valid EMI frequency.';
         }
         putError('instalmentAmount', validateAmount(values.instalmentAmount, 'Instalment amount', true));
@@ -1634,8 +1743,10 @@ export default function RetailLoanApplicationForm({
     }
 
     if (step === 4) {
-      Object.entries(BASIC_DETAILS_LOOKUPS).forEach(([field, config]) => {
-        if (!String(values[field] ?? '').trim()) next[field] = `${config.label} is required.`;
+      RETAIL_BASIC_LOOKUP_FIELDS.forEach((field) => {
+        if (!String(values[field] ?? '').trim()) {
+          next[field] = `${RETAIL_FORM_LOOKUPS[field].label} is required.`;
+        }
       });
     }
 
@@ -1703,7 +1814,7 @@ export default function RetailLoanApplicationForm({
         'beneficiaryMobileNumber',
         'disbursementAmount',
       ].forEach((field) => {
-        const error = validateDisbursementField(values, field);
+        const error = validateDisbursementField(values, field, values[field], lookupOptions);
         if (error) next[field] = error;
       });
       putError('remarks', validateText(values.remarks, 'Remarks', {
@@ -1862,6 +1973,8 @@ export default function RetailLoanApplicationForm({
 
   const input = (label, name, options = {}) => {
     const [inputPattern, invalidInputMessage] = INPUT_VALIDATION[name] || [];
+    const lookupDisabled = Object.prototype.hasOwnProperty.call(RETAIL_FORM_LOOKUPS, name)
+      && (lookupsLoading || !lookupOptions[name]?.length);
     return (
       <RetailField
         key={name}
@@ -1871,11 +1984,12 @@ export default function RetailLoanApplicationForm({
         onChange={updateField}
         onBlur={() => blurField(name)}
         error={errors[name]}
+        lookupCode={lookupCodes[name]}
         inputPattern={inputPattern}
         invalidInputMessage={invalidInputMessage}
         {...options}
         readOnly={readOnly || Boolean(options.readOnly)}
-        disabled={readOnly || Boolean(options.readOnly) || Boolean(options.disabled)}
+        disabled={readOnly || Boolean(options.readOnly) || Boolean(options.disabled) || lookupDisabled}
       />
     );
   };
@@ -1939,6 +2053,12 @@ export default function RetailLoanApplicationForm({
                   <span>{saveError}</span>
                 </div>
               )}
+              {lookupsError && (
+                <div className="retail-alert error" role="alert">
+                  <span>Unable to load dropdown values: {lookupsError}</span>
+                </div>
+              )}
+              {lookupsLoading && <div className="retail-alert" role="status">Loading dropdown values...</div>}
 
               {/* Step 0: Borrower Details */}
               {currentStep === 0 && (
@@ -1948,42 +2068,59 @@ export default function RetailLoanApplicationForm({
                     {input('Branch', 'branch', { maxLength: 50, placeholder: 'Branch code or location' })}
                     {input('Effective Date', 'effectiveDate', { type: 'date', required: true, readOnly: true })}
                   </div>
-                  <div className="retail-grid four-column">
-                    <div className="borrower-id-title-pair">
+                  <div className="retail-grid borrower-details-grid">
+                    <div className="customer-id-search-pair borrower-customer-id-row">
                       {input('Customer ID', 'customerId', { required: true, placeholder: 'Enter customer ID' })}
+                      <button
+                        type="button"
+                        className="customer-picker-trigger"
+                        aria-label="Search customers"
+                        title="Search customers"
+                        disabled={readOnly}
+                        onClick={() => {
+                          setCustomerPickerSearch('');
+                          setCustomerPickerOpen(true);
+                        }}
+                      >
+                        <Search size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="borrower-name-fields-row">
                       {input('Title', 'title', {
-                        options: ['Mr', 'Mrs', 'Ms', 'Dr', 'Other'],
+                        options: getRetailLookupOptions('title'),
                         required: true,
                         className: 'borrower-title-field',
                       })}
+                      {input('First Name', 'firstName', {
+                        required: true,
+                        maxLength: 50,
+                        placeholder: 'Enter first name',
+                      })}
                     </div>
-                    {input('First Name', 'firstName', {
-                      required: true,
-                      maxLength: 50,
-                      placeholder: 'Enter first name',
-                    })}
-                    {input('Middle Name', 'middleName', {
-                      maxLength: 50,
-                      placeholder: 'Enter middle name',
-                    })}
-                    {input('Last Name', 'lastName', {
-                      required: true,
-                      maxLength: 50,
-                      placeholder: 'Enter last name',
-                    })}
+                    <div className="borrower-name-fields-row">
+                      {input('Middle Name', 'middleName', {
+                        maxLength: 50,
+                        placeholder: 'Enter middle name',
+                      })}
+                      {input('Last Name', 'lastName', {
+                        required: true,
+                        maxLength: 50,
+                        placeholder: 'Enter last name',
+                      })}
+                    </div>
                   </div>
                   <div className="retail-grid four-column">
                     {input('Product Code', 'productCode', { required: true, maxLength: 30 })}
                     {input('Product Description', 'productName', { required: true, maxLength: 50 })}
                     {input('Account Status', 'accountStatus', {
                       className: 'column-four',
-                      options: ACCOUNT_STATUS_OPTIONS,
+                      options: getRetailLookupOptions('accountStatus'),
                       required: true,
                     })}
                   </div>
                   <div className="retail-grid four-column">
                     {input('Mode of Operation', 'modeOfOperation', {
-                      options: MODE_OF_OPERATION_OPTIONS,
+                      options: getRetailLookupOptions('modeOfOperation'),
                       required: true,
                     })}
                     {input('Last Transaction Date', 'lastTransactionDate', { type: 'date', min: form.effectiveDate, max: todayDate })}
@@ -2040,10 +2177,10 @@ export default function RetailLoanApplicationForm({
                           <tr key={party.id || index}>
                             <td className="row-number">{index + 1}</td>
                             {[
-                              ['nameType', PARTY_NAME_TYPE_OPTIONS, true],
-                              ['relation', PARTY_RELATION_OPTIONS, true],
+                              ['nameType', getRetailLookupOptions('nameType', party.nameType), true],
+                              ['relation', getRetailLookupOptions('relation', party.relation), true],
                               ['customerNo', null, false],
-                              ['salutation', SALUTATION_OPTIONS, true],
+                              ['salutation', getRetailLookupOptions('title', party.salutation), true],
                               ['firstName', null, true],
                               ['middleName', null, false],
                               ['lastName', null, true],
@@ -2056,7 +2193,7 @@ export default function RetailLoanApplicationForm({
                                       value={party[field] || ''}
                                       onChange={(event) => updateRelatedParty(index, field, event.target.value)}
                                       onBlur={() => blurRelatedPartyField(index, field)}
-                                      disabled={readOnly}
+                                      disabled={readOnly || lookupsLoading || !lookupOptions[field === 'salutation' ? 'title' : field]?.length}
                                       aria-required={required}
                                       aria-invalid={Boolean(errors[`relatedParties.${index}.${field}`])}
                                       aria-describedby={errors[`relatedParties.${index}.${field}`]
@@ -2064,9 +2201,13 @@ export default function RetailLoanApplicationForm({
                                         : undefined}
                                       className="table-select"
                                     >
-                                      <option value="">Select</option>
+                                      <option value="">
+                                        {lookupCodes[field === 'salutation' ? 'title' : field]
+                                          ? `Select ${lookupCodes[field === 'salutation' ? 'title' : field]}`
+                                          : 'Select'}
+                                      </option>
                                       {options.map((option) => (
-                                        <option key={option} value={option}>{option}</option>
+                                        <option key={option.value} value={option.value}>{option.label}</option>
                                       ))}
                                     </select>
                                     <ChevronDown size={13} className="table-chevron" />
@@ -2145,7 +2286,7 @@ export default function RetailLoanApplicationForm({
                     {input('Interest Rate %', 'interestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, placeholder: 'e.g. 10.50' })}
                     {input('Offset Rate %', 'offsetRate', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 0.00' })}
                     {input('Total Interest Rate %', 'totalInterestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, readOnly: true })}
-                    {input('EMI', 'emiApplicable', { options: ['Yes', 'No'], required: true })}
+                    {input('EMI', 'emiApplicable', { options: getRetailLookupOptions('emiApplicable'), required: true })}
                   </div>
                   <div className="retail-grid four-column">
                     {form.emiApplicable === 'No' ? (
@@ -2161,16 +2302,16 @@ export default function RetailLoanApplicationForm({
                       </>
                     ) : form.emiApplicable === 'Yes' && form.moratoriumApplicable !== 'Yes' ? (
                       <>
-                        {input('EMI Fix Date', 'emiFixDate', { options: ['5', '10', 'Current Date'], required: true })}
-                        {input('EMI Frequency', 'emiType', { options: ['Monthly', 'Quarterly'], required: true })}
-                        {input('Moratorium', 'moratoriumApplicable', { options: ['Yes', 'No'], required: true })}
+                        {input('EMI Fix Date', 'emiFixDate', { options: getRetailLookupOptions('emiFixDate'), required: true })}
+                        {input('EMI Frequency', 'emiType', { options: getRetailLookupOptions('emiType'), required: true })}
+                        {input('Moratorium', 'moratoriumApplicable', { options: getRetailLookupOptions('moratoriumApplicable'), required: true })}
                         {input('Installment Amount (₹)', 'instalmentAmount', { type: 'number', min: '0', step: '0.01', required: true, readOnly: true, placeholder: 'Calculated automatically' })}
                       </>
                     ) : form.emiApplicable === 'Yes' && form.moratoriumApplicable === 'Yes' ? (
                       <>
-                        {input('EMI Fix Date', 'emiFixDate', { options: ['5', '10', 'Current Date'], required: true })}
-                        {input('EMI Frequency', 'emiType', { options: ['Monthly', 'Quarterly'], required: true })}
-                        {input('Moratorium', 'moratoriumApplicable', { options: ['Yes', 'No'], required: true })}
+                        {input('EMI Fix Date', 'emiFixDate', { options: getRetailLookupOptions('emiFixDate'), required: true })}
+                        {input('EMI Frequency', 'emiType', { options: getRetailLookupOptions('emiType'), required: true })}
+                        {input('Moratorium', 'moratoriumApplicable', { options: getRetailLookupOptions('moratoriumApplicable'), required: true })}
                         {input('Moratorium Months', 'moratoriumMonths', {
                           type: 'number',
                           min: '1',
@@ -2185,10 +2326,10 @@ export default function RetailLoanApplicationForm({
                   {form.emiApplicable === 'Yes' && form.moratoriumApplicable === 'Yes' && (
                     <div className="retail-grid four-column">
                       {input('Moratorium From', 'moratoriumFrom', {
-                        options: ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map((month) => ({
-                          value: month,
-                          label: new Date(`2000-${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long' }),
-                        })),
+                        options: getRetailLookupOptions(
+                          'moratoriumFrom',
+                          getMoratoriumMonthInputValue(form.moratoriumFrom).slice(5, 7),
+                        ),
                         value: getMoratoriumMonthInputValue(form.moratoriumFrom).slice(5, 7),
                         onChange: (value) => {
                           const currentMonth = getMoratoriumMonthInputValue(form.moratoriumFrom);
@@ -2205,11 +2346,11 @@ export default function RetailLoanApplicationForm({
                         readOnly: true,
                       })}
                       {input('Principal Moratorium', 'principalMoratorium', {
-                        options: ['Yes', 'No'],
+                        options: getRetailLookupOptions('principalMoratorium'),
                         required: true,
                       })}
                       {input('Interest Moratorium', 'interestMoratorium', {
-                        options: ['Yes', 'No'],
+                        options: getRetailLookupOptions('interestMoratorium'),
                         required: true,
                       })}
                     </div>
@@ -2327,15 +2468,15 @@ export default function RetailLoanApplicationForm({
                     <h3 className="retail-section-title">Basic Details</h3>
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Purpose Code', 'purposeCode', { options: getBasicDetailsLookupOptions('purposeCode'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.purposeCode?.length })}
-                    {input('Priority Sector', 'prioritySector', { options: getBasicDetailsLookupOptions('prioritySector'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.prioritySector?.length })}
-                    {input('Priority Code', 'prioritySectorCode', { className: 'column-four', options: getBasicDetailsLookupOptions('prioritySectorCode'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.prioritySectorCode?.length })}
+                    {input('Purpose Code', 'purposeCode', { options: getRetailLookupOptions('purposeCode'), required: true })}
+                    {input('Priority Sector', 'prioritySector', { options: getRetailLookupOptions('prioritySector'), required: true })}
+                    {input('Priority Code', 'prioritySectorCode', { className: 'column-four', options: getRetailLookupOptions('prioritySectorCode'), required: true })}
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Industry Type', 'industryType', { options: getBasicDetailsLookupOptions('industryType'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.industryType?.length })}
-                    {input('Industry Sub Type', 'industrySubType', { options: getBasicDetailsLookupOptions('industrySubType'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.industrySubType?.length })}
-                    {input('Physically Challenged', 'physicallyChallenged', { options: getBasicDetailsLookupOptions('physicallyChallenged'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.physicallyChallenged?.length })}
-                    {input('Term Code', 'termCode', { options: getBasicDetailsLookupOptions('termCode'), required: true, readOnly: basicLookupsLoading || !basicLookupOptions.termCode?.length })}
+                    {input('Industry Type', 'industryType', { options: getRetailLookupOptions('industryType'), required: true })}
+                    {input('Industry Sub Type', 'industrySubType', { options: getRetailLookupOptions('industrySubType'), required: true })}
+                    {input('Physically Challenged', 'physicallyChallenged', { options: getRetailLookupOptions('physicallyChallenged'), required: true })}
+                    {input('Term Code', 'termCode', { options: getRetailLookupOptions('termCode'), required: true })}
                   </div>
                 </section>
               )}
@@ -2346,13 +2487,13 @@ export default function RetailLoanApplicationForm({
                   <div className="retail-grid three-equal-spread">
                     {input('Security ID', 'securityId', { maxLength: 30, placeholder: 'e.g. SEC-101' })}
                     {input('Security Type', 'securityType', {
-                      options: addCurrentValueToOptions(RETAIL_LOAN_LOOKUP_OPTIONS.securityType, form.securityType),
+                      options: getRetailLookupOptions('securityType'),
                     })}
                     {input('Effective Date', 'securityEffectiveDate', { type: 'date', min: form.effectiveDate })}
                   </div>
                   <div className="retail-grid three-equal-spread">
                     {input('Asset Type', 'assetType', {
-                      options: addCurrentValueToOptions(RETAIL_LOAN_LOOKUP_OPTIONS.assetType, form.assetType),
+                      options: getRetailLookupOptions('assetType'),
                     })}
                     {input('Security Amount (₹)', 'securityAmount', { type: 'number', min: '0', step: '0.01', placeholder: '0.00' })}
                     {input('Margin %', 'marginPercent', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 20' })}
@@ -2364,11 +2505,9 @@ export default function RetailLoanApplicationForm({
                     {input('Address Line 2', 'assetAddressLine2', { maxLength: 125, placeholder: 'Address line 2' })}
                   </div>
                   <div className="retail-grid three-equal-spread">
-                    {input('City', 'city', {
-                      options: addCurrentValueToOptions(RETAIL_LOAN_LOOKUP_OPTIONS.city, form.city),
-                    })}
+                    {input('City', 'city', { placeholder: 'Enter city' })}
                     {input('State', 'state', {
-                      options: addCurrentValueToOptions(RETAIL_LOAN_LOOKUP_OPTIONS.state, form.state),
+                      options: withCurrentLookupValue(INDIAN_STATE_OPTIONS, form.state),
                     })}
                     {input('Pincode', 'pincode', { inputMode: 'numeric', maxLength: 6, placeholder: '6-digit PIN' })}
                   </div>
@@ -2410,10 +2549,10 @@ export default function RetailLoanApplicationForm({
                     <h3 className="retail-section-title">Insurance Policy & Coverage</h3>
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Policy Type', 'policyType', { options: RETAIL_LOAN_LOOKUP_OPTIONS.policyType })}
-                    {input('Premium Frequency', 'premiumFrequency', { options: RETAIL_LOAN_LOOKUP_OPTIONS.premiumFrequency })}
-                    {input('Policy Status', 'policyStatus', { options: RETAIL_LOAN_LOOKUP_OPTIONS.policyStatus })}
-                    {input('Auto Renew', 'autoRenew', { options: RETAIL_LOAN_LOOKUP_OPTIONS.autoRenew })}
+                    {input('Policy Type', 'policyType', { options: getRetailLookupOptions('policyType') })}
+                    {input('Premium Frequency', 'premiumFrequency', { options: getRetailLookupOptions('premiumFrequency') })}
+                    {input('Policy Status', 'policyStatus', { options: getRetailLookupOptions('policyStatus') })}
+                    {input('Auto Renew', 'autoRenew', { options: getRetailLookupOptions('autoRenew') })}
                   </div>
                   <div className="retail-grid four-column">
                     {input('Security Value (₹)', 'securityValue', { type: 'number', min: '0', step: '0.01', readOnly: true })}
@@ -2441,7 +2580,7 @@ export default function RetailLoanApplicationForm({
                   </div>
                   <div className="retail-grid four-column">
                     {input('Payment Mode', 'disbursementMode', {
-                      options: ['NEFT', 'RTGS', 'IMPS', 'Cheque'],
+                      options: getRetailLookupOptions('disbursementMode'),
                       required: true,
                       onChange: updateDisbursementField,
                       onBlur: () => blurDisbursementField('disbursementMode'),
@@ -2542,6 +2681,97 @@ export default function RetailLoanApplicationForm({
                 </div>
               </div>
             </form>
+
+            {customerPickerOpen && (
+              <div
+                className="customer-picker-overlay"
+                onMouseDown={() => setCustomerPickerOpen(false)}
+              >
+                <section
+                  className="customer-picker-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="customer-picker-title"
+                  onMouseDown={(event) => event.stopPropagation()}
+                >
+                  <header className="customer-picker-header">
+                    <div>
+                      <h2 id="customer-picker-title">Select Customer</h2>
+                      <p>Find a customer by ID or name.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="customer-picker-close"
+                      aria-label="Close customer search"
+                      onClick={() => setCustomerPickerOpen(false)}
+                    >
+                      <X size={18} aria-hidden="true" />
+                    </button>
+                  </header>
+
+                  <label className="customer-picker-search">
+                    <Search size={17} aria-hidden="true" />
+                    <input
+                      type="search"
+                      autoFocus
+                      aria-label="Search customers by ID or name"
+                      value={customerPickerSearch}
+                      onChange={(event) => setCustomerPickerSearch(event.target.value)}
+                      placeholder="Search customer ID or name"
+                    />
+                  </label>
+
+                  {customerPickerError && (
+                    <div className="customer-picker-message error" role="alert">
+                      {customerPickerError}
+                    </div>
+                  )}
+                  {customerPickerLoading ? (
+                    <div className="customer-picker-message" role="status">Loading customers...</div>
+                  ) : !customerPickerError && filteredCustomerPickerCustomers.length === 0 ? (
+                    <div className="customer-picker-message" role="status">
+                      {customerPickerSearch.trim()
+                        ? 'No customers match your search.'
+                        : 'No customers are available.'}
+                    </div>
+                  ) : !customerPickerError && (
+                    <div className="customer-picker-results">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th scope="col">Customer ID</th>
+                            <th scope="col">Customer Name</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredCustomerPickerCustomers.map((customer, index) => {
+                            const customerCode = getCustomerPickerCode(customer);
+                            return (
+                              <tr key={`${customerCode || 'customer'}-${index}`}>
+                                <td>{customerCode || '—'}</td>
+                                <td>
+                                  <div className="customer-picker-name-row">
+                                    <span>{getCustomerPickerName(customer)}</span>
+                                    <button
+                                      type="button"
+                                      className="customer-picker-select"
+                                      disabled={!customerCode}
+                                      onClick={() => selectPickerCustomer(customer)}
+                                    >
+                                      Select
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
           </div>
         </Card>
       </div>
@@ -2825,10 +3055,244 @@ export default function RetailLoanApplicationForm({
           grid-template-columns: repeat(4, minmax(0, 1fr));
         }
 
-        :global(.borrower-id-title-pair) {
+        .retail-grid.borrower-details-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .customer-id-search-pair {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 40px;
+          align-items: end;
+          gap: 8px;
+          min-width: 0;
+        }
+
+        .borrower-customer-id-row,
+        .borrower-name-fields-row {
+          grid-column: 1 / -1;
+        }
+
+        .borrower-customer-id-row {
+          max-width: 380px;
+        }
+
+        .borrower-name-fields-row {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px 8px;
+          gap: 16px 20px;
+          min-width: 0;
+        }
+
+        .customer-picker-trigger {
+          display: grid;
+          place-items: center;
+          width: 40px;
+          height: 40px;
+          margin-bottom: 0;
+          border: 1px solid #177e7a;
+          border-radius: 7px;
+          background: #177e7a;
+          color: #fff;
+          cursor: pointer;
+          transition: background .15s ease, border-color .15s ease;
+        }
+
+        .customer-picker-trigger:hover:not(:disabled) {
+          border-color: #126a67;
+          background: #126a67;
+        }
+
+        .customer-picker-trigger:disabled {
+          cursor: not-allowed;
+          opacity: .55;
+        }
+
+        .customer-picker-trigger:focus-visible,
+        .customer-picker-close:focus-visible,
+        .customer-picker-select:focus-visible {
+          outline: 3px solid rgba(23, 126, 122, 0.3);
+          outline-offset: 2px;
+        }
+
+        .customer-picker-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 3000;
+          display: grid;
+          place-items: center;
+          padding: 20px;
+          background: rgba(15, 35, 45, .5);
+        }
+
+        .customer-picker-modal {
+          display: flex;
+          flex-direction: column;
+          width: min(680px, 100%);
+          max-height: min(760px, calc(100vh - 40px));
+          overflow: hidden;
+          border: 1px solid #dce6e8;
+          border-radius: 12px;
+          background: #fff;
+          box-shadow: 0 20px 60px rgba(15, 35, 45, .24);
+        }
+
+        .customer-picker-header {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 20px 22px 14px;
+        }
+
+        .customer-picker-header h2 {
+          margin: 0;
+          color: #1d3b48;
+          font-size: 18px;
+          font-weight: 700;
+        }
+
+        .customer-picker-header p {
+          margin: 5px 0 0;
+          color: #708087;
+          font-size: 13px;
+        }
+
+        .customer-picker-close {
+          display: grid;
+          flex: 0 0 34px;
+          place-items: center;
+          width: 34px;
+          height: 34px;
+          border: 1px solid #d7e2e5;
+          border-radius: 7px;
+          background: #fff;
+          color: #4a626b;
+          cursor: pointer;
+        }
+
+        .customer-picker-close:hover {
+          background: #f3f7f8;
+        }
+
+        .customer-picker-search {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          margin: 0 22px 14px;
+          padding: 0 12px;
+          border: 1px solid #d7e2e5;
+          border-radius: 7px;
+          color: #708087;
+        }
+
+        .customer-picker-search:focus-within {
+          border-color: #177e7a;
+          box-shadow: 0 0 0 3px rgba(23, 126, 122, .12);
+        }
+
+        .customer-picker-search input {
+          width: 100%;
+          min-width: 0;
+          height: 42px;
+          border: 0;
+          outline: 0;
+          color: #1b3541;
+          font: inherit;
+          font-size: 13px;
+        }
+
+        .customer-picker-message {
+          padding: 24px 22px;
+          color: #708087;
+          font-size: 13px;
+          text-align: center;
+        }
+
+        .customer-picker-message.error {
+          color: #a53d3d;
+          text-align: left;
+        }
+
+        .customer-picker-results {
+          min-height: 0;
+          overflow-x: hidden;
+          overflow-y: auto;
+          border-top: 1px solid #edf1f3;
+        }
+
+        .customer-picker-results table {
+          width: 100%;
+          table-layout: fixed;
+          border-collapse: collapse;
+          text-align: left;
+        }
+
+        .customer-picker-results th,
+        .customer-picker-results td {
+          box-sizing: border-box;
+          padding: 11px 16px;
+          border-bottom: 1px solid #edf1f3;
+          color: #334d57;
+          font-size: 13px;
+          overflow-wrap: anywhere;
+        }
+
+        .customer-picker-results th {
+          position: sticky;
+          top: 0;
+          background: #f7fafb;
+          color: #526a73;
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+        }
+
+        .customer-picker-results th:first-child,
+        .customer-picker-results td:first-child {
+          width: 26%;
+        }
+
+        .customer-picker-results td:first-child {
+          color: #1d3b48;
+          font-weight: 650;
+        }
+
+        .customer-picker-name-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          min-width: 0;
+        }
+
+        .customer-picker-name-row span {
+          flex: 1 1 auto;
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
+        .customer-picker-select {
+          flex: 0 0 auto;
+          min-height: 30px;
+          padding: 0 11px;
+          border: 1px solid #177e7a;
+          border-radius: 6px;
+          background: #fff;
+          color: #177e7a;
+          font: inherit;
+          font-size: 12px;
+          font-weight: 650;
+          white-space: nowrap;
+          cursor: pointer;
+        }
+
+        .customer-picker-select:hover:not(:disabled) {
+          background: #eaf5f3;
+        }
+
+        .customer-picker-select:disabled {
+          cursor: not-allowed;
+          opacity: .5;
         }
 
         .retail-grid.full-width-grid {
@@ -3342,6 +3806,15 @@ export default function RetailLoanApplicationForm({
 
           .retail-grid.four-column {
             grid-template-columns: 1fr;
+          }
+
+          .retail-grid.borrower-details-grid,
+          .borrower-name-fields-row {
+            grid-template-columns: 1fr;
+          }
+
+          .borrower-customer-id-row {
+            max-width: none;
           }
 
           .retail-grid.four-column > .span-two {
