@@ -4,11 +4,35 @@ import { getLoanProducts } from "./loanProducts";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
-// Headers without Bearer Token
 function getHeaders() {
+  const storedAuthData = window.localStorage.getItem("authData");
+  if (!storedAuthData) {
+    throw new Error("Your session is unavailable. Please sign in again.");
+  }
+
+  let authData;
+  try {
+    authData = JSON.parse(storedAuthData);
+  } catch {
+    throw new Error("Your sign-in session is invalid. Please sign in again.");
+  }
+
+  if (!authData?.accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  const bankCode = authData.bankCode
+    || authData.bank_code
+    || authData.user?.bankCode
+    || authData.user?.bank_code;
+
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
+    Authorization: `Bearer ${authData.accessToken}`,
+    ...(typeof bankCode === "string" && bankCode.trim()
+      ? { "X-Bank-Code": bankCode.trim() }
+      : {}),
   };
 }
 

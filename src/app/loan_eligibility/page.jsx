@@ -531,7 +531,9 @@ export default function LoanEligibilityPage() {
       };
 
       persistRetailLoanApplication(application);
-      router.push(`/loan_application?edit=${encodeURIComponent(applicationId)}`);
+      router.push(
+        `/customer_management/customer_onboarding?leadId=${encodeURIComponent(form.leadId.trim())}`
+      );
     } catch (error) {
       setFormError(error instanceof Error
         ? `The eligibility was checked, but could not be saved: ${error.message}`

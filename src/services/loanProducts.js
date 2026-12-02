@@ -23,6 +23,30 @@ function getBankCode() {
   return "";
 }
 
+function getAccessToken(providedToken) {
+  if (typeof providedToken === "string" && providedToken.trim()) {
+    return providedToken.trim();
+  }
+
+  const storedAuthData = window.localStorage.getItem("authData");
+  if (!storedAuthData) {
+    throw new Error("Your session is unavailable. Please sign in again.");
+  }
+
+  let authData;
+  try {
+    authData = JSON.parse(storedAuthData);
+  } catch {
+    throw new Error("Your sign-in session is invalid. Please sign in again.");
+  }
+
+  if (typeof authData?.accessToken !== "string" || !authData.accessToken.trim()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  return authData.accessToken.trim();
+}
+
 const getProductRows = (result) => [
   result?.data,
   result?.data?.items,
@@ -35,10 +59,13 @@ const getProductRows = (result) => [
   result?.content,
 ].find(Array.isArray);
 
-export async function getLoanProducts(signal) {
+export async function getLoanProducts(signal, providedAccessToken) {
   if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
 
-  const headers = { Accept: "application/json" };
+  const headers = {
+    Accept: "application/json",
+    Authorization: `Bearer ${getAccessToken(providedAccessToken)}`,
+  };
   const bankCode = getBankCode();
   if (bankCode) headers["X-Bank-Code"] = bankCode;
 

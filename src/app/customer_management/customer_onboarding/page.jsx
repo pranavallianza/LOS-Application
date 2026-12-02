@@ -1569,8 +1569,40 @@ export default function LoanApplicationPage() {
   }, [documentPreview]);
 
   useEffect(() => {
-    const requestedCustomerId = new URLSearchParams(window.location.search).get('edit');
+    const searchParams = new URLSearchParams(window.location.search);
+    const requestedCustomerId = searchParams.get('edit');
     if (!requestedCustomerId) {
+      const requestedLeadId = searchParams.get('leadId');
+      if (requestedLeadId) {
+        let active = true;
+        const loadLead = async () => {
+          try {
+            const lead = await getRetailCustomerOnboardingLead(requestedLeadId);
+            if (!lead || typeof lead !== 'object') {
+              throw new Error('The lead service returned an invalid lead record.');
+            }
+            if (!active) return;
+            setForm((previous) => ({ ...previous, ...mapLeadToCustomerForm(lead) }));
+            setLeadPrefilled(true);
+          } catch (error) {
+            if (active) {
+              setLoadError(
+                error instanceof Error
+                  ? `Lead details could not be loaded: ${error.message}`
+                  : 'Lead details could not be loaded.'
+              );
+            }
+          } finally {
+            if (active) setIsInitialized(true);
+          }
+        };
+
+        loadLead();
+        return () => {
+          active = false;
+        };
+      }
+
       setIsInitialized(true);
       return undefined;
     }
