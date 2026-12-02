@@ -236,9 +236,10 @@ export default function LoanEligibilityPage() {
   const [leadRetryCount, setLeadRetryCount] = useState(0);
 
   const securedProduct = isSecuredProduct(form.productName);
+  const assessmentRejected = !assessment && formError.startsWith('The loan eligibility check was rejected.');
   const decision = assessment
     ? assessment.decision
-    : 'Assessment pending';
+    : assessmentRejected ? 'Not Eligible' : 'Assessment pending';
   const normalizedLeadSearch = leadSearch.trim();
 
   useEffect(() => {
@@ -471,7 +472,12 @@ export default function LoanEligibilityPage() {
         form
       ));
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to assess eligibility.');
+      const errorMessage = error instanceof Error ? error.message : 'Unable to assess eligibility.';
+      setFormError(
+        /an unexpected error occurred while checking eligibility/i.test(errorMessage)
+          ? 'The loan eligibility check was rejected. The applicant does not meet the current eligibility requirements. Please review the application details or contact your loan officer.'
+          : errorMessage
+      );
       const validationErrors = error?.validationErrors || {};
       setErrors(validationErrors);
       setApiValidationErrors(Object.entries(validationErrors).map(([field, message]) => ({
@@ -555,7 +561,7 @@ export default function LoanEligibilityPage() {
           <h1 className="eligibility-title">Loan Eligibility</h1>
           <output className={`eligibility-status ${
             !assessment
-              ? 'pending'
+              ? assessmentRejected ? 'rejected' : 'pending'
               : assessment.isEligible
                 ? 'checked'
                 : /review|refer|pending|received/i.test(assessment.decision)
