@@ -1,8 +1,16 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import "./rule.css";
 
 import AppShell from "../../components/AppShell";
+import {
+  createRule,
+  deleteRuleById,
+  getRuleFieldOptions,
+  getRules,
+  setRuleActive,
+  updateRule,
+} from "../../services/Rule";
 
 /* ---------- Config: add new parameters here ---------- */
 const PARAMS = {
@@ -16,13 +24,18 @@ const PARAMS = {
   "Firm Registration": { options: ["Registered", "Not Registered"] },
 };
 const OPS = { lt: "Below", between: "Between", gt: "Above", eq: "Is" };
+const OP_ALIASES = {
+  lt: ["lt", "below", "less than", "less than or equal", "less than or equal to"],
+  between: ["between", "range"],
+  gt: ["gt", "above", "greater than", "greater than or equal", "greater than or equal to"],
+  eq: ["eq", "is", "equal", "equals", "equal to"],
+};
 const DECISIONS = {
   Allow: "Application passes this check.",
   Override: "Application continues, with extra rate added.",
   Reject: "Application is declined.",
 };
 
-let uid = 100;
 const todayInputDate = () => {
   const date = new Date();
   const year = date.getFullYear();
@@ -30,41 +43,83 @@ const todayInputDate = () => {
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
 };
-const R = (param, op, a, b, decision, offset = 0) => ({
-  id: ++uid,
-  param,
-  op,
-  a,
-  b,
-  decision,
-  offset,
-  active: true,
-  effectiveDate: todayInputDate(),
-});
-const SEED = [
-  R("CIBIL Score", "lt", 400, "", "Reject"),
-  R("CIBIL Score", "between", 401, 500, "Override", 4),
-  R("CIBIL Score", "between", 501, 600, "Override", 3),
-  R("CIBIL Score", "between", 601, 700, "Override", 2),
-  R("CIBIL Score", "gt", 701, "", "Allow"),
-  R("Firm Registration", "eq", "Not Registered", "", "Override", 1),
-  R("Firm Registration", "eq", "Registered", "", "Allow"),
-  R("Age", "lt", 21, "", "Reject"),
-  R("Age", "gt", 65, "", "Reject"),
-  R("Debt to Income (DTI)", "lt", 36, "", "Allow"),
-  R("Debt to Income (DTI)", "between", 36, 50, "Override", 2),
-  R("Debt to Income (DTI)", "gt", 50, "", "Reject"),
-  R("FOIR", "lt", 40, "", "Allow"),
-  R("FOIR", "between", 40, 50, "Override", 2),
-  R("FOIR", "gt", 50, "", "Reject"),
-  R("Loan-to-Value (LTV)", "lt", 80, "", "Allow"),
-  R("Loan-to-Value (LTV)", "gt", 80, "", "Override", 2),
-  R("EMI Bounce", "gt", 3, "", "Reject"),
-  R("EMI Bounce", "lt", 3, "", "Override"),
-];
-
 /* ---------- Helpers ---------- */
 const unit = (p) => PARAMS[p]?.unit || "";
+const normalizeOption = (value) =>
+  String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const getOperatorValue = (option) => {
+  const values = [normalizeOption(option.code), normalizeOption(option.name)];
+  return Object.entries(OP_ALIASES).find(([, aliases]) =>
+    aliases.some((alias) => values.includes(normalizeOption(alias))),
+  )?.[0];
+};
+const getDecisionValue = (option) => {
+  const values = [normalizeOption(option.code), normalizeOption(option.name)];
+  const aliases = {
+    Allow: ["allow", "approve", "approved", "accept", "accepted"],
+    Override: ["override"],
+    Reject: ["reject", "rejected", "decline", "declined"],
+  };
+  return Object.entries(aliases).find(([, names]) =>
+    names.some((name) => values.includes(normalizeOption(name))),
+  )?.[0];
+};
+const findLookupOption = (options, value) =>
+  options.find((option) =>
+    [option.code, option.id, option.name, option.value].some(
+      (candidate) =>
+        candidate !== undefined &&
+        candidate !== null &&
+        String(candidate).toLowerCase() === String(value ?? "").toLowerCase(),
+    ),
+  );
+const normalizeRule = (
+  rule,
+  checkOptions,
+  operatorOptions,
+  decisionOptions,
+) => {
+  const rawParam = rule.param ?? rule.paramCode ?? "";
+  const rawOperator = rule.op ?? rule.operator ?? "";
+  const rawDecision = rule.decision ?? "";
+  const checkOption = findLookupOption(checkOptions, rawParam);
+  const operatorOption = findLookupOption(operatorOptions, rawOperator);
+  const decisionOption = findLookupOption(decisionOptions, rawDecision);
+  const status = String(rule.status ?? "").toUpperCase();
+  const active =
+    status === "ACTIVE"
+      ? true
+      : status === "INACTIVE"
+        ? false
+        : rule.active === undefined
+          ? true
+          : rule.active === true ||
+            rule.active === 1 ||
+            ["true", "active", "1"].includes(
+              String(rule.active).toLowerCase(),
+            );
+
+  return {
+    id: rule.id ?? rule.ruleId,
+    param: checkOption?.name ?? String(rawParam),
+    op:
+      operatorOption?.value ??
+      getOperatorValue({ code: rawOperator, name: rawOperator }) ??
+      rawOperator,
+    a: rule.a ?? rule.from ?? "",
+    b: rule.b ?? rule.to ?? "",
+    decision:
+      decisionOption?.value ??
+      getDecisionValue({ code: rawDecision, name: rawDecision }) ??
+      rawDecision,
+    offset: rule.offset ?? 0,
+    effectiveDate: String(rule.effectiveDate ?? rule.effective_date ?? "").slice(
+      0,
+      10,
+    ),
+    active,
+  };
+};
 const label = (r) => {
   const u = unit(r.param);
   if (r.op === "lt") return `Below ${r.a}${u}`;
@@ -111,15 +166,139 @@ const Plus = () => (
 );
 
 export default function RuleEngine() {
-  const [rules, setRules] = useState(SEED);
+  const [rules, setRules] = useState([]);
   const [form, setForm] = useState(EMPTY);
+  const [checkOptions, setCheckOptions] = useState([]);
+  const [operatorOptions, setOperatorOptions] = useState([]);
+  const [decisionOptions, setDecisionOptions] = useState([]);
+  const [lookupsLoading, setLookupsLoading] = useState(true);
+  const [lookupsError, setLookupsError] = useState("");
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionInProgress = useRef(false);
+  const [editingRuleId, setEditingRuleId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("ACTIVE");
+  const [rulesLoading, setRulesLoading] = useState(true);
+  const [rulesError, setRulesError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [rowActionId, setRowActionId] = useState(null);
   const [toast, setToast] = useState("");
   const [q, setQ] = useState("");
   const [fParam, setFParam] = useState("All");
   const [fDecision, setFDecision] = useState("All");
 
-  const isChoice = !!PARAMS[form.param].options;
+  const isChoice = Boolean(PARAMS[form.param]?.options);
+  const selectedParams = PARAMS[form.param] ?? {};
+
+  useEffect(() => {
+    if (lookupsLoading) return undefined;
+
+    const controller = new AbortController();
+    setRulesLoading(true);
+    setRulesError("");
+
+    getRules({ status: statusFilter, page: 0, size: 100 }, controller.signal)
+      .then(({ items }) => {
+        if (controller.signal.aborted) return;
+        setRules(
+          items.map((rule) =>
+            normalizeRule(
+              rule,
+              checkOptions,
+              operatorOptions,
+              decisionOptions,
+            ),
+          ),
+        );
+      })
+      .catch((requestError) => {
+        if (!controller.signal.aborted) {
+          setRulesError(
+            requestError instanceof Error
+              ? requestError.message
+              : "Unable to load rules.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRulesLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [
+    lookupsLoading,
+    checkOptions,
+    operatorOptions,
+    decisionOptions,
+    statusFilter,
+    reloadKey,
+  ]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLookupsLoading(true);
+    setLookupsError("");
+
+    getRuleFieldOptions(["Check", "When value is", "Then"], controller.signal)
+      .then((optionsByField) => {
+        const checks = optionsByField.Check;
+        const operators = optionsByField["When value is"].map((option) => ({
+          ...option,
+          value: getOperatorValue(option),
+        }));
+        const decisions = optionsByField.Then.map((option) => ({
+          ...option,
+          value: getDecisionValue(option),
+        }));
+        const unsupportedOperator = operators.find((option) => !option.value);
+        if (unsupportedOperator) {
+          throw new Error(
+            `Unsupported "When value is" lookup value: ${unsupportedOperator.name}.`,
+          );
+        }
+        const unsupportedDecision = decisions.find((option) => !option.value);
+        if (unsupportedDecision) {
+          throw new Error(`Unsupported "Then" lookup value: ${unsupportedDecision.name}.`);
+        }
+        if (operators.length === 0) {
+          throw new Error('The "When value is" lookup has no supported values.');
+        }
+        if (decisions.length === 0) {
+          throw new Error('The "Then" lookup has no supported values.');
+        }
+
+        setCheckOptions(checks);
+        setOperatorOptions(operators);
+        setDecisionOptions(decisions);
+        setForm((current) => ({
+          ...current,
+          param: checks.some((option) => option.name === current.param)
+            ? current.param
+            : checks[0]?.name ?? "",
+          op: operators.some((option) => option.value === current.op)
+            ? current.op
+            : operators[0].value,
+          decision: decisions.some((option) => option.value === current.decision)
+            ? current.decision
+            : decisions[0].value,
+        }));
+      })
+      .catch((lookupError) => {
+        if (!controller.signal.aborted) {
+          setLookupsError(
+            lookupError instanceof Error
+              ? lookupError.message
+              : "Unable to load rule lookup values.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLookupsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
   const say = (m) => {
     setToast(m);
     setTimeout(() => setToast(""), 2500);
@@ -129,39 +308,179 @@ export default function RuleEngine() {
     setError("");
   };
   const changeParam = (param) => {
-    const choice = !!PARAMS[param].options;
+    const choice = Boolean(PARAMS[param]?.options);
     setForm({
       ...EMPTY(),
       param,
-      op: choice ? "eq" : "lt",
+      op: choice
+        ? operatorOptions.find((option) => option.value === "eq")?.value ?? "eq"
+        : operatorOptions[0]?.value ?? "lt",
+      decision: decisionOptions.some((option) => option.value === form.decision)
+        ? form.decision
+        : decisionOptions[0]?.value ?? "Allow",
       a: choice ? PARAMS[param].options[0] : "",
     });
     setError("");
   };
 
-  const save = () => {
+  const resetForm = () => {
+    setEditingRuleId(null);
+    setForm({
+      ...EMPTY(),
+      param: checkOptions.find((option) => option.name === "CIBIL Score")?.name
+        ?? checkOptions[0]?.name
+        ?? "",
+      op: operatorOptions.find((option) => option.value === "lt")?.value
+        ?? operatorOptions[0]?.value
+        ?? "lt",
+      decision: decisionOptions.find((option) => option.value === "Allow")?.value
+        ?? decisionOptions[0]?.value
+        ?? "Allow",
+    });
+    setError("");
+  };
+
+  const startEdit = (rule) => {
+    setEditingRuleId(rule.id);
+    setForm({
+      param: rule.param,
+      op: rule.op,
+      a: String(rule.a ?? ""),
+      b: String(rule.b ?? ""),
+      decision: rule.decision,
+      offset: String(rule.offset ?? ""),
+      effectiveDate: rule.effectiveDate || todayInputDate(),
+    });
+    setError("");
+    document.getElementById("rule-form-section")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
+  const save = async () => {
+    if (submissionInProgress.current) return;
+
+    const checkOption = checkOptions.find((option) => option.name === form.param);
+    if (!checkOption) {
+      return setError("Select a Check value from the lookup list.");
+    }
+    const operatorOption = operatorOptions.find(
+      (option) => option.value === form.op,
+    );
+    if (!operatorOption) {
+      return setError("Select a valid When value is option.");
+    }
+    const decisionOption = decisionOptions.find(
+      (option) => option.value === form.decision,
+    );
+    if (!decisionOption) {
+      return setError("Select a valid Then option.");
+    }
+    if (!checkOption.code || !operatorOption.code || !decisionOption.code) {
+      return setError("A lookup value is missing its API code.");
+    }
     if (!form.effectiveDate)
       return setError("Select an effective date for this rule.");
-    if (form.effectiveDate < todayInputDate())
+    const originalRule =
+      editingRuleId === null
+        ? null
+        : rules.find((rule) => String(rule.id) === String(editingRuleId));
+    if (
+      form.effectiveDate < todayInputDate() &&
+      originalRule?.effectiveDate !== form.effectiveDate
+    )
       return setError("Effective date cannot be in the past.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.effectiveDate))
+      return setError("Enter the effective date in YYYY-MM-DD format.");
     if (form.a === "" || (form.op === "between" && form.b === ""))
       return setError("Enter the value for this rule.");
-    if (form.op === "between" && Number(form.a) >= Number(form.b))
+    const aValue = Number(form.a);
+    const bValue = form.op === "between" ? Number(form.b) : undefined;
+    if (!Number.isFinite(aValue))
+      return setError("The Rules API requires From to be a number.");
+    if (form.op === "between" && !Number.isFinite(bValue))
+      return setError("To must be a valid number.");
+    if (form.op === "between" && Number(aValue) >= bValue)
       return setError("'From' must be lower than 'To'.");
     if (form.decision === "Override" && form.offset === "")
       return setError("Enter the extra rate to add for Override.");
-    setError("");
-    const rule = {
-      ...form,
-      offset: form.decision === "Override" ? Number(form.offset) : 0,
+    const offsetValue = form.decision === "Override" ? Number(form.offset) : 0;
+    if (!Number.isFinite(offsetValue))
+      return setError("Add to rate must be a valid number.");
+
+    const payload = {
+      param: checkOption.code,
+      op: operatorOption.code,
+      a: aValue,
+      ...(form.op === "between" ? { b: bValue } : {}),
+      decision: decisionOption.code,
+      effectiveDate: form.effectiveDate,
+      offset: offsetValue,
     };
-    setRules((rs) => [...rs, { ...rule, id: ++uid, active: true }]);
-    say("Rule created");
-    setForm(EMPTY());
+
+    setError("");
+    submissionInProgress.current = true;
+    setIsSubmitting(true);
+    try {
+      if (editingRuleId !== null) {
+        await updateRule(editingRuleId, payload);
+        say("Rule updated");
+      } else {
+        await createRule(payload);
+        say("Rule created");
+      }
+      resetForm();
+      setReloadKey((current) => current + 1);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to create the rule.",
+      );
+    } finally {
+      submissionInProgress.current = false;
+      setIsSubmitting(false);
+    }
   };
-  const remove = (id) => {
-    setRules((rs) => rs.filter((r) => r.id !== id));
-    say("Rule removed");
+
+  const toggleRuleStatus = async (rule) => {
+    setRowActionId(rule.id);
+    setRulesError("");
+    try {
+      await setRuleActive(rule.id, !rule.active);
+      say(`Rule ${rule.active ? "deactivated" : "activated"}`);
+      setReloadKey((current) => current + 1);
+    } catch (requestError) {
+      setRulesError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to update rule status.",
+      );
+    } finally {
+      setRowActionId(null);
+    }
+  };
+
+  const deleteRule = async (rule) => {
+    if (!window.confirm(`Delete the rule for "${rule.param}"?`)) return;
+
+    setRowActionId(rule.id);
+    setRulesError("");
+    try {
+      await deleteRuleById(rule.id);
+      if (String(editingRuleId) === String(rule.id)) resetForm();
+      say("Rule deleted");
+      setReloadKey((current) => current + 1);
+    } catch (requestError) {
+      setRulesError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to delete the rule.",
+      );
+    } finally {
+      setRowActionId(null);
+    }
   };
   const saveAll = () => {
     const payload = rules.map(
@@ -207,8 +526,8 @@ export default function RuleEngine() {
           <span className="rl-badge big">{rules.length} rules</span>
         </header>
 
-        <section className="rl-card">
-          <h2>Create a rule</h2>
+        <section className="rl-card" id="rule-form-section">
+          <h2>{editingRuleId === null ? "Create a rule" : "Edit rule"}</h2>
           <p className="rl-sub">
             Pick what to check, set the range and effective date, then choose what happens.
           </p>
@@ -226,12 +545,30 @@ export default function RuleEngine() {
                   <select
                     value={form.param}
                     onChange={(e) => changeParam(e.target.value)}
+                    disabled={lookupsLoading || checkOptions.length === 0}
                   >
-                    {Object.keys(PARAMS).map((p) => (
-                      <option key={p}>{p}</option>
+                    {checkOptions.map((option) => (
+                      <option key={option.id} value={option.name}>
+                        {option.name}
+                      </option>
                     ))}
                   </select>
                 </label>
+                {lookupsLoading && (
+                  <p className="rl-sub" role="status">
+                    Loading rule lookup values...
+                  </p>
+                )}
+                {lookupsError && (
+                  <p className="rl-error" role="alert">
+                    {lookupsError}
+                  </p>
+                )}
+                {!lookupsLoading && !lookupsError && checkOptions.length === 0 && (
+                  <p className="rl-error" role="alert">
+                    No Check lookup values are available.
+                  </p>
+                )}
                 {!isChoice && (
                   <label>
                     When value is *
@@ -239,9 +576,9 @@ export default function RuleEngine() {
                       value={form.op}
                       onChange={(e) => set("op", e.target.value)}
                     >
-                      {["lt", "between", "gt"].map((o) => (
-                        <option key={o} value={o}>
-                          {OPS[o]}
+                      {operatorOptions.map((option) => (
+                        <option key={option.id} value={option.value}>
+                          {option.name || OPS[option.value]}
                         </option>
                       ))}
                     </select>
@@ -259,7 +596,7 @@ export default function RuleEngine() {
                       value={form.a}
                       onChange={(e) => set("a", e.target.value)}
                     >
-                      {PARAMS[form.param].options.map((o) => (
+                      {selectedParams.options.map((o) => (
                         <option key={o}>{o}</option>
                       ))}
                     </select>
@@ -303,9 +640,12 @@ export default function RuleEngine() {
                   <select
                     value={form.decision}
                     onChange={(e) => set("decision", e.target.value)}
+                    disabled={lookupsLoading || decisionOptions.length === 0}
                   >
-                    {Object.keys(DECISIONS).map((d) => (
-                      <option key={d}>{d}</option>
+                    {decisionOptions.map((option) => (
+                      <option key={option.id} value={option.value}>
+                        {option.name}
+                      </option>
                     ))}
                   </select>
                   <small>{DECISIONS[form.decision]}</small>
@@ -334,9 +674,36 @@ export default function RuleEngine() {
                 </p>
               )}
               <div className="rl-actions">
-                <button className="btn primary" type="submit">
+                {editingRuleId !== null && (
+                  <button
+                    className="btn ghost"
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={resetForm}
+                  >
+                    Cancel
+                  </button>
+                )}
+                <button
+                  className="btn primary"
+                  type="submit"
+                  disabled={
+                    isSubmitting ||
+                    lookupsLoading ||
+                    checkOptions.length === 0 ||
+                    operatorOptions.length === 0 ||
+                    decisionOptions.length === 0
+                  }
+                  aria-busy={isSubmitting}
+                >
                   <Plus />
-                  Create rule
+                  {isSubmitting
+                    ? editingRuleId === null
+                      ? "Creating..."
+                      : "Updating..."
+                    : editingRuleId === null
+                      ? "Create rule"
+                      : "Update rule"}
                 </button>
               </div>
             </form>
@@ -346,7 +713,7 @@ export default function RuleEngine() {
           <div className="rl-listhead">
             <div>
               <h2>Rule list</h2>
-              <p className="rl-sub">Browse and remove rules.</p>
+              <p className="rl-sub">Browse and manage rules.</p>
             </div>
             <span className="rl-badge">{visible.length} records</span>
           </div>
@@ -364,8 +731,10 @@ export default function RuleEngine() {
                 onChange={(e) => setFParam(e.target.value)}
               >
                 <option>All</option>
-                {Object.keys(PARAMS).map((p) => (
-                  <option key={p}>{p}</option>
+                {checkOptions.map((option) => (
+                  <option key={option.id} value={option.name}>
+                    {option.name}
+                  </option>
                 ))}
               </select>
             </label>
@@ -376,12 +745,37 @@ export default function RuleEngine() {
                 onChange={(e) => setFDecision(e.target.value)}
               >
                 <option>All</option>
-                {Object.keys(DECISIONS).map((d) => (
-                  <option key={d}>{d}</option>
+                {decisionOptions.map((option) => (
+                  <option key={option.id} value={option.value}>
+                    {option.name}
+                  </option>
                 ))}
               </select>
             </label>
+            <label className="inline">
+              Status
+              <select
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+                <option value="ALL">All</option>
+              </select>
+            </label>
           </div>
+          {rulesError && (
+            <p className="rl-error rl-list-error" role="alert">
+              {rulesError}{" "}
+              <button
+                className="rl-list-retry"
+                type="button"
+                onClick={() => setReloadKey((current) => current + 1)}
+              >
+                Retry
+              </button>
+            </p>
+          )}
           <div className="rl-scroll">
             <table className="rl-table">
               <thead>
@@ -396,7 +790,13 @@ export default function RuleEngine() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((r) => (
+                {rulesLoading ? (
+                  <tr>
+                    <td colSpan="7" className="empty" role="status">
+                      Loading rules...
+                    </td>
+                  </tr>
+                ) : visible.map((r) => (
                   <tr key={r.id}>
                     <td>{rules.indexOf(r) + 1}</td>
                     <td className="strong">{r.param}</td>
@@ -409,22 +809,55 @@ export default function RuleEngine() {
                     <td>{r.decision === "Override" ? `+${r.offset}%` : "-"}</td>
                     <td>{r.effectiveDate || "—"}</td>
                     <td className="rl-action-cell">
-                      <button
-                        className="rl-remove"
-                        type="button"
-                        aria-label={`Remove ${r.param} rule`}
-                        title="Remove rule"
-                        onClick={() => remove(r.id)}
-                      >
-                        Remove
-                      </button>
+                      <div className="rl-row-actions">
+                        <button
+                          className="rl-edit"
+                          type="button"
+                          disabled={
+                            rowActionId === r.id ||
+                            r.id === undefined ||
+                            r.id === null
+                          }
+                          onClick={() => startEdit(r)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          className="rl-status"
+                          type="button"
+                          disabled={
+                            rowActionId === r.id ||
+                            r.id === undefined ||
+                            r.id === null
+                          }
+                          onClick={() => toggleRuleStatus(r)}
+                        >
+                          {r.active ? "Deactivate" : "Activate"}
+                        </button>
+                        <button
+                          className="rl-remove"
+                          type="button"
+                          aria-label={`Delete ${r.param} rule`}
+                          title="Delete rule"
+                          disabled={
+                            rowActionId === r.id ||
+                            r.id === undefined ||
+                            r.id === null
+                          }
+                          onClick={() => deleteRule(r)}
+                        >
+                          Delete
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
-                {visible.length === 0 && (
+                {!rulesLoading && visible.length === 0 && (
                   <tr>
                     <td colSpan="7" className="empty">
-                      No rules match. Clear the search or create a new rule.
+                      {rulesError
+                        ? "Rules could not be loaded."
+                        : "No rules match. Clear the search or create a new rule."}
                     </td>
                   </tr>
                 )}

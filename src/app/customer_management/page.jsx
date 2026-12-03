@@ -16,15 +16,11 @@ import {
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import Card from '../../components/Card';
-import Modal from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
-import { api } from '../../services/api.js';
-import { readCustomerRecords, writeCustomerRecords } from '../../services/customerStorage';
-import { readSavedRetailLoanApplications } from '../../components/RetailLoanApplicationForm';
-import { readSavedGoldLoanApplications } from '../../components/GoldLoanApplication';
+import { getIndividualCustomers } from '../../services/individual_customer_onboarding.js';
 
 function formatCustomerNameWithTitle(customer) {
-  if (!customer) return 'Not provided';
+  if (!customer) return '—';
   const form = customer.onboardingForm || {};
   let title = form.title || customer.title || '';
   let firstName = form.fullName || customer.firstName || '';
@@ -42,24 +38,13 @@ function formatCustomerNameWithTitle(customer) {
     }
   }
 
-  if (!title) {
-    if (customer.id === 'CUS-2024-00841' || /rohan/i.test(firstName)) title = 'Mr.';
-    else if (customer.id === 'CUS-2024-00798' || /neha/i.test(firstName)) title = 'Ms.';
-    else if (customer.id === 'CUS-2024-00742' || /vikram/i.test(firstName)) title = 'Mr.';
-    else if (customer.id === 'CUS-2024-00691' || /ananya/i.test(firstName)) title = 'Ms.';
-    else if (/sakshi/i.test(firstName)) title = 'Ms.';
-    else if (form.gender === 'Female') title = 'Ms.';
-    else if (form.gender === 'Male') title = 'Mr.';
-    else title = 'Mr.';
-  }
-
   let formattedTitle = title ? title.trim() : '';
   if (/^(mr|mrs|ms|dr)$/i.test(formattedTitle)) {
     formattedTitle = `${formattedTitle.charAt(0).toUpperCase()}${formattedTitle.slice(1).toLowerCase()}.`;
   }
 
   const nameDisplay = [formattedTitle, firstName, lastName].filter(Boolean).join(' ').trim();
-  return nameDisplay || customer.name || 'Not provided';
+  return nameDisplay || customer.name || '—';
 }
 
 function getCustomerEmail(customer) {
@@ -67,36 +52,25 @@ function getCustomerEmail(customer) {
   if (customer.onboardingForm?.email && customer.onboardingForm.email.trim()) {
     return customer.onboardingForm.email.trim();
   }
-  if (customer.id === 'CUS-2024-00841') return 'rohan.mehta@example.com';
-  if (customer.id === 'CUS-2024-00798') return 'neha.iyer@example.com';
-  if (customer.id === 'CUS-2024-00742') return 'vikram.singh@example.com';
-  if (customer.id === 'CUS-2024-00691') return 'ananya.das@example.com';
-  const nameSlug = (customer.name || customer.id || 'customer')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '.');
-  return `${nameSlug}@example.com`;
+  return '—';
 }
 
-function getCustomerLoanAmount(customer, applications = []) {
-  const matchingApps = applications.filter((app) => app.customerId === customer.id);
-  if (matchingApps.length > 0) {
-    const total = matchingApps.reduce((sum, app) => {
-      const num = Number(String(app.amount || '').replace(/[^\d.]/g, ''));
-      return sum + (Number.isFinite(num) ? num : 0);
-    }, 0);
-    if (total > 0) {
-      return `₹${total.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    }
+function getCustomerCode(customer) {
+  return customer.customerCode
+    ?? customer.customer_code
+    ?? customer.code
+    ?? customer.id
+    ?? '';
+}
+
+function getCustomerLoanAmount(customer) {
+  const loanHistory = customer.onboardingForm?.loanHistory || customer.loanHistory || [];
+  const amount = customer.loanAmount;
+  const directAmount = Number(String(amount ?? '').replace(/[^\d.]/g, ''));
+  if (Number.isFinite(directAmount) && directAmount > 0) {
+    return `₹${directAmount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   }
 
-  if (customer.loanAmount) {
-    const num = Number(String(customer.loanAmount).replace(/[^\d.]/g, ''));
-    if (Number.isFinite(num) && num > 0) {
-      return `₹${num.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-    }
-  }
-
-  const loanHistory = customer.onboardingForm?.loanHistory || [];
   if (Array.isArray(loanHistory) && loanHistory.length > 0) {
     const total = loanHistory.reduce((sum, item) => {
       const num = Number(String(item.totalOutstanding || item.amount || '').replace(/[^\d.]/g, ''));
@@ -107,51 +81,46 @@ function getCustomerLoanAmount(customer, applications = []) {
     }
   }
 
-  if (customer.activeLoans && customer.activeLoans > 0) {
-    return customer.activeLoans === 1 ? '₹2,50,000.00' : '₹4,00,000.00';
-  }
-
-  return '₹0.00';
+  return '—';
 }
 
 export default function CustomerManagementPage() {
-  const [customers, setCustomers] = useState(() => (Array.isArray(api.customers) ? api.customers : []));
+  const [customers, setCustomers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [kycFilter, setKycFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
-  const [deleteCustomer, setDeleteCustomer] = useState(null);
   const [formError, setFormError] = useState('');
-  const [applications, setApplications] = useState(() => (Array.isArray(api.applications) ? api.applications : []));
 
   useEffect(() => {
-    try {
-      setCustomers(readCustomerRecords(api.customers));
-    } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Saved customer records could not be loaded.');
-    }
-  }, []);
+    const controller = new AbortController();
+    let active = true;
+    setIsLoading(true);
+    setFormError('');
 
-  useEffect(() => {
-    try {
-      const savedRetail = readSavedRetailLoanApplications();
-      const savedGold = readSavedGoldLoanApplications();
-      const baseApps = Array.isArray(api.applications) ? api.applications : [];
-      setApplications([...baseApps, ...savedRetail, ...savedGold]);
-    } catch {
-      // Fallback to base applications
-    }
-  }, []);
+    getIndividualCustomers({
+      search: searchTerm,
+      size: 10,
+      signal: controller.signal,
+    })
+      .then((records) => {
+        if (active) setCustomers(records);
+      })
+      .catch((error) => {
+        if (active && !controller.signal.aborted) {
+          setFormError(error instanceof Error ? error.message : 'Customer records could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
 
-  const storeCustomers = (nextCustomers) => {
-    try {
-      writeCustomerRecords(nextCustomers);
-      setCustomers(nextCustomers);
-      setFormError('');
-    } catch (error) {
-      setFormError(error instanceof Error ? `Changes could not be saved: ${error.message}` : 'Changes could not be saved in this browser.');
-    }
-  };
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [searchTerm]);
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
@@ -171,8 +140,9 @@ export default function CustomerManagementPage() {
       const formattedName = formatCustomerNameWithTitle(customer);
       const email = getCustomerEmail(customer);
       const phone = customer.phone || customer.onboardingForm?.mobileNo || '';
+      const customerId = getCustomerCode(customer);
       const matchesSearch = !query
-        || `${customer.id} ${formattedName} ${customer.name || ''} ${phone} ${email}`.toLowerCase().includes(query);
+        || `${customerId} ${formattedName} ${customer.name || ''} ${phone} ${email}`.toLowerCase().includes(query);
       const matchesKyc = kycFilter === 'All' || customer.kyc === kycFilter;
       return matchesSearch && matchesKyc;
     });
@@ -186,20 +156,18 @@ export default function CustomerManagementPage() {
     activePage * customersPerPage
   );
 
-  const confirmDelete = () => {
-    if (!deleteCustomer) return;
-    storeCustomers(customers.filter((customer) => customer.id !== deleteCustomer.id));
-    setDeleteCustomer(null);
-  };
-
   const verifiedCount = customers.filter((customer) => customer.kyc === 'Verified').length;
   const pendingCount = customers.filter((customer) => customer.kyc === 'Pending').length;
-  const loanCount = customers.reduce((total, customer) => total + (customer.activeLoans || 0), 0);
+  const loanCount = customers.reduce((total, customer) => {
+    const activeLoans = Number(customer.activeLoans);
+    return total + (Number.isFinite(activeLoans) ? activeLoans : 0);
+  }, 0);
 
   return (
     <AppShell title="Customer Management">
       <div className="customer-dashboard">
         <PageHeader
+          className="customer-management-page-header"
           title="Customer Management"
           description="Manage customer profiles, KYC verifications, and credit facilities."
           action={(
@@ -338,16 +306,17 @@ export default function CustomerManagementPage() {
                   const customerName = formatCustomerNameWithTitle(customer);
                   const customerEmail = getCustomerEmail(customer);
                   const customerPhone = customer.phone || customer.onboardingForm?.mobileNo || '—';
-                  const loanAmount = getCustomerLoanAmount(customer, applications);
-                  const activeLoanCount = customer.activeLoans ?? 0;
+                  const loanAmount = getCustomerLoanAmount(customer);
+                  const customerId = getCustomerCode(customer);
+                  const activeLoanCount = customer.activeLoans ?? '—';
 
                   return (
-                    <tr key={customer.id}>
+                    <tr key={customerId || `${customerName}-${index}`}>
                       <td style={{ textAlign: 'center' }} className="customer-sr-cell">
                         {(activePage - 1) * customersPerPage + index + 1}
                       </td>
                       <td>
-                        <strong className="customer-id-badge">{customer.id}</strong>
+                        <strong className="customer-id-badge">{customerId || '—'}</strong>
                       </td>
                       <td>
                         <strong className="customer-name-text">{customerName}</strong>
@@ -370,13 +339,7 @@ export default function CustomerManagementPage() {
                         <div className="customer-row-actions">
                           <Link
                             className="customer-action-btn view"
-                            href="/customer_management/view"
-                            onClick={() => {
-                              window.sessionStorage.setItem(
-                                'customer_management:selectedViewId',
-                                customer.id
-                              );
-                            }}
+                            href={`/customer_management/view/${encodeURIComponent(customerId)}`}
                             aria-label={`View ${customerName}`}
                             title="View customer profile"
                             style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
@@ -385,7 +348,7 @@ export default function CustomerManagementPage() {
                           </Link>
                           <Link
                             className="customer-action-btn edit"
-                            href={`/customer_management/customer_onboarding?edit=${encodeURIComponent(customer.id)}`}
+                            href={`/customer_management/customer_onboarding?edit=${encodeURIComponent(customerId)}`}
                             aria-label={`Edit ${customerName}`}
                             title="Edit customer details"
                             style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
@@ -395,9 +358,9 @@ export default function CustomerManagementPage() {
                           <button
                             className="customer-action-btn delete"
                             type="button"
-                            onClick={() => setDeleteCustomer(customer)}
-                            aria-label={`Delete ${customerName}`}
-                            title="Delete customer"
+                            disabled
+                            aria-label="Delete unavailable until the customer delete API is configured"
+                            title="Delete unavailable until the customer delete API is configured"
                           >
                             <Trash2 size={14} aria-hidden="true" />
                           </button>
@@ -412,13 +375,15 @@ export default function CustomerManagementPage() {
                     <td colSpan={8} className="customer-empty-cell">
                       <div className="customer-empty-state">
                         <UsersRound size={26} aria-hidden="true" />
-                        <strong>No customers found</strong>
+                        <strong>{isLoading ? 'Loading customers…' : 'No customers found'}</strong>
                         <span>
-                          {searchTerm
+                          {isLoading
+                            ? 'Customer records are being loaded from the API.'
+                            : searchTerm
                             ? `No records match your search "${searchTerm}".`
                             : 'No customer profiles match the selected filter.'}
                         </span>
-                        {(searchTerm || kycFilter !== 'All') && (
+                        {!isLoading && (searchTerm || kycFilter !== 'All') && (
                           <button
                             type="button"
                             className="secondary-button customer-reset-btn"
@@ -473,46 +438,17 @@ export default function CustomerManagementPage() {
           )}
         </Card>
 
-        {/* Delete Confirmation Modal */}
-        {deleteCustomer && (
-          <Modal onClose={() => setDeleteCustomer(null)}>
-            <div className="modal-header">
-              <div>
-                <div className="eyebrow">CUSTOMER DIRECTORY</div>
-                <h2>Delete Customer Profile?</h2>
-              </div>
-              <button
-                className="icon-button"
-                type="button"
-                onClick={() => setDeleteCustomer(null)}
-                aria-label="Cancel customer deletion"
-              >
-                <X size={18} />
-              </button>
-            </div>
-            <div className="modal-body">
-              <p className="modal-copy">
-                Are you sure you want to delete <strong>{formatCustomerNameWithTitle(deleteCustomer)}</strong> ({deleteCustomer.id}) from the customer directory?
-                This action cannot be undone.
-              </p>
-            </div>
-            <div className="modal-footer">
-              <button className="secondary-button" type="button" onClick={() => setDeleteCustomer(null)}>
-                Cancel
-              </button>
-              <button className="primary-button customer-delete-confirm" type="button" onClick={confirmDelete}>
-                <Trash2 size={15} aria-hidden="true" />
-                <span>Delete Customer</span>
-              </button>
-            </div>
-          </Modal>
-        )}
       </div>
 
       <style jsx global>{`
         .customer-dashboard {
           min-width: 0;
           color: #243039;
+        }
+
+        .customer-dashboard .customer-management-page-header h1 {
+          font-size: 23px;
+          letter-spacing: 0;
         }
 
         .customer-add-button {

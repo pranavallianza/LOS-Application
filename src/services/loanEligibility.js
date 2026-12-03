@@ -1,4 +1,61 @@
-const API_URL = process.env.NEXT_PUBLIC_LOAN_ELIGIBILITY_API_URL || '';
+import axios from 'axios';
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
+const ELIGIBILITY_API_URL = process.env.NEXT_PUBLIC_LOAN_ELIGIBILITY_API_URL?.trim().replace(/\/+$/, '') || '';
+const LEADS_API_URL = '/api/lead-proxy/leads';
+
+function getEligibilityApiRoot() {
+  const configuredUrl = ELIGIBILITY_API_URL || API_BASE_URL;
+  if (!configuredUrl) throw new Error('NEXT_PUBLIC_API_URL is not configured.');
+  return configuredUrl.replace(/\/api\/loan-eligibility(?:\/assess)?$/i, '');
+}
+
+function getValidationErrors(payload) {
+  const source = payload?.data ?? payload;
+  const validation = source?.validationErrors
+    ?? source?.fieldErrors
+    ?? source?.errors
+    ?? source?.violations;
+  if (Array.isArray(validation)) {
+    return Object.fromEntries(validation.map(item => [
+      item?.field ?? item?.propertyPath ?? item?.path ?? item?.name ?? 'general',
+      item?.message ?? item?.defaultMessage ?? String(item)
+    ]));
+  }
+  if (validation && typeof validation === 'object') {
+    return Object.fromEntries(Object.entries(validation).map(([field, value]) => [
+      field,
+      typeof value === 'string'
+        ? value
+        : value?.message ?? value?.defaultMessage ?? JSON.stringify(value)
+    ]));
+  }
+  return {};
+}
+
+function getResponseError(payload, fallback) {
+  const error = new Error(payload?.message || payload?.error || fallback);
+  error.validationErrors = getValidationErrors(payload);
+  return error;
+}
+
+function getAssessmentRequestError(error, fallback) {
+  if (axios.isAxiosError(error)) {
+    const responseData = error.response?.data;
+    const validationErrors = getValidationErrors(responseData);
+    const message = responseData?.message
+      || responseData?.error
+      || (Object.keys(validationErrors).length
+        ? 'The assessment was rejected. Review the validation errors and try again.'
+        : error.response
+          ? fallback
+          : 'Unable to reach the loan eligibility service. Check your connection and try again.');
+    const requestError = new Error(message);
+    requestError.validationErrors = validationErrors;
+    return requestError;
+  }
+  return error instanceof Error ? error : new Error(fallback);
+}
 
 function authHeaders() {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
@@ -11,16 +68,141 @@ function authHeaders() {
   return headers;
 }
 
-export async function assessLoanEligibility(assessment) {
-  if (!API_URL) return { configured: false };
-  const response = await fetch(API_URL, {
-    method: 'POST',
-    headers: authHeaders(),
-    body: JSON.stringify(assessment)
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok || result?.success === false) {
-    throw new Error(result?.message || result?.error || 'Unable to assess loan eligibility.');
+function getLeadRequestError(error) {
+  if (axios.isAxiosError(error)) {
+    const responseData = error.response?.data;
+    const message = responseData?.message || responseData?.error;
+    if (typeof message === 'string' && message.trim()) return message;
+    if (!error.response) {
+      return 'Unable to reach the lead service. Check your connection and try again.';
+    }
   }
-  return { configured: true, result };
+  return error instanceof Error ? error.message : 'Unable to load leads.';
+}
+
+export async function getEligibilityLeads({
+  page = 0,
+  size = 10,
+  status = '',
+  search = '',
+  signal
+} = {}) {
+  try {
+    const response = await axios.get(LEADS_API_URL, {
+      params: { page, size, status, search },
+      headers: authHeaders(),
+      signal
+    });
+    const payload = response.data;
+    if (payload?.success === false) {
+      throw new Error(payload.message || payload.error || 'Unable to load leads.');
+    }
+
+    const result = payload?.data ?? payload;
+    const items = Array.isArray(result)
+      ? result
+      : [
+          result?.content,
+          result?.items,
+          result?.leads,
+          result?.records,
+          result?.data?.content,
+          result?.data?.items,
+          result?.data?.leads
+        ].find(Array.isArray);
+
+    if (!items) {
+      throw new Error('The lead service returned an unsupported lead list.');
+    }
+
+    const totalValue = result?.totalElements
+      ?? result?.totalCount
+      ?? result?.total
+      ?? result?.data?.totalElements;
+    const totalElements = Number(totalValue);
+    const totalPagesValue = result?.totalPages ?? result?.data?.totalPages;
+    const totalPagesNumber = Number(totalPagesValue);
+    const totalPages = Number.isFinite(totalPagesNumber) && totalPagesNumber >= 0
+      ? totalPagesNumber
+      : Number.isFinite(totalElements) && totalValue !== undefined
+        ? Math.ceil(totalElements / size)
+        : null;
+    const hasNext = totalPages !== null
+      ? page + 1 < totalPages
+      : typeof result?.hasNext === 'boolean'
+        ? result.hasNext
+        : typeof result?.last === 'boolean'
+          ? !result.last
+          : items.length === size;
+
+    return {
+      items,
+      totalElements: Number.isFinite(totalElements) ? totalElements : items.length,
+      totalPages,
+      hasNext
+    };
+  } catch (error) {
+    throw new Error(getLeadRequestError(error));
+  }
+}
+
+export async function assessLoanEligibility(assessment) {
+  const apiRoot = getEligibilityApiRoot();
+  const configuredAssessmentUrl = ELIGIBILITY_API_URL.match(/\/api\/loan-eligibility\/assess$/i)
+    ? ELIGIBILITY_API_URL
+    : `${apiRoot}/api/loan-eligibility/assess`;
+  let postResponse;
+
+  try {
+    postResponse = await axios.post(configuredAssessmentUrl, assessment, {
+      headers: authHeaders()
+    });
+  } catch (error) {
+    throw getAssessmentRequestError(error, 'Unable to assess loan eligibility.');
+  }
+
+  const postResult = postResponse.data;
+  if (postResult?.success === false) {
+    throw getResponseError(postResult, 'Unable to assess loan eligibility.');
+  }
+
+  const postData = postResult?.data ?? postResult;
+  const assessmentId = postData?.assessmentId
+    ?? postData?.assessment_id
+    ?? postData?.assessment?.assessmentId
+    ?? postData?.assessment?.assessment_id
+    ?? postData?.id;
+  if (assessmentId === undefined || assessmentId === null || assessmentId === '') {
+    throw new Error('The assessment was submitted, but the response did not include an assessment ID.');
+  }
+
+  let getResponse;
+  try {
+    getResponse = await axios.get(
+      `${apiRoot}/api/loan-eligibility/${encodeURIComponent(assessmentId)}`,
+      { headers: authHeaders() }
+    );
+  } catch (error) {
+    const requestError = getAssessmentRequestError(error, 'Unable to retrieve the assessment result.');
+    const resultError = new Error(
+      `Assessment ${assessmentId} was submitted, but its result could not be retrieved: ${requestError.message}`
+    );
+    resultError.validationErrors = requestError.validationErrors;
+    throw resultError;
+  }
+
+  if (getResponse.data?.success === false) {
+    const requestError = getResponseError(
+      getResponse.data,
+      `Assessment ${assessmentId} was submitted, but its result could not be retrieved.`
+    );
+    const error = new Error(requestError.message);
+    error.validationErrors = requestError.validationErrors;
+    throw error;
+  }
+
+  return {
+    assessmentId,
+    result: getResponse.data?.data ?? getResponse.data
+  };
 }

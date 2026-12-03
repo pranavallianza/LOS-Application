@@ -1,42 +1,64 @@
 export const LOGOUT_PENDING_KEY = "los-logout-pending";
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 export async function login(credentials) {
   return request(
-    `${getApiBaseUrl()}/api/v1/auth/login`,
+    "/api/auth/login",
     credentials,
     "Unable to sign in",
   );
 }
 
-export async function verifyOtp({ tempSessionToken, otp }) {
+export async function verifyOtp({ email, tempToken, otp }) {
   return request(
     "/api/auth/verify-otp",
-    { tempSessionToken, otp },
+    { email, otp, tempToken },
     "Unable to verify OTP",
   );
 }
 
+export async function refreshToken(refreshTokenValue) {
+  return request(
+    "/api/auth/refresh-token",
+    { refreshToken: refreshTokenValue },
+    "Unable to refresh your session",
+  );
+}
+
 export async function logout() {
+  const bankCode = getStoredBankCode();
   return request(
     "/api/auth/logout",
     undefined,
     "Unable to log out",
+    { Authorization: `Bearer ${bankCode}` },
   );
 }
 
-function getApiBaseUrl() {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+function getStoredBankCode() {
+  const storedAuth = window.localStorage.getItem("authData");
+  if (!storedAuth) {
+    throw new Error("The saved sign-in data does not include a bank code.");
   }
 
-  return API_BASE_URL;
+  let authData;
+  try {
+    authData = JSON.parse(storedAuth);
+  } catch {
+    throw new Error("The saved sign-in data is invalid.");
+  }
+
+  const bankCode = authData?.bankCode ?? authData?.bank_code;
+  if (typeof bankCode !== "string" || !bankCode.trim()) {
+    throw new Error("The saved sign-in data does not include a bank code.");
+  }
+
+  return bankCode.trim();
 }
 
-async function request(path, body, defaultMessage) {
+async function request(path, body, defaultMessage, headers = {}) {
   const response = await fetch(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...headers },
     body: body ? JSON.stringify(body) : undefined,
   });
 

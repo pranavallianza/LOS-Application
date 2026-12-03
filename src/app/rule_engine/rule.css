@@ -336,6 +336,45 @@
   text-align: center;
   white-space: nowrap;
 }
+.rl-row-actions {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.rl-row-actions button {
+  min-height: 32px;
+  padding: 0 9px;
+}
+.rl-edit,
+.rl-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #d5e4e2;
+  border-radius: 5px;
+  background: #fff;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rl-edit {
+  color: var(--rl-teal);
+}
+.rl-status {
+  color: var(--rl-ink);
+}
+.rl-edit:hover,
+.rl-status:hover {
+  border-color: #9dc9c4;
+  background: #f3faf8;
+}
+.rl-row-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
 .rl-table .empty {
   text-align: center;
   color: var(--rl-muted);
@@ -380,6 +419,18 @@
 .rl-remove:hover {
   border-color: #e4b9b4;
   background: #fff8f7;
+}
+.rl-list-error {
+  padding: 0 20px;
+}
+.rl-list-retry {
+  border: 0;
+  background: none;
+  color: var(--rl-teal);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 .rl-foot {
