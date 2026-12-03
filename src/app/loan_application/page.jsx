@@ -18,7 +18,6 @@ import {
 import AppShell from '../../components/AppShell';
 import Card from '../../components/Card';
 import PageHeader from '../../components/PageHeader';
-import { api } from '../../services/api';
 import {
   isGoldLoanApplication,
   readSavedGoldLoanApplications,
@@ -34,11 +33,16 @@ import {
   persistGoldLoanApplication,
 } from '../../components/GoldLoanApplication';
 import RetailLoanApplicationForm, {
-  persistRetailLoanApplication,
   readSavedRetailLoanApplications,
 } from '../../components/RetailLoanApplicationForm';
 import RetailLoanApplicationView from '../../components/RetailLoanApplicationView';
 import { getLookupTypes } from '../../services/lookups';
+import {
+  createRetailLoanApplication as createRetailLoanApplicationApi,
+  getAllRetailLoanApplications,
+  getRetailLoanApplication,
+  updateRetailLoanApplication as updateRetailLoanApplicationApi,
+} from '../../services/retail_loan_application';
 
 const PAGE_SIZE = 10;
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -54,9 +58,9 @@ export default function LoanDashboardPage() {
   const router = useRouter();
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [dashboardApplications, setDashboardApplications] = useState(
-    () => Array.isArray(api.applications) ? api.applications : [],
-  );
+  const [dashboardApplications, setDashboardApplications] = useState([]);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const [applicationsError, setApplicationsError] = useState('');
   const [selectedApplication, setSelectedApplication] = useState(null);
   const [applicationEdit, setApplicationEdit] = useState(null);
   const [applicationEditErrors, setApplicationEditErrors] = useState({});
@@ -69,9 +73,11 @@ export default function LoanDashboardPage() {
   const [applicationStatusOptions, setApplicationStatusOptions] = useState([]);
   const [applicationStatusLoading, setApplicationStatusLoading] = useState(true);
   const [applicationStatusError, setApplicationStatusError] = useState('');
-  const applicationsAvailable = Array.isArray(api.applications);
-  const applications = applicationsAvailable ? dashboardApplications : [];
-  const customers = Array.isArray(api.customers) ? api.customers : [];
+  const [routedApplication, setRoutedApplication] = useState(null);
+  const [routedApplicationLoading, setRoutedApplicationLoading] = useState(false);
+  const [routedApplicationError, setRoutedApplicationError] = useState('');
+  const [apiApplicationIds, setApiApplicationIds] = useState(() => new Set());
+  const applications = dashboardApplications;
 
   useEffect(() => {
     try {
@@ -79,18 +85,13 @@ export default function LoanDashboardPage() {
         ...readSavedGoldLoanApplications(),
         ...readSavedRetailLoanApplications(),
       ];
-      const savedById = new Map(
-        savedApplications.map((saved) => [getApplicationId(saved), saved]),
-      );
       setDashboardApplications((currentApplications) => {
-        const mergedApplications = currentApplications.map((application) => ({
-          ...application,
-          ...(savedById.get(getApplicationId(application)) || {}),
-        }));
-        const existingIds = new Set(mergedApplications.map(getApplicationId));
+        const existingIds = new Set(currentApplications.map(getApplicationId));
         return [
-          ...mergedApplications,
-          ...savedApplications.filter((saved) => !existingIds.has(getApplicationId(saved))),
+          ...currentApplications,
+          ...savedApplications.filter(
+            (saved) => !existingIds.has(getApplicationId(saved)),
+          ),
         ];
       });
     } catch (error) {
@@ -102,6 +103,44 @@ export default function LoanDashboardPage() {
     } finally {
       setSavedApplicationsLoaded(true);
     }
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadRetailLoanApplications() {
+      setApplicationsLoading(true);
+      setApplicationsError('');
+      try {
+        const { items } = await getAllRetailLoanApplications({
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          const applicationIds = new Set(items.map(getApplicationId));
+          setApiApplicationIds(applicationIds);
+          setDashboardApplications((currentApplications) => {
+            const locallySavedApplications = currentApplications.filter(
+              (application) => !applicationIds.has(getApplicationId(application)),
+            );
+            return [
+              ...items,
+              ...locallySavedApplications,
+            ];
+          });
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setApplicationsError(
+            error instanceof Error ? error.message : 'Unable to load retail loan applications.',
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setApplicationsLoading(false);
+      }
+    }
+
+    loadRetailLoanApplications();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -122,6 +161,57 @@ export default function LoanDashboardPage() {
     window.addEventListener('popstate', syncApplicationRoute);
     return () => window.removeEventListener('popstate', syncApplicationRoute);
   }, []);
+
+  useEffect(() => {
+    if (!applicationRoute || !savedApplicationsLoaded || applicationsLoading) {
+      setRoutedApplication(null);
+      setRoutedApplicationError('');
+      setRoutedApplicationLoading(Boolean(applicationRoute));
+      return undefined;
+    }
+
+    const localApplication = applications.find(
+      (record) => getApplicationId(record) === applicationRoute.id,
+    );
+    if (
+      localApplication
+      && (isGoldLoanApplication(localApplication) || !apiApplicationIds.has(applicationRoute.id))
+    ) {
+      setRoutedApplication(localApplication);
+      setRoutedApplicationError('');
+      setRoutedApplicationLoading(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setRoutedApplication(null);
+    setRoutedApplicationError('');
+    setRoutedApplicationLoading(true);
+
+    async function loadApplication() {
+      try {
+        const application = await getRetailLoanApplication(applicationRoute.id, controller.signal);
+        if (!controller.signal.aborted) setRoutedApplication(application);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setRoutedApplicationError(
+            error instanceof Error ? error.message : 'Unable to load the loan application.',
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) setRoutedApplicationLoading(false);
+      }
+    }
+
+    loadApplication();
+    return () => controller.abort();
+  }, [
+    applicationRoute,
+    applications,
+    applicationsLoading,
+    apiApplicationIds,
+    savedApplicationsLoaded,
+  ]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -177,10 +267,10 @@ export default function LoanDashboardPage() {
         sourceIndex: index,
         id: getApplicationId(application),
         customerName: getCustomerName(application),
-        category: getCustomerCategory(application, customers),
+        category: getCustomerCategory(application, []),
         loanType: application.product || application.loanType || 'Not specified',
       })),
-    [applications, customers],
+    [applications],
   );
 
   const applicationCounts = useMemo(
@@ -257,22 +347,42 @@ export default function LoanDashboardPage() {
     router.push('/loan_application');
   };
 
-  const saveRetailLoanApplication = (updatedApplication) => {
-    persistRetailLoanApplication(updatedApplication);
+  const saveRetailLoanApplication = async (updatedApplication) => {
+    const applicationId = getApplicationId(updatedApplication);
+    if (applicationId === 'Not available') {
+      throw new Error('The retail loan application ID is missing.');
+    }
+
+    const response = await updateRetailLoanApplicationApi(applicationId, updatedApplication);
+    const savedApplication = {
+      ...updatedApplication,
+      ...response,
+      id: response.id ?? applicationId,
+      customer: response.customer || updatedApplication.customer,
+      customerName: response.customerName || updatedApplication.customerName,
+      product: response.product || updatedApplication.product,
+      productName: response.productName || updatedApplication.productName,
+      amount: response.amount ?? updatedApplication.amount,
+      applicationDate: response.applicationDate || updatedApplication.applicationDate,
+      status: response.status || updatedApplication.status,
+      branch: response.branch || updatedApplication.branch,
+      retailLoanForm: response.retailLoanForm || updatedApplication.retailLoanForm,
+    };
+    setApiApplicationIds((currentIds) => new Set([...currentIds, applicationId]));
     setDashboardApplications((currentApplications) => {
-      const exists = currentApplications.some(
-        (application) => getApplicationId(application) === getApplicationId(updatedApplication),
-      );
+      const exists = currentApplications.some((application) => (
+        getApplicationId(application) === applicationId
+      ));
       return exists
         ? currentApplications.map((application) => (
-          getApplicationId(application) === getApplicationId(updatedApplication)
-            ? { ...application, ...updatedApplication }
-            : application
+          getApplicationId(application) === applicationId ? savedApplication : application
         ))
-        : [updatedApplication, ...currentApplications];
+        : [savedApplication, ...currentApplications];
     });
     setApplicationSaveNotice('Application submitted successfully!');
     setPersistenceError('');
+    setApplicationsError('');
+    return savedApplication;
   };
 
   const saveGoldLoanApplication = (updatedApplication) => {
@@ -286,12 +396,38 @@ export default function LoanDashboardPage() {
     setPersistenceError('');
   };
 
-  const createRetailLoanApplication = (newApplication) => {
-    persistRetailLoanApplication(newApplication);
-    setDashboardApplications((currentApplications) => [newApplication, ...currentApplications]);
+  const createRetailLoanApplication = async (newApplication) => {
+    const response = await createRetailLoanApplicationApi(newApplication);
+    const applicationId = getApplicationId(response);
+    if (applicationId === 'Not available') {
+      throw new Error('The retail loan application API did not return an application ID.');
+    }
+    const savedApplication = {
+      ...newApplication,
+      ...response,
+      id: applicationId,
+      customer: response.customer || newApplication.customer,
+      customerName: response.customerName || newApplication.customerName,
+      product: response.product || newApplication.product,
+      productName: response.productName || newApplication.productName,
+      amount: response.amount ?? newApplication.amount,
+      applicationDate: response.applicationDate || newApplication.applicationDate,
+      status: response.status || newApplication.status,
+      branch: response.branch || newApplication.branch,
+      retailLoanForm: response.retailLoanForm || newApplication.retailLoanForm,
+    };
+    setApiApplicationIds((currentIds) => new Set([...currentIds, applicationId]));
+    setDashboardApplications((currentApplications) => [
+      savedApplication,
+      ...currentApplications.filter(
+        (application) => getApplicationId(application) !== applicationId,
+      ),
+    ]);
     setApplicationSaveNotice('Application submitted successfully!');
     setPersistenceError('');
-      };
+    setApplicationsError('');
+    return savedApplication;
+  };
 
   const saveApplicationEdit = (event) => {
     event.preventDefault();
@@ -322,15 +458,48 @@ export default function LoanDashboardPage() {
   };
 
   if (applicationRoute) {
-    const application = applications.find(
-      (record) => getApplicationId(record) === applicationRoute.id,
-    );
+    const application = routedApplication
+      && getApplicationId(routedApplication) === applicationRoute.id
+      ? routedApplication
+      : null;
 
-    if (!savedApplicationsLoaded) {
+    if (
+      !savedApplicationsLoaded
+      || applicationsLoading
+      || routedApplicationLoading
+      || (!application && !routedApplicationError)
+    ) {
       return (
         <AppShell title="Loan Application">
           <Card className="gold-application-message">
             <p>Loading application details...</p>
+          </Card>
+        </AppShell>
+      );
+    }
+
+    if (routedApplicationError) {
+      return (
+        <AppShell title="Unable to Load Application">
+          <PageHeader
+            title="Unable to Load Application"
+            action={(
+              <button
+                className="icon-button loan-dashboard-back"
+                type="button"
+                onClick={returnToLoanDashboard}
+                aria-label="Back to Loan Dashboard"
+              >
+                <ArrowLeft size={19} aria-hidden="true" />
+              </button>
+            )}
+          />
+          <Card className="gold-application-message">
+            <p role="alert">{routedApplicationError}</p>
+            <button className="loan-secondary-btn" type="button" onClick={returnToLoanDashboard}>
+              <ArrowLeft size={16} aria-hidden="true" />
+              Return to Loan Dashboard
+            </button>
           </Card>
         </AppShell>
       );
@@ -366,11 +535,32 @@ export default function LoanDashboardPage() {
     }
 
     if (applicationRoute.mode === 'view') {
+      if (isGoldLoanApplication(application)) {
+        return (
+          <GoldLoanApplicationView
+            key={applicationRoute.id}
+            application={application}
+            onBack={returnToLoanDashboard}
+          />
+        );
+      }
+
       return (
         <RetailLoanApplicationView
           key={applicationRoute.id}
           application={application}
           onBack={returnToLoanDashboard}
+        />
+      );
+    }
+
+    if (isGoldLoanApplication(application)) {
+      return (
+        <LoanApplicationFormPage
+          key={applicationRoute.id}
+          application={application}
+          onBack={returnToLoanDashboard}
+          onSave={saveGoldLoanApplication}
         />
       );
     }
@@ -442,8 +632,13 @@ export default function LoanDashboardPage() {
               <h2>Loan Applications</h2>
               {/* <p>Review application details and current status.</p> */}
             </div>
-            {/* <span className="sample-data-label">Development sample data</span> */}
           </div>
+
+          {applicationsError && applications.length > 0 && (
+            <div className="loan-table-message error-message" role="alert">
+              Unable to refresh retail loan applications: {applicationsError}
+            </div>
+          )}
 
           <form
             className="loan-search-row"
@@ -469,24 +664,32 @@ export default function LoanDashboardPage() {
             </button>
           </form>
 
-          {!applicationsAvailable ? (
-            <div className="loan-table-message error-message" role="alert">
-              Application records are unavailable. Please try again later.
+          {applicationsLoading && applications.length === 0 ? (
+            <div className="loan-table-message" role="status">
+              Loading loan applications...
             </div>
           ) : filteredRows.length === 0 ? (
-            <div className="loan-table-message">
-              <FilePlus2 size={22} aria-hidden="true" />
-              <strong>
-                {applications.length === 0
-                  ? 'No loan applications yet'
-                  : 'No applications match your search'}
-              </strong>
-              <span>
-                {applications.length === 0
-                  ? 'Applications will appear here when they are available.'
-                  : 'Try another application ID, customer name, category, or loan type.'}
-              </span>
-            </div>
+            applicationsError ? (
+              <div className="loan-table-message error-message" role="alert">
+                {applicationsError === 'Applications not found'
+                  ? applicationsError
+                  : `Unable to load loan applications: ${applicationsError}`}
+              </div>
+            ) : (
+              <div className="loan-table-message">
+                <FilePlus2 size={22} aria-hidden="true" />
+                <strong>
+                  {applications.length === 0
+                    ? 'No loan applications yet'
+                    : 'No applications match your search'}
+                </strong>
+                <span>
+                  {applications.length === 0
+                    ? 'Applications will appear here when they are available.'
+                    : 'Try another application ID, customer name, category, or loan type.'}
+                </span>
+              </div>
+            )
           ) : (
             <>
             <div className="loan-table-scroll">
@@ -593,12 +796,6 @@ export default function LoanDashboardPage() {
             </>
           )}
 
-          {/* {applicationsAvailable && applications.length > 0 && (
-            <p className="data-note">
-              These records are existing in-project development  fixtures; no
-              live loan-application API is configured.
-            </p>
-          )} */}
         </Card>
 
         {selectedApplication && (
