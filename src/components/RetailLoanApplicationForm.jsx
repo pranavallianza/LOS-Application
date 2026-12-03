@@ -26,7 +26,10 @@ import PageHeader from './PageHeader';
 import LeadDatePicker from './LeadDatePicker';
 import { getApplicationId, getCustomerName } from './GoldLoanApplication';
 import { getLookupTypes } from '../services/lookups';
-import { getIndividualCustomers } from '../services/individual_customer_onboarding';
+import {
+  getIndividualCustomer,
+  getIndividualCustomers,
+} from '../services/individual_customer_onboarding';
 
 export const RETAIL_LOAN_STORAGE_KEY = 'los.retailLoanApplications';
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -48,31 +51,66 @@ function getCustomerPickerCode(customer) {
   ).trim();
 }
 
+function firstCustomerValue(...values) {
+  const value = values.find((candidate) => (
+    candidate !== undefined
+    && candidate !== null
+    && String(candidate).trim()
+  ));
+  return value === undefined ? '' : String(value).trim();
+}
+
+function splitCustomerName(value) {
+  const parts = String(value || '').trim().split(/\s+/).filter(Boolean);
+  let title = '';
+  if (parts.length && /^(mr|mrs|ms|dr|miss|shri|smt)\.?$/i.test(parts[0])) {
+    title = parts.shift();
+  }
+  return {
+    title,
+    firstName: parts[0] || '',
+    middleName: parts.length > 2 ? parts.slice(1, -1).join(' ') : '',
+    lastName: parts.length > 1 ? parts[parts.length - 1] : '',
+  };
+}
+
+function getCustomerNameFields(customer) {
+  const customerForm = customer?.onboardingForm || customer?.formData || customer || {};
+  const personal = customerForm.personal || customer?.personal || {};
+  const fullName = firstCustomerValue(
+    customer?.fullName,
+    customer?.customerName,
+    customer?.name,
+    customerForm !== customer ? customerForm.fullName : '',
+  );
+  const parsedName = splitCustomerName(fullName);
+  const title = firstCustomerValue(personal.title, customerForm.title, customer?.title);
+
+  return {
+    title: title || parsedName.title,
+    firstName: firstCustomerValue(
+      personal.firstName,
+      customerForm.firstName,
+      customer?.firstName,
+      customerForm !== customer ? customerForm.fullName : '',
+      parsedName.firstName,
+    ),
+    middleName: firstCustomerValue(personal.middleName, customerForm.middleName, customer?.middleName)
+      || parsedName.middleName,
+    lastName: firstCustomerValue(personal.lastName, customerForm.lastName, customer?.lastName)
+      || parsedName.lastName,
+  };
+}
+
 function getCustomerPickerName(customer) {
   if (!customer) return 'Name not available';
-  const details = customer.onboardingForm || {};
-  let title = details.title || customer.title || '';
-  let firstName = details.fullName || customer.firstName || '';
-  const middleName = details.middleName || customer.middleName || '';
-  let lastName = details.lastName || customer.lastName || '';
-
-  if (!firstName && customer.name) {
-    const parts = customer.name.trim().split(/\s+/);
-    if (/^(mr|mrs|ms|dr|miss|shri|smt)\.?$/i.test(parts[0])) {
-      title = title || parts[0];
-      firstName = parts[1] || '';
-      lastName = lastName || parts.slice(2).join(' ');
-    } else {
-      firstName = parts[0] || '';
-      lastName = lastName || parts.slice(1).join(' ');
-    }
-  }
-
+  const { title, firstName, middleName, lastName } = getCustomerNameFields(customer);
   const normalizedTitle = title.trim();
   const formattedTitle = /^(mr|mrs|ms|dr)$/i.test(normalizedTitle)
     ? `${normalizedTitle.charAt(0).toUpperCase()}${normalizedTitle.slice(1).toLowerCase()}.`
     : normalizedTitle;
   return [formattedTitle, firstName, middleName, lastName].filter(Boolean).join(' ').trim()
+    || customer.fullName
     || customer.name
     || 'Name not available';
 }
@@ -873,6 +911,7 @@ function RetailField({
   const fieldError = inputError || error
     ? `Enter valid ${label}.`
     : '';
+  const hasValue = value !== undefined && value !== null && String(value).trim() !== '';
   useEffect(() => {
     setInputError('');
   }, [value]);
@@ -886,7 +925,7 @@ function RetailField({
   };
   return (
     <div
-      className={`retail-field ${fieldError ? 'has-error' : ''} ${className}`}
+      className={`retail-field ${hasValue ? 'has-value' : ''} ${fieldError ? 'has-error' : ''} ${className}`}
       onBlurCapture={type === 'date' ? (event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) inputProps.onBlur?.(event);
       } : undefined}
@@ -1165,9 +1204,11 @@ export default function RetailLoanApplicationForm({
   const [customerPickerCustomers, setCustomerPickerCustomers] = useState([]);
   const [customerPickerLoading, setCustomerPickerLoading] = useState(false);
   const [customerPickerError, setCustomerPickerError] = useState('');
+  const [customerSelectionLoading, setCustomerSelectionLoading] = useState(false);
   const [repaymentPage, setRepaymentPage] = useState(0);
   const [todayDate, setTodayDate] = useState(getTodayDate);
   const submissionLock = useRef(false);
+  const customerSelectionController = useRef(null);
   const repaymentRows = useMemo(() => getRepaymentRows(form), [form]);
   const visibleStepIndices = RETAIL_STEPS
     .map((_, index) => index)
@@ -1250,6 +1291,13 @@ export default function RetailLoanApplicationForm({
 
     loadCustomers();
     return () => controller.abort();
+  }, [customerPickerOpen]);
+
+  useEffect(() => {
+    if (customerPickerOpen) return;
+    customerSelectionController.current?.abort();
+    customerSelectionController.current = null;
+    setCustomerSelectionLoading(false);
   }, [customerPickerOpen]);
 
   useEffect(() => {
@@ -1532,9 +1580,75 @@ export default function RetailLoanApplicationForm({
       return;
     }
 
-    updateField('customerId', customerCode);
-    setCustomerPickerOpen(false);
-    setCustomerPickerSearch('');
+    if (customerSelectionLoading) return;
+    const controller = new AbortController();
+    customerSelectionController.current?.abort();
+    customerSelectionController.current = controller;
+    setCustomerSelectionLoading(true);
+    setCustomerPickerError('');
+
+    async function loadSelectedCustomer() {
+      try {
+        const response = await getIndividualCustomer(customerCode, controller.signal);
+        if (controller.signal.aborted) return;
+        const responseData = response?.data
+          && typeof response.data === 'object'
+          && !Array.isArray(response.data)
+          ? response.data
+          : response;
+        const customerDetails = responseData?.customer || responseData;
+        if (
+          !customerDetails
+          || typeof customerDetails !== 'object'
+          || Array.isArray(customerDetails)
+        ) {
+          throw new Error('The customer service returned an invalid customer record.');
+        }
+
+        const selectedCustomer = { ...customer, ...customerDetails };
+        const nameFields = getCustomerNameFields(selectedCustomer);
+        const customerForm = customerDetails.onboardingForm
+          || customerDetails.formData
+          || customerDetails;
+        const branch = firstCustomerValue(
+          customerDetails.branchName,
+          typeof customerDetails.branch === 'string' ? customerDetails.branch : '',
+          customerForm.branchName,
+          typeof customerForm.branch === 'string' ? customerForm.branch : '',
+          customer.branchName,
+          typeof customer.branch === 'string' ? customer.branch : '',
+        );
+        const customerFields = {
+          customerId: customerCode,
+          ...nameFields,
+          ...(branch ? { branch } : {}),
+        };
+
+        setForm((current) => ({ ...current, ...customerFields }));
+        setDirty(true);
+        setSaveMessage('');
+        setErrors((current) => {
+          const next = { ...current };
+          Object.keys(customerFields).forEach((field) => delete next[field]);
+          return next;
+        });
+        setCustomerPickerOpen(false);
+        setCustomerPickerSearch('');
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setCustomerPickerError(
+            error instanceof Error ? error.message : 'Unable to load customer details.',
+          );
+        }
+      } finally {
+        if (customerSelectionController.current === controller) {
+          customerSelectionController.current = null;
+          setCustomerSelectionLoading(false);
+        }
+      }
+    }
+
+    loadSelectedCustomer();
   };
 
   const updateDisbursementField = (name, value) => {
@@ -1867,7 +1981,7 @@ export default function RetailLoanApplicationForm({
     onBack?.();
   };
 
-  const submit = (event) => {
+  const submit = async (event) => {
     event.preventDefault();
     if (readOnly) return;
     if (isSubmitting || submissionLock.current) return;
@@ -1889,14 +2003,27 @@ export default function RetailLoanApplicationForm({
         key,
         key === 'relatedParties'
           ? value.map((party) => Object.fromEntries(
-            Object.entries(party).map(([partyKey, partyValue]) => [
-              partyKey,
-              typeof partyValue === 'string' ? partyValue.trim() : partyValue,
-            ]),
+            Object.entries(party)
+              .filter(([partyKey]) => partyKey !== 'id')
+              .map(([partyKey, partyValue]) => [
+                partyKey,
+                typeof partyValue === 'string' ? partyValue.trim() : partyValue,
+              ]),
           ))
           : typeof value === 'string' ? value.trim() : value,
       ]),
     );
+    const firstScheduleRow = getRepaymentRows(normalizedForm)[0];
+    if (firstScheduleRow) {
+      Object.assign(normalizedForm, {
+        Month: String(firstScheduleRow.month),
+        'Principal Amount (Rs.)': formatRupees(firstScheduleRow.openingBalance),
+        'Installment Amount (Rs.)': formatRupees(firstScheduleRow.instalment),
+        'Interest (Rs.)': formatRupees(firstScheduleRow.interest),
+        'Principal (Rs.)': formatRupees(firstScheduleRow.principal),
+        'Balance Amount (Rs.)': formatRupees(firstScheduleRow.balance),
+      });
+    }
     const fullName = [normalizedForm.firstName, normalizedForm.middleName, normalizedForm.lastName]
       .filter(Boolean)
       .join(' ')
@@ -1920,8 +2047,13 @@ export default function RetailLoanApplicationForm({
     try {
       submissionLock.current = true;
       setIsSubmitting(true);
-      if (isEditMode) onSave?.(updatedApplication);
-      else onCreate?.(updatedApplication);
+      if (isEditMode) {
+        if (!onSave) throw new Error('The loan application update action is unavailable.');
+        await onSave(updatedApplication);
+      } else {
+        if (!onCreate) throw new Error('The loan application create action is unavailable.');
+        await onCreate(updatedApplication);
+      }
       setDirty(false);
       setSaveError('');
       setSaveMessage(isEditMode ? 'Changes saved successfully.' : 'Retail Loan application saved successfully.');
@@ -2726,6 +2858,11 @@ export default function RetailLoanApplicationForm({
                       {customerPickerError}
                     </div>
                   )}
+                  {customerSelectionLoading && (
+                    <div className="customer-picker-message" role="status">
+                      Loading selected customer details...
+                    </div>
+                  )}
                   {customerPickerLoading ? (
                     <div className="customer-picker-message" role="status">Loading customers...</div>
                   ) : !customerPickerError && filteredCustomerPickerCustomers.length === 0 ? (
@@ -2741,6 +2878,7 @@ export default function RetailLoanApplicationForm({
                           <tr>
                             <th scope="col">Customer ID</th>
                             <th scope="col">Customer Name</th>
+                            <th scope="col">Select</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2749,18 +2887,16 @@ export default function RetailLoanApplicationForm({
                             return (
                               <tr key={`${customerCode || 'customer'}-${index}`}>
                                 <td>{customerCode || '—'}</td>
-                                <td>
-                                  <div className="customer-picker-name-row">
-                                    <span>{getCustomerPickerName(customer)}</span>
-                                    <button
-                                      type="button"
-                                      className="customer-picker-select"
-                                      disabled={!customerCode}
-                                      onClick={() => selectPickerCustomer(customer)}
-                                    >
-                                      Select
-                                    </button>
-                                  </div>
+                                <td>{getCustomerPickerName(customer)}</td>
+                                <td className="customer-picker-action">
+                                  <button
+                                    type="button"
+                                    className="customer-picker-select"
+                                    disabled={!customerCode || customerSelectionLoading}
+                                    onClick={() => selectPickerCustomer(customer)}
+                                  >
+                                    {customerSelectionLoading ? 'Loading...' : 'Select'}
+                                  </button>
                                 </td>
                               </tr>
                             );
@@ -3215,13 +3351,16 @@ export default function RetailLoanApplicationForm({
 
         .customer-picker-results {
           min-height: 0;
+          margin: 0 22px 20px;
           overflow-x: hidden;
           overflow-y: auto;
-          border-top: 1px solid #edf1f3;
+          border: 1px solid #dce6e8;
+          border-radius: 8px;
         }
 
         .customer-picker-results table {
           width: 100%;
+          min-width: 0;
           table-layout: fixed;
           border-collapse: collapse;
           text-align: left;
@@ -3230,6 +3369,7 @@ export default function RetailLoanApplicationForm({
         .customer-picker-results th,
         .customer-picker-results td {
           box-sizing: border-box;
+          width: 33.333%;
           padding: 11px 16px;
           border-bottom: 1px solid #edf1f3;
           color: #334d57;
@@ -3247,9 +3387,11 @@ export default function RetailLoanApplicationForm({
           text-transform: uppercase;
         }
 
-        .customer-picker-results th:first-child,
-        .customer-picker-results td:first-child {
-          width: 26%;
+        .customer-picker-results th:last-child,
+        .customer-picker-results td:last-child {
+          padding-right: 8px;
+          padding-left: 8px;
+          text-align: center;
         }
 
         .customer-picker-results td:first-child {
@@ -3257,24 +3399,20 @@ export default function RetailLoanApplicationForm({
           font-weight: 650;
         }
 
-        .customer-picker-name-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          min-width: 0;
-        }
-
-        .customer-picker-name-row span {
-          flex: 1 1 auto;
-          min-width: 0;
-          overflow-wrap: anywhere;
+        .customer-picker-action {
+          text-align: center;
         }
 
         .customer-picker-select {
-          flex: 0 0 auto;
+          display: flex;
+          box-sizing: border-box;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          max-width: 76px;
+          margin: 0 auto;
           min-height: 30px;
-          padding: 0 11px;
+          padding: 0 8px;
           border: 1px solid #177e7a;
           border-radius: 6px;
           background: #fff;
@@ -3412,6 +3550,13 @@ export default function RetailLoanApplicationForm({
         .retail-compact-details :global(.retail-field .lead-calendar-picker .lead-date-picker-trigger:focus) {
           border-color: #368262;
           box-shadow: none;
+        }
+
+        :global(.retail-field.has-value .retail-input-control),
+        :global(.retail-field.has-value .retail-select-control),
+        :global(.retail-field.has-value .lead-calendar-picker .lead-date-picker-trigger) {
+          border-color: #a8d7b7;
+          background: #eff8f2;
         }
 
         :global(.retail-input-control::placeholder) {
@@ -3787,6 +3932,12 @@ export default function RetailLoanApplicationForm({
         }
 
         @media (max-width: 540px) {
+          .customer-picker-results th:last-child,
+          .customer-picker-results td:last-child {
+            padding-right: 6px;
+            padding-left: 6px;
+          }
+
           :global(.loan-application-card) {
             padding: 14px 12px;
           }
