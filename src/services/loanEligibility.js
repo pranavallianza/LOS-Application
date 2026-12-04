@@ -1,14 +1,7 @@
 import axios from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
-const ELIGIBILITY_API_URL = process.env.NEXT_PUBLIC_LOAN_ELIGIBILITY_API_URL?.trim().replace(/\/+$/, '') || '';
+const ELIGIBILITY_PROXY_URL = '/api/loan-eligibility-proxy';
 const LEADS_API_URL = '/api/lead-proxy/leads';
-
-function getEligibilityApiRoot() {
-  const configuredUrl = ELIGIBILITY_API_URL || API_BASE_URL;
-  if (!configuredUrl) throw new Error('NEXT_PUBLIC_API_URL is not configured.');
-  return configuredUrl.replace(/\/api\/loan-eligibility(?:\/assess)?$/i, '');
-}
 
 function getValidationErrors(payload) {
   const source = payload?.data ?? payload;
@@ -147,14 +140,10 @@ export async function getEligibilityLeads({
 }
 
 export async function assessLoanEligibility(assessment) {
-  const apiRoot = getEligibilityApiRoot();
-  const configuredAssessmentUrl = ELIGIBILITY_API_URL.match(/\/api\/loan-eligibility\/assess$/i)
-    ? ELIGIBILITY_API_URL
-    : `${apiRoot}/api/loan-eligibility/assess`;
   let postResponse;
 
   try {
-    postResponse = await axios.post(configuredAssessmentUrl, assessment, {
+    postResponse = await axios.post(`${ELIGIBILITY_PROXY_URL}/assess`, assessment, {
       headers: authHeaders()
     });
   } catch (error) {
@@ -179,7 +168,7 @@ export async function assessLoanEligibility(assessment) {
   let getResponse;
   try {
     getResponse = await axios.get(
-      `${apiRoot}/api/loan-eligibility/${encodeURIComponent(assessmentId)}`,
+      `${ELIGIBILITY_PROXY_URL}/${encodeURIComponent(assessmentId)}`,
       { headers: authHeaders() }
     );
   } catch (error) {
