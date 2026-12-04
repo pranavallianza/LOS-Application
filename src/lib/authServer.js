@@ -76,7 +76,10 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
   }
 
   const accessToken = result?.data?.accessToken;
-  const otpRequired = result?.data?.otpRequired || result?.data?.tempToken;
+  const otpRequired =
+    result?.data?.twoFactorRequired ||
+    result?.data?.otpRequired ||
+    result?.data?.tempToken;
   if (
     (requireAccessToken || !otpRequired) &&
     !readSessionAccessToken(accessToken)
