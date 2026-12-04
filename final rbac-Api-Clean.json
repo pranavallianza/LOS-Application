@@ -1,0 +1,197 @@
+{
+  "info": {
+    "_postman_id": "newrbac-api-clean-2026",
+    "name": "newrbac api - Clean (GET / POST / PUT)",
+    "description": "Clean collection. Removed 5 validation/test POST requests. Kept only: 3 GET, 1 POST Assign (50..54), 1 PUT Update. Same URLs, bodies, headers.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    },
+    {
+      "key": "bankCode",
+      "value": "SBI001",
+      "type": "string"
+    },
+    {
+      "key": "roleId",
+      "value": "3",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1_GET - Read Only (GET)",
+      "description": "Only fetch data, no change in DB. Run first to see what exists in R001/R002/R003.",
+      "item": [
+        {
+          "name": "GET All Dynamic Roles (R001)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Bank-Code",
+                "value": "{{bankCode}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rbac/roles",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rbac",
+                "roles"
+              ]
+            },
+            "description": "Fetches all roles configured in R001 table (e.g. SUPER_ADMIN, MAKER, CHECKER)."
+          },
+          "response": []
+        },
+        {
+          "name": "GET Permissions for Role (R003 -> R002)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Bank-Code",
+                "value": "{{bankCode}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rbac/roles/{{roleId}}/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rbac",
+                "roles",
+                "{{roleId}}",
+                "permissions"
+              ]
+            },
+            "description": "Retrieves all permission codes currently assigned to a role in R003."
+          },
+          "response": []
+        },
+        {
+          "name": "GET All Available Permissions (R002)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Bank-Code",
+                "value": "{{bankCode}}",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/rbac/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rbac",
+                "permissions"
+              ]
+            },
+            "description": "Retrieves all permission records defined in R002 table."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2_POST - Create / Assign (POST)",
+      "description": "Create / Assign / Deselect. POST /api/rbac/roles/permissions - first time assign or replace. POST with empty arrays = remove all.",
+      "item": [
+        {
+          "name": "POST Assign Role Permissions (Exact IDs 50..54)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Bank-Code",
+                "value": "{{bankCode}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roleId\": 3,\n  \"roleName\": \"CHECKER\",\n  \"description\": \"Checker role with loan and onboarding permissions\",\n  \"totalSelected\": 5,\n  \"permissionIds\": [\n    50,\n    51,\n    52,\n    53,\n    54\n  ],\n  \"permissionCodes\": [\n    \"CUSTOMER.ONBOARDING.VIEW\",\n    \"CUSTOMER.ONBOARDING.CREATE\",\n    \"LOAN.APPLICATION.VIEW\",\n    \"LOAN.APPLICATION.CREATE\",\n    \"LOAN.APPLICATION.APPROVE\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rbac/roles/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rbac",
+                "roles",
+                "permissions"
+              ]
+            },
+            "description": "Stores exact frontend IDs (50..54) and codes into R002, and maps them to role 3 in R003."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3_PUT - Update / Sync (PUT)",
+      "description": "Update existing mapping. PUT /api/rbac/roles/permissions - sync: keep selected, delete deselected. Example: keep 50,52,53,54 and remove 51.",
+      "item": [
+        {
+          "name": "PUT Update/Edit Role Permissions",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              },
+              {
+                "key": "X-Bank-Code",
+                "value": "{{bankCode}}",
+                "type": "text"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"roleId\": 3,\n  \"roleName\": \"CHECKER\",\n  \"description\": \"Checker role permissions updated\",\n  \"totalSelected\": 4,\n  \"permissionIds\": [\n    50,\n    52,\n    53,\n    54\n  ],\n  \"permissionCodes\": [\n    \"CUSTOMER.ONBOARDING.VIEW\",\n    \"LOAN.APPLICATION.VIEW\",\n    \"LOAN.APPLICATION.CREATE\",\n    \"LOAN.APPLICATION.APPROVE\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/rbac/roles/permissions",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "rbac",
+                "roles",
+                "permissions"
+              ]
+            },
+            "description": "Updates and synchronizes permissions: keeps 50, 52, 53, 54, and removes deselected 51."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

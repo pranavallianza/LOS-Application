@@ -8,7 +8,14 @@ import AppShell from '../../../components/AppShell';
 import Card from '../../../components/Card';
 import PageHeader from '../../../components/PageHeader';
 import { PermissionGate } from '../../../components/AccessControl';
-import { PERMISSION_MODULES, readStoredRoles, saveRoles } from '../../../lib/rbac';
+import { PERMISSION_MODULES } from '../../../lib/rbac';
+import {
+  createRolePermissions,
+  getAvailablePermissions,
+  getRolePermissions,
+  getRoles,
+  updateRolePermissions,
+} from '../../../services/role_access';
 
 const CRUD_ACTIONS = ['view', 'create', 'edit', 'delete'];
 const APPROVAL_ACTIONS = [...CRUD_ACTIONS, 'approve'];
@@ -93,100 +100,16 @@ const API_PERMISSION_KEY_BY_KEY = Object.fromEntries(
     const modules = item.type === 'link' ? [item.module] : item.modules;
     return modules.flatMap((module) =>
       module.actions.map((action) => {
-        const modulePath = item.type === 'group'
-          ? `${permissionSlug(item.label)}.${permissionSlug(module.label)}`
-          : permissionSlug(module.label);
+        const scope = item.type === 'group' ? permissionSlug(item.label) : '';
+        const moduleCode = scope && module.id.startsWith(`${scope}-`)
+          ? module.id.slice(scope.length + 1)
+          : module.id;
+        const modulePath = scope ? `${scope}.${moduleCode}` : moduleCode;
         return [`${module.id}.${action}`, `${modulePath}.${action}`];
       })
     );
   })
 );
-
-const PERMISSION_ID_BY_KEY = {
-  'lead-management.view': 1,
-  'lead-management.create': 2,
-  'lead-management.edit': 3,
-  'lead-management.delete': 4,
-  'lead-management.approve': 5,
-  'applicant-management.view': 6,
-  'applicant-management.create': 7,
-  'applicant-management.edit': 8,
-  'applicant-management.delete': 9,
-  'loan-applications.view': 10,
-  'loan-applications.create': 11,
-  'loan-applications.edit': 12,
-  'loan-applications.delete': 13,
-  'loan-applications.approve': 14,
-  'gold-loan-application.view': 15,
-  'gold-loan-application.create': 16,
-  'gold-loan-application.edit': 17,
-  'gold-loan-application.delete': 18,
-  'gold-loan-application.approve': 19,
-  'corporate-lead-management.view': 20,
-  'corporate-lead-management.create': 21,
-  'corporate-lead-management.edit': 22,
-  'corporate-lead-management.delete': 23,
-  'corporate-lead-management.approve': 24,
-  'corporate-loan-application.view': 25,
-  'corporate-loan-application.create': 26,
-  'corporate-loan-application.edit': 27,
-  'corporate-loan-application.delete': 28,
-  'loan-eligibility.view': 29,
-  'loan-eligibility.create': 30,
-  'loan-eligibility.edit': 31,
-  'loan-eligibility.approve': 32,
-  'user-management.view': 33,
-  'user-management.create': 34,
-  'user-management.edit': 35,
-  'user-management.delete': 36,
-  'bank-management.view': 37,
-  'bank-management.create': 38,
-  'bank-management.edit': 39,
-  'bank-management.delete': 40,
-  'lookup-management.view': 41,
-  'lookup-management.create': 42,
-  'lookup-management.edit': 43,
-  'lookup-management.delete': 44,
-  'rule-engine.view': 45,
-  'rule-engine.create': 46,
-  'rule-engine.edit': 47,
-  'rule-engine.delete': 48,
-  'interest-rate-master.view': 49,
-  'interest-rate-master.create': 50,
-  'interest-rate-master.edit': 51,
-  'interest-rate-master.delete': 52,
-  'gold-rate-master.view': 53,
-  'gold-rate-master.create': 54,
-  'gold-rate-master.edit': 55,
-  'gold-rate-master.delete': 56,
-  'bank-master.view': 57,
-  'bank-master.create': 58,
-  'bank-master.edit': 59,
-  'bank-master.delete': 60,
-  'bank-branch.view': 61,
-  'bank-branch.create': 62,
-  'bank-branch.edit': 63,
-  'bank-branch.delete': 64,
-  'bank-branch-list.view': 65,
-  'bank-branch-list.create': 66,
-  'bank-branch-list.edit': 67,
-  'bank-branch-list.delete': 68,
-  'document-management.view': 69,
-  'document-management.create': 70,
-  'document-management.edit': 71,
-  'document-management.delete': 72,
-  'reports.view': 73,
-  'activity-log.view': 74,
-  'role-access.view': 75,
-  'role-access.create': 76,
-  'role-access.edit': 77,
-  'role-access.delete': 78,
-  'profile.view': 79,
-  'profile.edit': 80,
-  'settings.view': 81,
-  'settings.edit': 82,
-  'dashboard.view': 83,
-};
 
 function createEmptyPermissions() {
   return Object.fromEntries([
@@ -199,8 +122,91 @@ function createEmptyPermissions() {
   ]);
 }
 
-function normalize(value) {
-  return String(value || '').trim().toLowerCase();
+function getApiRows(result, keys) {
+  const data = result?.data !== undefined ? result.data : result;
+  const rows = [data, ...keys.map((key) => data?.[key]), ...keys.map((key) => result?.[key])]
+    .find(Array.isArray);
+  if (!rows) throw new Error('The backend returned an unsupported role access response.');
+  return rows;
+}
+
+function getPermissionCode(permission) {
+  if (typeof permission === 'string') return permission.trim();
+  const code = permission?.permissionCode
+    ?? permission?.permission_code
+    ?? permission?.permissionKey
+    ?? permission?.permission_key
+    ?? permission?.permissionName
+    ?? permission?.permission_name
+    ?? permission?.code
+    ?? permission?.key
+    ?? permission?.name;
+  return typeof code === 'string' ? code.trim() : '';
+}
+
+function normalizePermissionCode(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function getPermissionCandidates(permissionKey) {
+  const configuredCode = API_PERMISSION_KEY_BY_KEY[permissionKey] || '';
+  const [action] = permissionKey.split('.').slice(-1);
+  const moduleId = permissionKey.slice(0, -(action.length + 1));
+  const moduleAliases = {
+    'applicant-management': ['customer.onboarding'],
+    'loan-applications': ['loan.application'],
+    'gold-loan-application': ['gold.loan.application'],
+    'bank-management': ['product.management'],
+    'corporate-loan-application': ['loan.application'],
+  };
+  const scope = configuredCode.split('.')[0];
+  const moduleCode = moduleId.replace(/^(retail|corporate)-/, '');
+  const aliases = moduleAliases[moduleId] || [];
+  const candidates = [
+    configuredCode,
+    `${scope}.${moduleCode}.${action}`,
+    `${moduleId}.${action}`,
+    ...aliases.flatMap((alias) => [
+      `${scope}.${alias}.${action}`,
+      `${alias}.${action}`,
+    ]),
+  ];
+  return [...new Set(candidates.map(normalizePermissionCode))];
+}
+
+function findApiPermission(permissionKey, availablePermissions) {
+  const permissionsByCode = new Map(
+    availablePermissions.map((permission) => [
+      normalizePermissionCode(getPermissionCode(permission)),
+      permission,
+    ])
+  );
+  return getPermissionCandidates(permissionKey)
+    .map((candidate) => permissionsByCode.get(candidate))
+    .find(Boolean);
+}
+
+function getPermissionId(permission) {
+  const id = permission?.permissionId
+    ?? permission?.permission_id
+    ?? permission?.permissionID
+    ?? permission?.id;
+  const numericId = Number(id);
+  return id !== undefined && id !== null && String(id).trim() && Number.isSafeInteger(numericId)
+    ? numericId
+    : null;
+}
+
+function getRoleId(role) {
+  return role?.roleId ?? role?.role_id ?? role?.id;
+}
+
+function getRoleName(role) {
+  return role?.roleName ?? role?.role_name ?? role?.name ?? '';
+}
+
+function getRoleDescription(role) {
+  return role?.description ?? role?.roleDescription ?? role?.role_description ?? '';
 }
 
 function AddRoleForm() {
@@ -209,50 +215,103 @@ function AddRoleForm() {
   const editId = searchParams.get('edit');
   const isEditing = Boolean(editId);
   const [existingRole, setExistingRole] = useState(null);
-  const [loadingRole, setLoadingRole] = useState(isEditing);
+  const [loadingRole, setLoadingRole] = useState(true);
   const [role, setRole] = useState({
     name: '',
-    roleId: 3,
+    roleId: '',
     description: '',
     isSystem: false,
     permissions: createEmptyPermissions(),
   });
+  const [availableRoles, setAvailableRoles] = useState([]);
+  const [availablePermissions, setAvailablePermissions] = useState([]);
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!editId) {
-      setExistingRole(null);
-      setLoadingRole(false);
-      return;
-    }
+    let active = true;
 
-    setLoadingRole(true);
-    try {
-      const savedRole = readStoredRoles().find((currentRole) => String(currentRole.id) === editId);
-      if (!savedRole) {
-        setExistingRole(null);
-        setFormError('This role could not be found.');
-        return;
+    async function loadRoleForm() {
+      try {
+        const [permissionsResult, rolesResult] = await Promise.all([
+          getAvailablePermissions(),
+          getRoles(),
+        ]);
+        if (!active) return;
+
+        const permissions = getApiRows(permissionsResult, ['permissions', 'availablePermissions', 'available_permissions', 'items', 'content']);
+        const roles = getApiRows(rolesResult, ['roles', 'items', 'content']);
+        setAvailableRoles(roles);
+        setAvailablePermissions(permissions);
+        if (permissions.length === 0) {
+          throw new Error('The backend permission catalog is empty; role permissions cannot be assigned.');
+        }
+        setPermissionsLoaded(true);
+        if (!editId) {
+          setLoadingRole(false);
+          return;
+        }
+
+        const savedRole = roles.find((currentRole) => String(getRoleId(currentRole)) === editId);
+        if (!savedRole) {
+          setExistingRole(null);
+          setFormError('This role could not be found.');
+          return;
+        }
+
+        const roleId = getRoleId(savedRole);
+        const assignedResult = await getRolePermissions(roleId);
+        if (!active) return;
+
+        const assignedPermissions = getApiRows(assignedResult, ['permissions', 'permissionCodes', 'permission_codes', 'items', 'content'])
+          .map(getPermissionCode)
+          .filter(Boolean);
+        const assignedCodes = new Set(assignedPermissions.map(normalizePermissionCode));
+        const selectedPermissions = Object.fromEntries(
+          Object.keys(createEmptyPermissions()).map((key) => [
+            key,
+            assignedCodes.has(normalizePermissionCode(getPermissionCode(findApiPermission(key, permissions)))),
+          ])
+        );
+
+        setExistingRole({ ...savedRole, roleId });
+        setRole({
+          name: getRoleName(savedRole),
+          roleId,
+          description: getRoleDescription(savedRole),
+          isSystem: Boolean(savedRole.isSystem ?? savedRole.is_system),
+          status: savedRole.status ?? 'Active',
+          permissions: selectedPermissions,
+        });
+        setFormError('');
+      } catch (error) {
+        if (active) {
+          setExistingRole(null);
+          setFormError(error instanceof Error ? error.message : 'Unable to load role access data.');
+        }
+      } finally {
+        if (active) setLoadingRole(false);
       }
-
-      setExistingRole(savedRole);
-      setRole({
-        ...savedRole,
-        roleId: savedRole.roleId ?? '',
-        name: savedRole.name || '',
-        description: savedRole.description || '',
-        status: savedRole.status || 'Active',
-        permissions: { ...createEmptyPermissions(), ...(savedRole.permissions || {}) },
-      });
-      setFormError('');
-    } catch (error) {
-      setExistingRole(null);
-      setFormError(error instanceof Error ? error.message : 'Unable to load the saved role.');
-    } finally {
-      setLoadingRole(false);
     }
+
+    loadRoleForm();
+    return () => {
+      active = false;
+    };
   }, [editId]);
+
+  const selectRole = (roleId) => {
+    const selectedRole = availableRoles.find(
+      (availableRole) => String(getRoleId(availableRole)) === roleId
+    );
+    setRole((current) => ({
+      ...current,
+      name: selectedRole ? getRoleName(selectedRole) : '',
+      roleId: selectedRole ? getRoleId(selectedRole) : '',
+      description: selectedRole ? getRoleDescription(selectedRole) : '',
+    }));
+  };
 
   const setPermission = (key, checked) => {
     setRole((current) => ({
@@ -285,7 +344,7 @@ function AddRoleForm() {
     }));
   };
 
-  const submitRole = (event) => {
+  const submitRole = async (event) => {
     event.preventDefault();
     if (saving) return;
 
@@ -309,40 +368,28 @@ function AddRoleForm() {
       setFormError('The role could not be loaded for editing.');
       return;
     }
+    if (!permissionsLoaded) {
+      setFormError('Wait for the backend permissions to load before saving.');
+      return;
+    }
 
     setSaving(true);
     try {
-      const currentRoles = readStoredRoles();
-      if (currentRoles.some((currentRole) =>
-        normalize(currentRole.name) === normalize(name) && currentRole.id !== existingRole?.id
-      )) {
-        setFormError('A role with this name already exists.');
-        return;
-      }
-      if (!isEditing && currentRoles.some((currentRole) => Number(currentRole.roleId) === roleId)) {
-        setFormError('A role with this ID already exists.');
-        return;
-      }
-
       const selectedPermissionKeys = Object.entries(role.permissions)
         .filter(([, selected]) => selected)
         .map(([permissionKey]) => permissionKey);
-      const missingPermissionId = selectedPermissionKeys.find(
-        (permissionKey) => !Object.prototype.hasOwnProperty.call(PERMISSION_ID_BY_KEY, permissionKey)
+      const selectedApiPermissions = selectedPermissionKeys.map((permissionKey) =>
+        findApiPermission(permissionKey, availablePermissions)
       );
-      if (missingPermissionId) {
-        setFormError(`No permission ID is configured for ${missingPermissionId}.`);
+      if (selectedApiPermissions.some((permission) => !permission)) {
+        const unresolvedKey = selectedPermissionKeys[selectedApiPermissions.findIndex((permission) => !permission)];
+        setFormError(`The backend does not provide a permission for ${unresolvedKey}.`);
         return;
       }
-
-      const permissionIds = selectedPermissionKeys
-        .map((permissionKey) => PERMISSION_ID_BY_KEY[permissionKey])
-        .sort((first, second) => first - second);
-      const apiPermissions = selectedPermissionKeys.map(
-        (permissionKey) => API_PERMISSION_KEY_BY_KEY[permissionKey]
-      );
-      if (apiPermissions.some((permission) => !permission)) {
-        setFormError('A selected permission does not have an API key configured.');
+      const permissionIds = selectedApiPermissions.map(getPermissionId);
+      const permissionCodes = selectedApiPermissions.map(getPermissionCode);
+      if (permissionIds.some((id) => id === null) || permissionCodes.some((code) => !code)) {
+        setFormError('A selected backend permission is missing its ID or code.');
         return;
       }
       const payload = {
@@ -351,28 +398,17 @@ function AddRoleForm() {
         description,
         totalSelected: permissionIds.length,
         permissionIds,
-        permissions: apiPermissions,
+        permissionCodes,
       };
 
-      const updatedRole = {
-        ...(existingRole || {}),
-        ...role,
-        id: existingRole?.id || `CUSTOM_${Date.now()}`,
-        name,
-        roleId,
-        roleName: name,
-        totalSelected: payload.totalSelected,
-        permissionIds,
-        apiPayload: payload,
-        status: role.status || existingRole?.status || 'Active',
-        updatedAt: new Date().toISOString(),
-      };
-      saveRoles(isEditing
-        ? currentRoles.map((currentRole) => currentRole.id === existingRole.id ? updatedRole : currentRole)
-        : [...currentRoles, updatedRole]);
+      if (isEditing) {
+        await updateRolePermissions(payload);
+      } else {
+        await createRolePermissions(payload);
+      }
       router.push('/role_access');
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to save the role in browser storage.');
+      setFormError(error instanceof Error ? error.message : 'Unable to save the role.');
     } finally {
       setSaving(false);
     }
@@ -406,37 +442,35 @@ function AddRoleForm() {
             <div className="role-create-fields">
               <label>
                 <span>Role name <b>*</b></span>
-                <input
-                  value={role.name}
-                  onChange={(event) => setRole((current) => ({ ...current, name: event.target.value }))}
-                  maxLength={60}
+                <select
+                  value={role.roleId === '' ? '' : String(role.roleId)}
+                  onChange={(event) => selectRole(event.target.value)}
+                  disabled={isEditing}
                   required
-                  placeholder="e.g. Loan Reviewer"
-                />
+                >
+                  <option value="">Select a role</option>
+                  {availableRoles.map((availableRole) => {
+                    const availableRoleId = getRoleId(availableRole);
+                    return (
+                      <option key={availableRoleId} value={String(availableRoleId)}>
+                        {getRoleName(availableRole)}
+                      </option>
+                    );
+                  })}
+                </select>
               </label>
-              {!isEditing && (
-                <label>
-                  <span>Role ID <b>*</b></span>
-                  <input
-                    type="number"
-                    value={role.roleId}
-                    onChange={(event) => setRole((current) => ({ ...current, roleId: event.target.value }))}
-                    min="1"
-                    step="1"
-                    required
-                    placeholder="e.g. 3"
-                  />
-                </label>
-              )}
+              <label>
+                <span>Role ID <b>*</b></span>
+                <input type="text" value={role.roleId} readOnly required />
+              </label>
               <label>
                 <span>Description <b>*</b></span>
                 <textarea
                   value={role.description}
-                  onChange={(event) => setRole((current) => ({ ...current, description: event.target.value }))}
                   maxLength={240}
                   rows={3}
                   required
-                  placeholder="Describe the role’s responsibilities"
+                  readOnly
                 />
               </label>
               {isEditing && (
@@ -539,7 +573,7 @@ function AddRoleForm() {
             {formError && <p className="role-form-error" role="alert">{formError}</p>}
             <footer className="role-create-footer">
               <Link href="/role_access" className="secondary-button">Cancel</Link>
-              <button type="submit" className="primary-button" disabled={saving || loadingRole || (isEditing && !existingRole)}>
+              <button type="submit" className="primary-button" disabled={saving || loadingRole || !permissionsLoaded || (isEditing && !existingRole)}>
                 <Check size={15} /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Role'}
               </button>
             </footer>

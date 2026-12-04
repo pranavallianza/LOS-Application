@@ -10,21 +10,32 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  Trash2,
   X,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import Card from '../../components/Card';
 import PageHeader from '../../components/PageHeader';
 import { PermissionGate, useAccessControl } from '../../components/AccessControl';
-import {
-  PERMISSION_MODULES,
-  readStoredRoles,
-  saveRoles,
-} from '../../lib/rbac';
+import { getRolePermissions, getRoles } from '../../services/role_access';
 
-function selectedPermissionCount(role) {
-  return Object.values(role.permissions || {}).filter(Boolean).length;
+function getApiRows(result, keys) {
+  const data = result?.data !== undefined ? result.data : result;
+  const rows = [data, ...keys.map((key) => data?.[key]), ...keys.map((key) => result?.[key])]
+    .find(Array.isArray);
+  if (!rows) throw new Error('The backend returned an unsupported role access response.');
+  return rows;
+}
+
+function getRoleId(role) {
+  return role?.roleId ?? role?.role_id ?? role?.id;
+}
+
+function getPermissionCodes(result) {
+  const rows = getApiRows(result, ['permissions', 'permissionCodes', 'permission_codes', 'items', 'content']);
+  return rows.map((permission) => {
+    if (typeof permission === 'string') return permission;
+    return permission?.permissionCode ?? permission?.permission_code ?? permission?.code ?? '';
+  }).filter(Boolean);
 }
 
 function RoleAccessPageContent() {
@@ -34,18 +45,39 @@ function RoleAccessPageContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingRoles, setLoadingRoles] = useState(true);
   const [rolesError, setRolesError] = useState('');
-  const [notification, setNotification] = useState(null);
   const [activeRole, setActiveRole] = useState(null);
-  const [pendingDelete, setPendingDelete] = useState(null);
+  const [loadingRolePermissions, setLoadingRolePermissions] = useState(false);
+  const [rolePermissionsError, setRolePermissionsError] = useState('');
 
   useEffect(() => {
-    try {
-      setRoles(readStoredRoles());
-    } catch (error) {
-      setRolesError(error instanceof Error ? error.message : 'Unable to read saved roles.');
-    } finally {
-      setLoadingRoles(false);
-    }
+    let active = true;
+    getRoles()
+      .then((result) => {
+        const apiRoles = getApiRows(result, ['roles', 'items', 'content']);
+        if (active) {
+          setRoles(apiRoles.map((role) => ({
+            ...role,
+            id: getRoleId(role),
+            name: role.roleName ?? role.role_name ?? role.name ?? '',
+            description: role.description ?? '',
+            status: role.status ?? 'Active',
+            isSystem: Boolean(role.isSystem ?? role.is_system),
+            totalSelected: role.totalSelected ?? role.total_selected
+              ?? role.permissionCount ?? role.permission_count
+              ?? role.permissionIds?.length ?? role.permission_ids?.length
+              ?? role.permissionCodes?.length ?? role.permission_codes?.length ?? 0,
+          })));
+        }
+      })
+      .catch((error) => {
+        if (active) setRolesError(error instanceof Error ? error.message : 'Unable to load roles.');
+      })
+      .finally(() => {
+        if (active) setLoadingRoles(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredRoles = useMemo(() => {
@@ -56,18 +88,19 @@ function RoleAccessPageContent() {
     );
   }, [roles, searchQuery]);
 
-  const showNotification = (type, message) => setNotification({ type, message });
-
-  const confirmDelete = () => {
-    if (!pendingDelete || !hasPermission('role-access', 'delete')) return;
-    const nextRoles = roles.filter((role) => role.id !== pendingDelete.id);
+  const showRole = async (role) => {
+    setActiveRole({ ...role, permissionCodes: [] });
+    setRolePermissionsError('');
+    setLoadingRolePermissions(true);
     try {
-      saveRoles(nextRoles);
-      setRoles(nextRoles);
-      showNotification('success', `Role “${pendingDelete.name}” was deleted from this browser.`);
-      setPendingDelete(null);
+      const result = await getRolePermissions(getRoleId(role));
+      setActiveRole((current) => current?.id === role.id
+        ? { ...current, permissionCodes: getPermissionCodes(result) }
+        : current);
     } catch (error) {
-      showNotification('error', error instanceof Error ? error.message : 'Unable to delete the role.');
+      setRolePermissionsError(error instanceof Error ? error.message : 'Unable to load role permissions.');
+    } finally {
+      setLoadingRolePermissions(false);
     }
   };
 
@@ -86,15 +119,6 @@ function RoleAccessPageContent() {
             </PermissionGate>
           )}
         />
-
-        {notification && (
-          <div className={`role-notification ${notification.type}`} role={notification.type === 'error' ? 'alert' : 'status'}>
-            <span>{notification.message}</span>
-            <button type="button" onClick={() => setNotification(null)} aria-label="Dismiss notification">
-              <X size={15} />
-            </button>
-          </div>
-        )}
 
         <Card className="role-table-card">
           <div className="role-table-toolbar">
@@ -146,7 +170,7 @@ function RoleAccessPageContent() {
                     <td className="role-description">{role.description}</td>
                     <td>
                       <span className="role-permission-count">
-                        <KeyRound size={13} /> {selectedPermissionCount(role)} permissions
+                        <KeyRound size={13} /> {role.totalSelected} permissions
                       </span>
                     </td>
                     <td>
@@ -156,7 +180,7 @@ function RoleAccessPageContent() {
                     </td>
                     <td>
                       <div className="role-row-actions">
-                        <button type="button" onClick={() => setActiveRole(role)} aria-label={`View ${role.name}`} title={`View ${role.name}`}>
+                        <button type="button" onClick={() => showRole(role)} aria-label={`View ${role.name}`} title={`View ${role.name}`}>
                           <Eye size={15} />
                         </button>
                         {hasPermission('role-access', 'edit') && (
@@ -168,18 +192,6 @@ function RoleAccessPageContent() {
                           >
                             <Pencil size={15} />
                           </Link>
-                        )}
-                        {hasPermission('role-access', 'delete') && (
-                          <button
-                            type="button"
-                            className="delete"
-                            onClick={() => setPendingDelete(role)}
-                            disabled={role.isSystem}
-                            title={role.isSystem ? 'System roles cannot be deleted.' : `Delete ${role.name}`}
-                            aria-label={`Delete ${role.name}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
                         )}
                       </div>
                     </td>
@@ -225,37 +237,17 @@ function RoleAccessPageContent() {
                   <div><dt>Status</dt><dd>{activeRole.status}</dd></div>
                 </dl>
                 <h3>Permissions</h3>
-                <div className="role-view-modules">
-                  {PERMISSION_MODULES.map((module) => {
-                    const actions = module.actions.filter((action) => activeRole.permissions?.[`${module.id}.${action}`]);
-                    return (
-                      <section className="role-view-module" key={module.id}>
-                        <strong>{module.label}</strong>
-                        {actions.length ? (
-                          <div className="role-view-chips">
-                            {actions.map((action) => <span key={action}>{action}</span>)}
-                          </div>
-                        ) : <span className="role-no-permissions">No permissions assigned</span>}
-                      </section>
-                    );
-                  })}
-                </div>
+                {loadingRolePermissions && <p role="status">Loading permissions…</p>}
+                {rolePermissionsError && <p role="alert">{rolePermissionsError}</p>}
+                {!loadingRolePermissions && !rolePermissionsError && (
+                  activeRole.permissionCodes.length ? (
+                    <div className="role-view-chips">
+                      {activeRole.permissionCodes.map((permission) => <span key={permission}>{permission}</span>)}
+                    </div>
+                  ) : <span className="role-no-permissions">No permissions assigned</span>
+                )}
               </div>
             </aside>
-          </div>
-        )}
-
-        {pendingDelete && (
-          <div className="role-delete-backdrop">
-            <section className="role-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="role-delete-title">
-              <span className="role-delete-icon"><Trash2 size={19} /></span>
-              <h2 id="role-delete-title">Delete role?</h2>
-              <p>“{pendingDelete.name}” will be removed from this browser. This does not change any backend user assignments.</p>
-              <div>
-                <button type="button" className="secondary-button" onClick={() => setPendingDelete(null)}>Cancel</button>
-                <button type="button" className="role-confirm-delete" onClick={confirmDelete}>Delete Role</button>
-              </div>
-            </section>
           </div>
         )}
       </main>
@@ -304,7 +296,7 @@ function RoleAccessPageContent() {
         .role-row-actions button:disabled { cursor: not-allowed; opacity: .45; }
         .role-empty-state { display: grid; min-height: 175px; place-content: center; justify-items: center; gap: 8px; padding: 25px; color: #91a2a3; text-align: center; font-size: 11px; }
         .role-empty-state strong { color: #526d70; font-size: 13px; }
-        .role-drawer-backdrop, .role-delete-backdrop { position: fixed; inset: 0; z-index: 8; display: flex; justify-content: flex-end; background: rgba(17,38,42,.38); }
+        .role-drawer-backdrop,         .role-delete-backdrop { position: fixed; inset: 0; z-index: 8; display: flex; justify-content: flex-end; background: rgba(17,38,42,.38); }
         .role-drawer { display: flex; flex-direction: column; width: min(640px, 100%); height: 100%; background: #f8faf9; box-shadow: -15px 0 50px rgba(16,42,45,.16); }
         .role-drawer-header { display: flex; flex: 0 0 auto; align-items: flex-start; justify-content: space-between; gap: 15px; padding: 22px 25px 17px; border-bottom: 1px solid #e4ecea; background: #fff; }
         .role-drawer-header>div>span { color: #89999a; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
