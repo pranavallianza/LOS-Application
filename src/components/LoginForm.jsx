@@ -92,21 +92,22 @@ export default function LoginForm() {
       } else {
         const response = await login({ email, password });
         const returnedTempToken = response.data?.tempToken;
-        if (response.data?.otpRequired || returnedTempToken) {
-          if (!returnedTempToken) {
+        const twoFactorRequired =
+          response.data?.twoFactorRequired || response.data?.otpRequired;
+        if (twoFactorRequired || returnedTempToken) {
+          if (!returnedTempToken && !response.data?.twoFactorRequired) {
             throw new Error("The login response did not include a temporary token");
           }
 
-          setTempToken(returnedTempToken);
-          const returnedDevOtp = response.data.devOtp;
-          const visibleDevOtp =
-            typeof returnedDevOtp === "string" ||
-            typeof returnedDevOtp === "number"
-              ? String(returnedDevOtp)
+          setTempToken(returnedTempToken || "");
+          const returnedOtp = response.data?.otp ?? response.data?.devOtp;
+          const visibleOtp =
+            typeof returnedOtp === "string" ||
+            typeof returnedOtp === "number"
+              ? String(returnedOtp)
               : "";
-          const isSixDigitDevOtp = /^\d{6}$/.test(visibleDevOtp);
-          setDevOtp(isSixDigitDevOtp ? visibleDevOtp : "");
-          setOtp(isSixDigitDevOtp ? visibleDevOtp : "");
+          setDevOtp(/^\d{6}$/.test(visibleOtp) ? visibleOtp : "");
+          setOtp("");
           setOtpStep(true);
           return;
         }
@@ -282,7 +283,7 @@ export default function LoginForm() {
                       fontSize: "14px",
                     }}
                   >
-                    Development OTP: <strong>{devOtp}</strong>
+                    OTP: <strong>{devOtp}</strong>
                   </p>
                 )}
 
