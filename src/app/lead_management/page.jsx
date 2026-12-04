@@ -10,14 +10,23 @@ import CorporateLeadWizard from '../../components/CorporateLeadWizard';
 import LeadDetails from '../../components/LeadDetails';
 import { getLeads, saveLeads } from '../../services/localLeads';
 import {
-  assignRetailLead,
   createRetailLead,
   getAllRetailLeads,
   getRetailLead,
   getRetailLeads,
-  getRetailLookups,
   updateRetailLead,
 } from '../../services/retail_lead_management';
+
+const leadStatuses = [
+  'Entered',
+  'Verified',
+  'Customer Approval Pending',
+  'Customer Onboard Pending',
+  'Under Sanction',
+  'Loan Application Pending',
+  'Disbursal Pending',
+  'Disbursed',
+];
 
 const leadTableColumns = [
     ['srNo', 'Sr. No.'],
@@ -51,23 +60,22 @@ const leadFieldValue = (lead, field) => {
   return Object.prototype.hasOwnProperty.call(aliases, field) ? aliases[field] : lead[field];
 };
 
-const statusKeys = {
-  Pending: 'new',
-  New: 'new',
-  'In Progress': 'progress',
-  Contacted: 'contacted',
-  Qualified: 'qualified',
-  'On Hold': 'progress',
-  Rejected: 'progress',
-  Converted: 'qualified',
-  NEW: 'new',
-  PENDING: 'new',
-  IN_PROGRESS: 'progress',
-  CONTACTED: 'contacted',
-  QUALIFIED: 'qualified',
-  REJECTED: 'progress',
-  CONVERTED: 'qualified',
+const statusToken = (status) => String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const statusByToken = Object.fromEntries(leadStatuses.map((status) => [statusToken(status), status]));
+statusByToken.new = 'Entered';
+statusByToken.pending = 'Entered';
+
+const statusKeys = Object.fromEntries(leadStatuses.map((status) => [
+  statusToken(status),
+  status.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+]));
+
+const normalizeLeadStatus = (status) => {
+  const value = String(status || '').trim();
+  return statusByToken[statusToken(value)] || value;
 };
+
+const getLeadStatusKey = (status) => statusKeys[statusToken(normalizeLeadStatus(status))] || 'unknown';
 
 const LEADS_PER_PAGE = 10;
 
@@ -200,8 +208,8 @@ const normalizeLeadRecord = (lead) => {
     assignedToName: lead.assignedToName || lead.assignedCheckerName || lead.assignedViewerName || '',
     date: dateMatch ? `${dateMatch[3]}-${dateMatch[2]}-${dateMatch[1]}` : apiDate,
     name: lead.entityName || lead.organizationName || lead.legalName || lead.customerName || lead.name || nameParts.join(' '),
-    status: lead.leadStatus || lead.status || 'New',
-    statusKey: statusKeys[lead.leadStatus || lead.status] || 'new',
+    status: normalizeLeadStatus(lead.leadStatus || lead.status),
+    statusKey: getLeadStatusKey(lead.leadStatus || lead.status),
     product: lead.loanProductType || lead.product || '',
     amount: lead.loanAmount ?? lead.amount ?? '',
     source: lead.leadAcquisitionChannel || lead.acquisitionChannel || lead.source || '',
@@ -238,29 +246,35 @@ const leadManagementStyles = `
 .lm-table th,.lm-table td{height:48px;padding:9px 12px;border-bottom:1px solid #edf1f0;text-align:left;white-space:nowrap;font-size:11px}
 .lm-table th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase}
 .lm-table tbody tr:hover{background:#fafcfb}
+.lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover{background:#f3f9fe}
+.lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover,.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover{background:#f3faf4}
+.lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover{background:#fff8f0}
+.lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover{background:#f8f4fd}
+.lm-table tbody tr.lm-status-row-under-sanction,.lm-table tbody tr.lm-status-row-under-sanction:hover{background:#f4f5ff}
+.lm-table tbody tr.lm-status-row-loan-application-pending,.lm-table tbody tr.lm-status-row-loan-application-pending:hover{background:#fffcf0}
+.lm-table tbody tr.lm-status-row-disbursal-pending,.lm-table tbody tr.lm-status-row-disbursal-pending:hover{background:#f2fbfc}
 .lm-table tbody tr:last-child td{border-bottom:0}
 .lm-table td{color:#354d4f}
 .lm-table .lm-id{color:#176e67;font-weight:750}
 .lm-status{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #e1e9e7;border-radius:4px;background:#f6f8f7;color:#536a6c;font-size:10px;font-weight:700}
 .lm-status:before{width:6px;height:6px;border-radius:50%;background:#9bacaa;content:''}
-.lm-status.status-new{border-color:#d5e5e3;background:#f0f7f5;color:#256c67}.lm-status.status-new:before{background:#49978a}
-.lm-status.status-progress{border-color:#efe4c8;background:#fffaf0;color:#846b31}.lm-status.status-progress:before{background:#c59a40}
-.lm-status.status-contacted{border-color:#d7e6f0;background:#f2f8fb;color:#3e6f8c}.lm-status.status-contacted:before{background:#5b9aba}
-.lm-status.status-qualified{border-color:#cfe5d9;background:#f1faf4;color:#32744d}.lm-status.status-qualified:before{background:#4e9a67}
+.lm-status.status-entered{border-color:#c9e2f5;background:#edf7ff;color:#28618b}.lm-status.status-entered:before{background:#65a9d8}
+.lm-status.status-verified{border-color:#cce8d2;background:#eff9f1;color:#32744d}.lm-status.status-verified:before{background:#59a76c}
+.lm-status.status-customer-approval-pending{border-color:#f1d8b8;background:#fff5e9;color:#91602d}.lm-status.status-customer-approval-pending:before{background:#d99a4e}
+.lm-status.status-customer-onboard-pending{border-color:#dfd2f3;background:#f6f0ff;color:#694b91}.lm-status.status-customer-onboard-pending:before{background:#9b7ac4}
+.lm-status.status-under-sanction{border-color:#d3d9f5;background:#f0f2ff;color:#4b568f}.lm-status.status-under-sanction:before{background:#7380c5}
+.lm-status.status-loan-application-pending{border-color:#f1e0a9;background:#fff9e6;color:#8a6c1e}.lm-status.status-loan-application-pending:before{background:#d2ae45}
+.lm-status.status-disbursal-pending{border-color:#c6e8ed;background:#edfafc;color:#26717d}.lm-status.status-disbursal-pending:before{background:#56aebc}
+.lm-status.status-disbursed{border-color:#cce8d2;background:#eff9f1;color:#32744d}
+.lm-status.status-disbursed:before{display:none}
+.lm-status.status-unknown{color:#536a6c}
 .lm-actions{display:flex;align-items:center;gap:5px}
 .lm-action{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:30px;padding:0 8px;border:1px solid #d8e3e1;border-radius:4px;background:#fff;color:#315d5b;font-size:10px;font-weight:700;cursor:pointer}
 .lm-action:hover{border-color:#a9cbc3;background:#f1f8f5}
+.lm-action:disabled{cursor:wait;opacity:.65}
+.lm-verify-action{border-color:#b9ddc3;background:#eff9f1;color:#32744d}
+.lm-verify-action:hover:not(:disabled){border-color:#8ec59c;background:#e4f4e8}
 .lm-dialog-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(18,38,39,.48)}
-.lm-assignment-dialog{width:min(100%,420px);padding:22px;border:1px solid #dfe8e6;border-radius:8px;background:#fff;box-shadow:0 18px 60px rgba(19,44,43,.24)}
-.lm-assignment-dialog h2{margin:0 0 6px;color:#193f42;font-size:18px}
-.lm-assignment-dialog p{margin:0 0 18px;color:#748587;font-size:12px}
-.lm-assignment-dialog label{display:grid;gap:7px;color:#52696b;font-size:11px;font-weight:700}
-.lm-assignment-dialog select{width:100%;height:40px;padding:0 10px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#30494b;font:inherit;font-size:12px}
-.lm-assignment-error{margin:12px 0 0!important;color:#9d3030!important}
-.lm-assignment-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
-.lm-assignment-actions button{min-height:36px;padding:0 12px;border:1px solid #d2dfdc;border-radius:5px;background:#fff;color:#52696b;font-size:11px;font-weight:700;cursor:pointer}
-.lm-assignment-actions button[type=submit]{border-color:#177e7a;background:#177e7a;color:#fff}
-.lm-assignment-actions button:disabled{cursor:not-allowed;opacity:.6}
 .lm-heading-actions{display:flex;align-items:center;gap:9px}
 .lm-export-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#315d5b;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
 .lm-export-button:hover{border-color:#a9cbc3;background:#f1f8f5}
@@ -324,8 +338,6 @@ export function LeadManagementPage({ corporate = false }) {
   const [isLoadingLeads, setIsLoadingLeads] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [loadVersion, setLoadVersion] = useState(0);
-  const [leadStatusOptions, setLeadStatusOptions] = useState([]);
-  const [lookupError, setLookupError] = useState('');
   const [showNewLead, setShowNewLead] = useState(false);
   const [editingCorporateLead, setEditingCorporateLead] = useState(null);
   const [showBulkImport, setShowBulkImport] = useState(false);
@@ -343,10 +355,7 @@ export function LeadManagementPage({ corporate = false }) {
   const [isExporting, setIsExporting] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
   const [editingLead, setEditingLead] = useState(null);
-  const [assignmentLead, setAssignmentLead] = useState(null);
-  const [assigneeId, setAssigneeId] = useState('');
-  const [assigneeName, setAssigneeName] = useState('');
-  const [isAssigning, setIsAssigning] = useState(false);
+  const [updatingLeadId, setUpdatingLeadId] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -426,31 +435,6 @@ export function LeadManagementPage({ corporate = false }) {
   }, [corporate, currentPage, statusFilter, searchQuery, fromDate, toDate, loadVersion]);
 
   useEffect(() => {
-    let isCurrent = true;
-    getRetailLookups()
-      .then((lookups) => {
-        if (!isCurrent) return;
-        const statusLookupNames = ['Lead Status', 'Lead Statuses', 'Status'];
-        const statusLookup = lookups.find((lookup) => statusLookupNames.some(
-          (name) => String(lookup.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-            === name.toLowerCase().replace(/[^a-z0-9]/g, ''),
-        ));
-        setLeadStatusOptions((statusLookup?.subLookups || [])
-          .slice()
-          .sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0)));
-        setLookupError('');
-      })
-      .catch((error) => {
-        if (isCurrent) {
-          setLookupError(error instanceof Error ? error.message : 'Unable to load lookup values.');
-        }
-      });
-    return () => {
-      isCurrent = false;
-    };
-  }, []);
-
-  useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, statusFilter, fromDate, toDate]);
 
@@ -487,63 +471,40 @@ export function LeadManagementPage({ corporate = false }) {
     setEditingLead(null);
   };
 
-  const openAssignmentDialog = (lead) => {
-    setAssignmentLead(lead);
-    setAssigneeId(lead.assignedToId || '');
-    setAssigneeName(lead.assignedToName || '');
-  };
+  const handleVerifyLead = async (lead) => {
+    if (corporate || normalizeLeadStatus(lead.status || lead.leadStatus) !== 'Entered' || updatingLeadId) return;
 
-  const handleAssignLead = async (event) => {
-    event.preventDefault();
-    if (!assignmentLead || isAssigning) return;
-
-    setIsAssigning(true);
+    setUpdatingLeadId(lead.id);
     try {
-      if (corporate) {
-        const nextLeads = leads.map((lead) => (
-          lead.id === assignmentLead.id
-            ? normalizeLeadRecord({
-              ...lead,
-              assignedToId: assigneeId.trim(),
-              assignedToName: assigneeName.trim(),
-            })
-            : lead
-        ));
-        setLeads(saveLeads(nextLeads));
-      } else {
-        await assignRetailLead(assignmentLead.id, {
-          employeeId: assigneeId.trim(),
-          employeeName: assigneeName.trim(),
-        });
-        setLoadVersion((version) => version + 1);
+      let updatedLead = await updateRetailLead(lead.id, { status: 'Verified' });
+      if (!updatedLead?.leadStatus && !updatedLead?.status) {
+        updatedLead = await getRetailLead(lead.id);
       }
-      showNotice('success', corporate ? 'Lead assignment saved on this device.' : 'Lead assigned successfully.');
-      setAssignmentLead(null);
+      const updatedStatus = normalizeLeadStatus(updatedLead?.leadStatus || updatedLead?.status);
+      if (!updatedStatus) {
+        throw new Error('The lead service did not return the updated lead status.');
+      }
+
+      setLeads((currentLeads) => currentLeads.map((currentLead) => (
+        currentLead.id === lead.id
+          ? normalizeLeadRecord({
+            ...currentLead,
+            ...updatedLead,
+            status: updatedStatus,
+            leadStatus: updatedStatus,
+          })
+          : currentLead
+      )));
+      setLoadVersion((version) => version + 1);
+      showNotice('success', `Lead status updated to ${updatedStatus}.`);
     } catch (error) {
-      showNotice('error', error instanceof Error ? error.message : 'Unable to assign this lead.');
+      showNotice('error', error instanceof Error ? error.message : 'Unable to update lead status.');
     } finally {
-      setIsAssigning(false);
+      setUpdatingLeadId('');
     }
   };
 
-  const handleRetryLoad = () => {
-    setLoadVersion((version) => version + 1);
-    if (lookupError) {
-      getRetailLookups()
-        .then((lookups) => {
-          const statusLookup = lookups.find((lookup) => ['Lead Status', 'Lead Statuses', 'Status']
-            .some((name) => String(lookup.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
-              === name.toLowerCase().replace(/[^a-z0-9]/g, '')));
-          setLeadStatusOptions((statusLookup?.subLookups || [])
-            .slice()
-            .sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0)));
-          setLookupError('');
-        })
-        .catch((error) => {
-          setLookupError(error instanceof Error ? error.message : 'Unable to load lookup values.');
-        });
-    }
-  };
+  const handleRetryLoad = () => setLoadVersion((version) => version + 1);
 
   const handleExport = async (event, mode = exportMode) => {
     event?.preventDefault();
@@ -714,11 +675,10 @@ export function LeadManagementPage({ corporate = false }) {
   const fromDateMax = selectedToDate && selectedToDate < todayDate ? selectedToDate : todayDate;
   const activeLeads = corporate ? leads.filter((lead) => isCorporateLead(lead)) : leads;
   const filteredLeads = activeLeads.filter((lead) => {
-    const leadStatus = lead.status === 'Pending' ? 'New' : lead.status || 'New';
+    const leadStatus = normalizeLeadStatus(lead.status || lead.leadStatus);
     const statusMatches = statusFilter === 'All'
       || leadStatus === statusFilter
-      || lead.status === statusFilter
-      || lead.leadStatus === statusFilter;
+      || normalizeLeadStatus(lead.leadStatus) === statusFilter;
     const leadDate = toIsoDate(leadFieldValue(lead, 'date'));
     const fromMatches = !fromDate || Boolean(leadDate && leadDate >= fromDate);
     const toMatches = !toDate || Boolean(leadDate && leadDate <= toDate);
@@ -777,9 +737,9 @@ export function LeadManagementPage({ corporate = false }) {
             }
           />
 
-          {(loadError || lookupError) ? (
+          {loadError ? (
             <div className="lm-load-error" role="alert">
-              <span>{loadError || lookupError}</span>
+              <span>{loadError}</span>
               <button type="button" onClick={handleRetryLoad}>Retry</button>
             </div>
           ) : null}
@@ -791,10 +751,7 @@ export function LeadManagementPage({ corporate = false }) {
             <label className="lm-filter" htmlFor="lead-status-filter">Status
               <select id="lead-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="All">All Status</option>
-                {leadStatusOptions.map((status, index) => {
-                  const name = status.name || status.description || status.code || '';
-                  return name ? <option key={status.id ?? status.code ?? index} value={name}>{name}</option> : null;
-                })}
+                {leadStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
               </select>
             </label>
             <label className="lm-filter" htmlFor="lead-from-date">Lead date from
@@ -869,20 +826,34 @@ export function LeadManagementPage({ corporate = false }) {
                 <tbody>
                   {isLoadingLeads ? <tr><td className="lm-empty" colSpan={tableColumns.length + 1}>Loading leads...</td></tr>
                   : paginatedLeads.length ? paginatedLeads.map((lead, rowIndex) => (
-                    <tr key={lead.id}>
+                    <tr key={lead.id} className={`lm-status-row-${getLeadStatusKey(lead.status || lead.leadStatus)}`}>
                       {tableColumns.map(([field]) => (
                         <td key={field} className={field === 'id' ? 'lm-id' : undefined}>
                           {field === 'srNo'
                             ? pageStart + rowIndex + 1
                             : field === 'status'
-                            ? <span className={`lm-status status-${lead.statusKey || statusKeys[lead.status] || 'new'}`}>{lead.status === 'Pending' ? 'New' : lead.status || 'New'}</span>
+                            ? <span className={`lm-status status-${getLeadStatusKey(lead.status || lead.leadStatus)}`}>
+                              {normalizeLeadStatus(lead.status || lead.leadStatus) || '—'}
+                              {normalizeLeadStatus(lead.status || lead.leadStatus) === 'Disbursed' ? <CheckCircle2 size={12} aria-label="Completed" /> : null}
+                            </span>
                             : String(leadFieldValue(lead, field) ?? '—')}
                         </td>
                       ))}
                       <td><div className="lm-actions">
                         <button type="button" className="lm-action" onClick={() => loadLeadDetails(lead)} aria-label={`View lead ${lead.id}`} title="View lead"><Eye size={14} /></button>
                         <button type="button" className="lm-action" onClick={() => corporate ? setEditingCorporateLead(lead) : openLeadEditor(lead)} aria-label={`Edit lead ${lead.id}`} title="Edit lead"><Pencil size={14} /></button>
-                      <button type="button" className="lm-action" onClick={() => openAssignmentDialog(lead)} aria-label={`Assign lead ${lead.id}`} title="Assign lead">Assigned</button>
+                        {!corporate && normalizeLeadStatus(lead.status || lead.leadStatus) === 'Entered' ? (
+                          <button
+                            type="button"
+                            className="lm-action lm-verify-action"
+                            onClick={() => handleVerifyLead(lead)}
+                            disabled={Boolean(updatingLeadId)}
+                            aria-label={`Mark lead ${lead.id} as Verified`}
+                            title="Mark as Verified"
+                          >
+                            {updatingLeadId === lead.id ? 'Saving...' : 'Verified'}
+                          </button>
+                        ) : null}
                       </div></td>
                     </tr>
                   )) : <tr><td className="lm-empty" colSpan={tableColumns.length + 1}>No leads match these filters.</td></tr>}
@@ -1020,26 +991,6 @@ export function LeadManagementPage({ corporate = false }) {
             <div className="lm-bulk-actions">
               {!importSuccess ? <button type="button" onClick={() => setShowBulkImport(false)} disabled={isImporting}>Cancel</button> : null}
               {!importSuccess ? <button type="submit" disabled={!bulkFile || isImporting}>{isImporting ? `Importing ${importProgress}%` : 'Import Now'}</button> : null}
-            </div>
-          </form>
-        </div>
-      ) : null}
-      {assignmentLead ? (
-        <div className="lm-dialog-backdrop" onMouseDown={(event) => {
-          if (event.target === event.currentTarget && !isAssigning) setAssignmentLead(null);
-        }}>
-          <form className="lm-assignment-dialog" onSubmit={handleAssignLead} role="dialog" aria-modal="true" aria-labelledby="lm-assignment-title">
-            <h2 id="lm-assignment-title">Assign Lead</h2>
-            <p>Enter an assignee for lead {assignmentLead.id}.</p>
-            <label htmlFor="lead-assignee-name">Assignee name
-              <input id="lead-assignee-name" value={assigneeName} onChange={(event) => setAssigneeName(event.target.value)} required disabled={isAssigning} />
-            </label>
-            <label htmlFor="lead-assignee-id">Employee ID
-              <input id="lead-assignee-id" value={assigneeId} onChange={(event) => setAssigneeId(event.target.value)} required disabled={isAssigning} />
-            </label>
-            <div className="lm-assignment-actions">
-              <button type="button" onClick={() => setAssignmentLead(null)} disabled={isAssigning}>Cancel</button>
-              <button type="submit" disabled={isAssigning || !assigneeName.trim() || !assigneeId.trim()}>{isAssigning ? 'Saving...' : 'Assign'}</button>
             </div>
           </form>
         </div>

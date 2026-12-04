@@ -106,7 +106,6 @@ const lookupNamesByField = {
 };
 const isBasicAadhaarNumber = (value) => /^[0-9]{12}$/.test(value);
 const EMAIL_PATTERN = '[^\\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}';
-const nameHasValidCharacters = (value) => /^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u.test(value);
 const normalizeTitle = (title) => {
   const value = String(title || '').trim();
   const normalizedTitle = value.toLowerCase().replace(/\.$/, '');
@@ -766,13 +765,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     const text = String(value ?? '');
     if (name === 'branch' && !text.trim()) return 'Branch is required.';
     if (name === 'dateOfBirth' && !text) return 'Date of Birth is required.';
-    if (['firstName', 'middleName', 'lastName', 'designation'].includes(name)) {
-      if (!text.trim()) return ['firstName', 'lastName'].includes(name) ? 'This field is required.' : '';
-      const letterCount = Array.from(text).filter((character) => /\p{L}/u.test(character)).length;
-      if (letterCount < 3 || text.length > 50 || !nameHasValidCharacters(text)) {
-        return 'Use 3-50 alphabetic characters; single spaces between words are allowed.';
-      }
-    }
+    if (['firstName', 'lastName'].includes(name) && !text.trim()) return 'This field is required.';
     if (name === 'mobileNumber' && !/^[6-9]\d{9}$/.test(text)) {
       return 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
     }
@@ -797,10 +790,6 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     }
     if (name === 'takeHomePay' && text && (!/^\d+(?:\.\d{1,2})?$/.test(text) || Number(text) < 0)) {
       return 'Enter a valid non-negative net income.';
-    }
-    if (['occupation', 'employerType', 'employerName'].includes(name) && text
-      && (text.length < 3 || text.length > 100 || !nameHasValidCharacters(text))) {
-      return 'Use 3-100 alphabetic characters; single spaces between words are allowed.';
     }
     return '';
   };
@@ -874,7 +863,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    const nameFields = ['firstName', 'middleName', 'lastName', 'designation', 'occupation', 'employerType', 'employerName'];
+    const nameFields = ['firstName', 'middleName', 'lastName', 'designation', 'employerName'];
     const sanitizedText = nameFields.includes(name)
       ? value.replace(/[^\p{L}\p{M} ]/gu, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 100)
       : value;
@@ -882,7 +871,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       ? value.replace(/\D/g, '').slice(0, name === 'aadhaarCard' ? 12 : 6)
       : name === 'mobileNumber' ? value.replace(/\D/g, '').replace(/^[0-5]+/, '').slice(0, 10)
       : ['firstName', 'middleName', 'lastName', 'designation'].includes(name) ? sanitizedText.slice(0, 50)
-      : ['occupation', 'employerType', 'employerName'].includes(name) ? sanitizedText
+      : name === 'employerName' ? sanitizedText
       : name === 'loanAmount' ? value.includes('-') ? '' : value.replace(/\D/g, '').slice(0, 12)
       : ['interestRate', 'yearsOfService', 'annualIncome', 'takeHomePay'].includes(name) ? (() => {
         if (value.includes('-')) return '';
@@ -929,12 +918,6 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       ...(name === 'panCard' ? { panOtpNumber: '' } : {}),
     }));
     setTouchedFields((current) => ({ ...current, [name]: true }));
-    setInputFeedback((current) => ({
-      ...current,
-      [name]: nameFields.includes(name) && sanitizedText !== value
-        ? 'Use alphabetic characters and spaces only.'
-        : '',
-    }));
     if (typeof event.target.setCustomValidity === 'function') {
       event.target.setCustomValidity(getFieldValidationMessage(name, normalizedValue));
     }
@@ -1124,19 +1107,16 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           </label>
           <label className="lead-field">
             <span>First Name <em>*</em></span>
-            <input name="firstName" value={form.firstName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, firstName: true }))} required minLength={3} maxLength={50} autoComplete="given-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('firstName', form.firstName))} style={{ backgroundColor: '#f5faf8' }} />
-            {getVisibleFieldError('firstName', form.firstName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('firstName', form.firstName)}</p> : null}
+            <input name="firstName" value={form.firstName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, firstName: true }))} required minLength={3} maxLength={50} autoComplete="given-name" aria-invalid={Boolean(getVisibleFieldError('firstName', form.firstName))} style={{ backgroundColor: '#f5faf8' }} />
           </label>
         </div>
         <label className="lead-field">
           <span>Middle Name</span>
-          <input name="middleName" value={form.middleName} onChange={handleChange} minLength={3} maxLength={50} autoComplete="additional-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('middleName', form.middleName))} style={{ backgroundColor: '#f5faf8' }} />
-          {getVisibleFieldError('middleName', form.middleName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('middleName', form.middleName)}</p> : null}
+          <input name="middleName" value={form.middleName} onChange={handleChange} minLength={3} maxLength={50} autoComplete="additional-name" aria-invalid={Boolean(getVisibleFieldError('middleName', form.middleName))} style={{ backgroundColor: '#f5faf8' }} />
         </label>
         <label className="lead-field">
           <span>Last Name <em>*</em></span>
-          <input name="lastName" value={form.lastName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, lastName: true }))} required minLength={3} maxLength={50} autoComplete="family-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('lastName', form.lastName))} style={{ backgroundColor: '#f5faf8' }} />
-          {getVisibleFieldError('lastName', form.lastName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('lastName', form.lastName)}</p> : null}
+          <input name="lastName" value={form.lastName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, lastName: true }))} required minLength={3} maxLength={50} autoComplete="family-name" aria-invalid={Boolean(getVisibleFieldError('lastName', form.lastName))} style={{ backgroundColor: '#f5faf8' }} />
         </label>
       </div>
       <div className="lead-personal-actions">
@@ -1446,20 +1426,20 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       <div className="lead-income-grid">
         <label className="lead-field">
           <span>Occupation</span>
-          <select name="occupation" value={form.occupation} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation)}>
+          <select name="occupation" value={form.occupation} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('occupation', form.occupation))}>
             {getSelectPlaceholder('occupation')}
             {getLookupValues('occupation', form.occupation).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
-          {getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation}</p> : null}
+          {getVisibleFieldError('occupation', form.occupation) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('occupation', form.occupation)}</p> : null}
         </label>
 
         <label className="lead-field">
           <span>Employer Type</span>
-          <select name="employerType" value={form.employerType} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType)}>
+          <select name="employerType" value={form.employerType} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('employerType', form.employerType))}>
             {getSelectPlaceholder('employerType')}
             {getLookupValues('employerType', form.employerType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
-          {getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType}</p> : null}
+          {getVisibleFieldError('employerType', form.employerType) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerType', form.employerType)}</p> : null}
         </label>
 
         <label className="lead-field">
@@ -1477,14 +1457,12 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
         <label className="lead-field">
           <span>Designation</span>
-          <input name="designation" value={form.designation} onChange={handleChange} disabled={isSelfEmployed} minLength={3} maxLength={50} title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(form.designation && getFieldValidationMessage('designation', form.designation))} />
-          {form.designation && getFieldValidationMessage('designation', form.designation) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('designation', form.designation)}</p> : null}
+          <input name="designation" value={form.designation} onChange={handleChange} disabled={isSelfEmployed} minLength={3} maxLength={50} aria-invalid={Boolean(form.designation && getFieldValidationMessage('designation', form.designation))} />
         </label>
 
         <label className="lead-field">
           <span>Employer Name</span>
-          <input name="employerName" value={form.employerName} onChange={handleChange} minLength={3} maxLength={100} title="Use 3-100 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName)} disabled={isSalariedOrEmployee} />
-          {getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName}</p> : null}
+          <input name="employerName" value={form.employerName} onChange={handleChange} minLength={3} maxLength={100} disabled={isSalariedOrEmployee} />
         </label>
 
         <label className="lead-field">
