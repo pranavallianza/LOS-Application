@@ -103,7 +103,8 @@ function normalizeApplication(application, fallbackForm = {}) {
     ?? record.loanApplicationId
     ?? record.loan_application_id
     ?? record.retailLoanApplicationId
-    ?? record.retail_loan_application_id;
+    ?? record.retail_loan_application_id
+    ?? form.id;
   const displayName = record.customerName
     || (typeof record.customer === 'string' ? record.customer : '')
     || customerName;
@@ -120,7 +121,7 @@ function normalizeApplication(application, fallbackForm = {}) {
     amount: record.amount ?? record.loanAmount ?? form.loanAmount,
     applicationDate: record.applicationDate ?? record.createdAt ?? form.applicationDate ?? form.effectiveDate,
     status: record.status ?? record.applicationStatus ?? form.status,
-    branch: record.branch ?? form.branch,
+    branch: record.branch ?? record.branchName ?? form.branch ?? form.branchName,
     retailLoanForm: form,
   };
 }
@@ -260,7 +261,7 @@ export async function getRetailLoanApplication(applicationId, signal) {
   ) {
     throw new Error('The retail loan application service returned an unsupported application record.');
   }
-  const application = normalizeApplication(record);
+  const application = normalizeApplication(result);
   return {
     ...application,
     id: application.id ?? id,
