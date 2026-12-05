@@ -126,7 +126,7 @@ export async function getUserById(userId) {
 
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId).trim())}`,
+      `/api/users/${encodeURIComponent(String(userId).trim())}`,
       {
         headers: getAuthHeaders(),
         params: { bankCode: getBankCode() },
@@ -143,7 +143,7 @@ export async function createUser(userPayload) {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.post(`${API_BASE_URL}/api/users`, userPayload, {
+    const response = await axios.post("/api/users", userPayload, {
       headers: getAuthHeaders(),
     });
     const result = unwrapResponse(response, "Unable to create user.");
@@ -198,7 +198,7 @@ export async function getBranches() {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.get(`${API_BASE_URL}/api/bank-profile/branch`, {
+    const response = await axios.get("/api/bank-profile/branch", {
       headers: getAuthHeaders(),
     });
     const result = unwrapResponse(response, "Unable to load branches.");

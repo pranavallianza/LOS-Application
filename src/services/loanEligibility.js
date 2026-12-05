@@ -32,6 +32,13 @@ function getResponseError(payload, fallback) {
   return error;
 }
 
+function addRequestContext(error, endpoint, status) {
+  const statusText = Number.isInteger(status) ? ` (HTTP ${status})` : '';
+  const requestError = new Error(`${endpoint}${statusText}: ${error.message}`);
+  requestError.validationErrors = error.validationErrors || {};
+  return requestError;
+}
+
 function getAssessmentRequestError(error, fallback) {
   if (axios.isAxiosError(error)) {
     const responseData = error.response?.data;
@@ -140,6 +147,7 @@ export async function getEligibilityLeads({
 }
 
 export async function assessLoanEligibility(assessment) {
+  const submitEndpoint = 'POST /api/loan-eligibility/assess';
   let postResponse;
 
   try {
@@ -147,12 +155,20 @@ export async function assessLoanEligibility(assessment) {
       headers: authHeaders()
     });
   } catch (error) {
-    throw getAssessmentRequestError(error, 'Unable to assess loan eligibility.');
+    throw addRequestContext(
+      getAssessmentRequestError(error, 'Unable to assess loan eligibility.'),
+      submitEndpoint,
+      error?.response?.status
+    );
   }
 
   const postResult = postResponse.data;
   if (postResult?.success === false) {
-    throw getResponseError(postResult, 'Unable to assess loan eligibility.');
+    throw addRequestContext(
+      getResponseError(postResult, 'Unable to assess loan eligibility.'),
+      submitEndpoint,
+      postResponse.status
+    );
   }
 
   const postData = postResult?.data ?? postResult;
@@ -172,22 +188,22 @@ export async function assessLoanEligibility(assessment) {
       { headers: authHeaders() }
     );
   } catch (error) {
-    const requestError = getAssessmentRequestError(error, 'Unable to retrieve the assessment result.');
-    const resultError = new Error(
-      `Assessment ${assessmentId} was submitted, but its result could not be retrieved: ${requestError.message}`
+    throw addRequestContext(
+      getAssessmentRequestError(error, 'Unable to retrieve the assessment result.'),
+      'GET /api/loan-eligibility/{assessmentId}',
+      error?.response?.status
     );
-    resultError.validationErrors = requestError.validationErrors;
-    throw resultError;
   }
 
   if (getResponse.data?.success === false) {
-    const requestError = getResponseError(
-      getResponse.data,
-      `Assessment ${assessmentId} was submitted, but its result could not be retrieved.`
+    throw addRequestContext(
+      getResponseError(
+        getResponse.data,
+        'Unable to retrieve the assessment result.'
+      ),
+      'GET /api/loan-eligibility/{assessmentId}',
+      getResponse.status
     );
-    const error = new Error(requestError.message);
-    error.validationErrors = requestError.validationErrors;
-    throw error;
   }
 
   return {

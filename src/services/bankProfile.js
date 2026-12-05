@@ -1,7 +1,5 @@
 import axios from "axios";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-
 function getAuthData() {
   const storedAuthData = window.localStorage.getItem("authData");
 
@@ -34,10 +32,6 @@ function getErrorMessage(error) {
 }
 
 export async function getBankProfile(signal) {
-  if (!API_BASE_URL) {
-    throw new Error("The bank profile service is unavailable.");
-  }
-
   const authData = getAuthData();
   const bankCode =
     authData.bankCode ??
@@ -60,7 +54,7 @@ export async function getBankProfile(signal) {
 
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/setup/banks/code/${encodeURIComponent(bankCode.trim())}`,
+      `/api/bank-profile/setup/banks/code/${encodeURIComponent(bankCode.trim())}`,
       { headers, signal },
     );
     const result = response.data;
@@ -83,10 +77,6 @@ export async function getBankProfile(signal) {
 }
 
 export async function getBankOrganization(signal) {
-  if (!API_BASE_URL) {
-    throw new Error("The bank profile service is unavailable.");
-  }
-
   const authData = getAuthData();
   const bankCode =
     authData.bankCode ??
@@ -109,7 +99,7 @@ export async function getBankOrganization(signal) {
 
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/organizations/${encodeURIComponent(bankCode.trim())}`,
+      `/api/bank-profile/organizations/${encodeURIComponent(bankCode.trim())}`,
       { headers, signal },
     );
     const result = response.data;

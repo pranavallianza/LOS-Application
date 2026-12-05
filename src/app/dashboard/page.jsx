@@ -25,11 +25,15 @@ import AppShell from '../../components/AppShell';
 import { api } from '../../services/api';
 import { getCustomerName } from '../../components/GoldLoanApplication';
 
-const applicationStatuses = [
-  { label: 'Approved', value: 680, percent: 54, color: '#2878eb' },
-  { label: 'Pending', value: 245, percent: 20, color: '#f49b26' },
-  { label: 'Rejected', value: 125, percent: 10, color: '#18b879' },
-  { label: 'In Progress', value: 200, percent: 16, color: '#a855ee' },
+const leadStatuses = [
+  'Entered',
+  'Verified',
+  'Customer Approval Pending',
+  'Customer Onboard Pending',
+  'Under Sanction',
+  'Loan Application Pending',
+  'Disbursal Pending',
+  'Disbursed',
 ];
 
 const monthlyApplications = [
@@ -40,9 +44,6 @@ const monthlyApplications = [
   { month: 'Nov', value: 210 },
   { month: 'Dec', value: 190 },
 ];
-const applicationTotal = applicationStatuses.reduce((total, status) => total + status.value, 0);
-const statusChartCircumference = 2 * Math.PI * 58;
-
 const products = [
   { name: 'Gold loan', share: 34, color: 'gold' },
   { name: 'Home loan', share: 12, color: 'home' },
@@ -219,68 +220,21 @@ export default function DashboardPage() {
           <article className="dashboard-card status-card">
             <div className="card-heading">
               <h2 className="chart-title">
-                <BarChart3 size={17} aria-hidden="true" />
-                Loan Application Status
+                <UsersRound size={17} aria-hidden="true" />
+                Lead Status Workflow
               </h2>
               <span className="chart-period">
-                Last 30 Days
-                <ChevronDown size={13} aria-hidden="true" />
+                {leadStatuses.length} stages
               </span>
             </div>
-            <div className="status-content">
-              <svg
-                className="status-donut"
-                viewBox="0 0 180 180"
-                role="img"
-                aria-label={`Loan application status: ${applicationTotal.toLocaleString()} total applications`}
-              >
-                <g transform="rotate(-90 90 90)">
-                  <circle
-                    cx="90"
-                    cy="90"
-                    r="58"
-                    fill="none"
-                    stroke="#e8eef5"
-                    strokeWidth="27"
-                  />
-                  {applicationStatuses.map((status, index) => {
-                    const previousPercent = applicationStatuses
-                      .slice(0, index)
-                      .reduce((total, item) => total + item.percent, 0);
-
-                    return (
-                      <circle
-                        key={status.label}
-                        cx="90"
-                        cy="90"
-                        r="58"
-                        fill="none"
-                        stroke={status.color}
-                        strokeWidth="27"
-                        strokeDasharray={`${statusChartCircumference * status.percent / 100} ${statusChartCircumference}`}
-                        strokeDashoffset={-statusChartCircumference * previousPercent / 100}
-                      />
-                    );
-                  })}
-                </g>
-                <text className="donut-total" x="90" y="86" textAnchor="middle">
-                  {applicationTotal.toLocaleString()}
-                </text>
-                <text className="donut-caption" x="90" y="105" textAnchor="middle">
-                  Total
-                </text>
-              </svg>
-              <ul className="status-legend" aria-label="Application status breakdown">
-                {applicationStatuses.map((status) => (
-                  <li key={status.label}>
-                    <i className="status-marker" style={{ backgroundColor: status.color }} />
-                    <span>{status.label}</span>
-                    <strong>{status.percent}%</strong>
-                    <span className="status-count">({status.value})</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ol className="lead-status-stages" aria-label="Lead status workflow">
+              {leadStatuses.map((status, index) => (
+                <li className="lead-status-stage" key={status}>
+                  <span className="lead-stage-number">{index + 1}</span>
+                  <span>{status}</span>
+                </li>
+              ))}
+            </ol>
           </article>
 
           <article className="dashboard-card monthly-card">
@@ -671,68 +625,42 @@ export default function DashboardPage() {
           font-weight: 500;
         }
 
-        .status-content {
+        .lead-status-stages {
           display: grid;
-          grid-template-columns: minmax(135px, 0.95fr) minmax(150px, 1.05fr);
-          align-items: center;
-          gap: 10px;
-          min-height: 140px;
-        }
-
-        .status-donut {
-          display: block;
-          width: 150px;
-          max-width: 100%;
-          height: 150px;
-          margin: 0 auto;
-        }
-
-        .donut-total {
-          fill: #142c50;
-          font-size: 20px;
-          font-weight: 700;
-        }
-
-        .donut-caption {
-          fill: #526782;
-          font-size: 11px;
-          font-weight: 500;
-        }
-
-        .status-legend {
-          display: grid;
-          gap: 12px;
-          margin: 0;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          margin: 8px 0 0;
           padding: 0;
           list-style: none;
         }
 
-        .status-legend li {
-          display: grid;
-          grid-template-columns: 10px minmax(0, 1fr) auto auto;
+        .lead-status-stage {
+          display: flex;
+          min-width: 0;
+          min-height: 34px;
           align-items: center;
-          gap: 7px;
-          color: #263d5e;
-          font-size: 11px;
-          font-weight: 500;
+          gap: 8px;
+          padding: 5px 8px;
+          border: 1px solid #e3eaf2;
+          border-radius: 6px;
+          background: #f8fafc;
+          color: #344e6a;
+          font-size: 10px;
+          font-weight: 600;
+          line-height: 1.25;
         }
 
-        .status-marker {
-          width: 10px;
-          height: 10px;
+        .lead-stage-number {
+          display: grid;
+          width: 19px;
+          height: 19px;
+          flex: none;
+          place-items: center;
           border-radius: 50%;
-        }
-
-        .status-legend strong {
-          color: #142c50;
-          font-size: 11px;
-          font-weight: 700;
-        }
-
-        .status-count {
-          color: #526782;
-          font-size: 11px;
-          text-align: right;
+          background: #e8f0fc;
+          color: #326ed0;
+          font-size: 9px;
+          font-weight: 800;
         }
 
         .monthly-chart {
@@ -1115,18 +1043,8 @@ export default function DashboardPage() {
             column-gap: 18px;
           }
 
-          .status-content {
-            grid-template-columns: minmax(110px, 0.85fr) minmax(135px, 1.15fr);
-            gap: 8px;
-          }
-
-          .status-donut {
-            width: clamp(110px, 36vw, 150px);
-            height: auto;
-          }
-
-          .status-legend {
-            gap: 10px;
+          .lead-status-stages {
+            gap: 6px;
           }
         }
 

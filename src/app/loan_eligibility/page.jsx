@@ -159,6 +159,7 @@ function calculateAssessment(form) {
     totalExpenses,
     netIncome,
     existingMonthlyDebt,
+    requestedEmi,
     foir,
     foirStatus: actionFor(foir, POLICY.reviewFoir, POLICY.maxFoir),
     dti,
@@ -177,6 +178,36 @@ function calculateAssessment(form) {
       ? 'Enter details'
       : cibilScore >= POLICY.cibilFloor ? 'Within limit' : 'Outside limit'
   };
+}
+
+function validateAssessmentForm(form) {
+  const errors = {};
+  const requiredFields = [
+    ['leadId', 'Lead ID is required.'],
+    ['applicantName', 'Applicant name is required.'],
+    ['productName', 'Loan product is required.'],
+    ['requestedAmount', 'Loan amount is required.'],
+    ['annualInterestRate', 'Interest rate is required.'],
+    ['tenureMonths', 'Tenure is required.'],
+    ['cibilScore', 'CIBIL score is required.'],
+    ['existingMonthlyDebt', 'Enter existing monthly debt, or 0 if you have none.']
+  ];
+
+  requiredFields.forEach(([field, message]) => {
+    if (!String(form[field] ?? '').trim()) errors[field] = message;
+  });
+
+  const rows = Array.isArray(form.rows) ? form.rows : [];
+  if (!rows.some(row => row.type === 'Income')) {
+    errors.income = 'Add at least one income entry.';
+  }
+  rows.forEach(row => {
+    if (!String(row.type ?? '').trim()) errors[`row-${row.id}-type`] = 'Entry type is required.';
+    if (!String(row.source ?? '').trim()) errors[`row-${row.id}-source`] = 'Source is required.';
+    if (!String(row.amount ?? '').trim()) errors[`row-${row.id}-amount`] = 'Amount is required.';
+  });
+
+  return errors;
 }
 
 function combineAssessment(backendAssessment, localAssessment, form) {
@@ -368,9 +399,12 @@ function CamReport({ lead, form, assessment, totals }) {
 
   return (
     <section className="cam-report-print" aria-labelledby="cam-report-title">
+      <div className="cam-report-brandbar">
+        <strong>LOS / LOAN ORIGINATION SYSTEM</strong>
+        <span>CONFIDENTIAL · INTERNAL DRAFT</span>
+      </div>
       <header className="cam-report-header">
         <div>
-          <p className="cam-report-kicker">CONFIDENTIAL · INTERNAL DRAFT</p>
           <h2 id="cam-report-title">Credit Appraisal Memorandum (CAM)</h2>
           <p>Prepared from the lead and loan eligibility service records</p>
         </div>
@@ -682,11 +716,10 @@ export default function LoanEligibilityPage() {
   const [leadStatusMessage, setLeadStatusMessage] = useState('');
 
   const securedProduct = isSecuredProduct(form.productName);
-  const assessmentRejected = !assessment && formError.startsWith('The loan eligibility check was rejected.');
   const displayedCalculation = assessment || localEstimate;
   const decision = assessment
     ? assessment.decision
-    : assessmentRejected ? 'Not Eligible' : 'Assessment pending';
+    : 'Assessment pending';
   const normalizedLeadSearch = leadSearch.trim();
 
   useEffect(() => {
@@ -927,6 +960,13 @@ export default function LoanEligibilityPage() {
       });
       return;
     }
+    const validationErrors = validateAssessmentForm(form);
+    if (Object.keys(validationErrors).length) {
+      setErrors(validationErrors);
+      setFormError('');
+      setApiValidationErrors([]);
+      return;
+    }
     if (!window.confirm('Submit this eligibility assessment for calculation?')) return;
 
     const localAssessment = calculateAssessment(form);
@@ -955,10 +995,10 @@ export default function LoanEligibilityPage() {
           max_affordable_loan: localAssessment.eligibleAmount
         },
         rows: form.rows.map(row => ({
-            type: row.type,
-            source: row.source.trim(),
-            amount: numberValue(row.amount)
-          }))
+          type: row.type,
+          source: row.source.trim(),
+          amount: numberValue(row.amount)
+        }))
       });
 
       const backendAssessment = normalizeAssessment(
@@ -1001,9 +1041,7 @@ export default function LoanEligibilityPage() {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unable to assess eligibility.';
       setFormError(
-        /an unexpected error occurred while checking eligibility/i.test(errorMessage)
-          ? 'The loan eligibility check was rejected. The applicant does not meet the current eligibility requirements. Please review the application details or contact your loan officer.'
-          : errorMessage
+        `No backend eligibility decision was returned. ${errorMessage} The case remains pending; displayed figures are frontend estimates only.`
       );
       const validationErrors = error?.validationErrors || {};
       setErrors(validationErrors);
@@ -1114,7 +1152,7 @@ export default function LoanEligibilityPage() {
           <h1 className="eligibility-title">Loan Eligibility</h1>
           <output className={`eligibility-status ${
             !assessment
-              ? assessmentRejected ? 'rejected' : 'pending'
+              ? 'pending'
               : assessment.isEligible
                 ? 'checked'
                 : /review|refer|pending|received/i.test(assessment.decision)
@@ -1892,10 +1930,10 @@ const styles = `
 .assessment-panel>.field-error{margin:2px 0 4px}
 .eligibility-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
 .primary-button,.secondary-button,.continue-button{display:inline-flex;min-width:0;min-height:38px;align-items:center;justify-content:center;gap:6px;padding:6px 8px;border:1px solid #d2d5d7;border-radius:7px;background:#fff;color:#30383e;font-size:11px;font-weight:600;line-height:1.25;text-align:center;cursor:pointer}
-.primary-button{border-color:#235dff;background:#235dff;color:#fff}
-.primary-button:hover{background:#1f4ee0}
-.continue-button{grid-column:1/-1;border-color:#235dff;background:#235dff;color:#fff}
-.continue-button:hover{background:#1f4ee0}
+.primary-button{border-color:#177E7A;background:#177E7A;color:#fff}
+.primary-button:hover{border-color:#126965;background:#126965}
+.continue-button{grid-column:1/-1;border-color:#177E7A;background:#177E7A;color:#fff}
+.continue-button:hover{border-color:#126965;background:#126965}
 .secondary-button:hover{border-color:#aeb5ba;background:#f7f8f8}
 .primary-button:disabled{opacity:.65;cursor:wait}
 .assessment-result{margin:10px 0;padding:12px 14px;border:1px solid #cbd9e7;border-radius:8px;background:#f1f5f9;color:#344f6d;font-size:13px;line-height:1.5}
@@ -1912,37 +1950,42 @@ const styles = `
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
 .form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
-.cam-report-print{margin:14px 0 0;padding:22px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a;color:#27364a}
-.cam-report-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:15px;border-bottom:1px solid #e4e9ef}
-.cam-report-kicker{margin:0 0 5px;color:#627891;font-size:9px;font-weight:700;letter-spacing:.1em}
-.cam-report-header h2{margin:0;color:#1f2f43;font-size:21px;letter-spacing:-.02em}
+.cam-report-print{margin:14px 0 0;padding:0 22px 22px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a;color:#27364a;font-family:Arial,sans-serif}
+.cam-report-brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -22px 28px;padding:12px 22px;background:#177E7A;color:#fff}
+.cam-report-brandbar strong{font-size:11px;letter-spacing:.04em}
+.cam-report-brandbar span{font-size:9px;letter-spacing:.03em}
+.cam-report-header{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:20px;padding-bottom:15px;text-align:center}
+.cam-report-header>div:first-child{width:100%}
+.cam-report-header h2{margin:0;color:#1f2f43;font-size:25px;letter-spacing:-.02em;text-transform:uppercase}
 .cam-report-header p{margin:5px 0 0;color:#718096;font-size:11px}
-.cam-report-generated{display:grid;gap:4px;min-width:130px;text-align:right}
+.cam-report-generated{position:absolute;right:0;bottom:15px;display:grid;gap:4px;min-width:130px;text-align:right}
 .cam-report-generated span,.cam-report-reference span{color:#718096;font-size:9px}
 .cam-report-generated strong,.cam-report-reference strong{color:#334a64;font-size:11px;overflow-wrap:anywhere}
 .cam-report-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
 .cam-report-toolbar p{margin:0;color:#66788e;font-size:10px;line-height:1.4}
-.cam-report-print-button{display:inline-flex;flex:0 0 auto;min-height:34px;align-items:center;justify-content:center;gap:7px;padding:0 11px;border:1px solid #456789;border-radius:6px;background:#456789;color:#fff;font-size:11px;font-weight:600;cursor:pointer}
-.cam-report-print-button:hover{background:#345574}
-.cam-report-reference{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px;padding:12px;border:1px solid #e3e8ef;border-radius:7px;background:#f7f9fb}
-.cam-report-reference>div{display:grid;gap:4px;min-width:0}
+.cam-report-print-button{display:inline-flex;flex:0 0 auto;min-height:34px;align-items:center;justify-content:center;gap:7px;padding:0 11px;border:1px solid #177E7A;border-radius:6px;background:#177E7A;color:#fff;font-size:11px;font-weight:600;cursor:pointer}
+.cam-report-print-button:hover{background:#126965}
+.cam-report-reference{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-bottom:16px;border:1px solid #dce3eb;background:#f1f5f9}
+.cam-report-reference>div{display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1.5fr);align-items:center;gap:10px;min-width:0;padding:11px 12px;border-bottom:1px solid #dce3eb}
+.cam-report-reference>div:nth-child(odd){border-right:1px solid #dce3eb}
+.cam-report-reference>div:nth-last-child(-n+2){border-bottom:0}
 .cam-report-section{margin-top:14px;break-inside:avoid}
-.cam-report-section-heading{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid #e5eaf0}
-.cam-report-section-heading>span{display:grid;width:23px;height:23px;flex:0 0 23px;place-items:center;border-radius:6px;background:#edf2f7;color:#456789;font-size:9px;font-weight:700}
-.cam-report-section-heading h3{margin:0;color:#30465f;font-size:12px;font-weight:700}
-.cam-report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;margin:0}
-.cam-report-facts>div{display:grid;grid-template-columns:minmax(115px,.8fr) minmax(0,1.2fr);gap:10px;padding:6px 0;border-bottom:1px solid #f0f2f5}
-.cam-report-facts dt{color:#6a7b8e;font-size:9px}
-.cam-report-facts dd{margin:0;color:#2f4055;font-size:10px;font-weight:600;overflow-wrap:anywhere}
+.cam-report-section-heading{display:flex;align-items:center;gap:12px;margin-bottom:3px;padding-bottom:7px;border-bottom:1px solid #dce3eb}
+.cam-report-section-heading>span{display:grid;width:24px;height:24px;flex:0 0 24px;place-items:center;border-radius:4px;background:#177E7A;color:#fff;font-size:10px;font-weight:700}
+.cam-report-section-heading h3{margin:0;color:#1f334c;font-size:15px;font-weight:700}
+.cam-report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:0}
+.cam-report-facts>div{display:grid;grid-template-columns:minmax(115px,.9fr) minmax(0,1.1fr);align-items:start;gap:10px;padding:8px 7px;border-bottom:1px solid #e1e6ec}
+.cam-report-facts dt{color:#718096;font-size:10px}
+.cam-report-facts dd{margin:0;color:#293746;font-size:11px;font-weight:700;overflow-wrap:anywhere}
 .cam-report-table-wrap{margin-top:8px;overflow-x:auto}
 .cam-report-table{width:100%;border-collapse:collapse;font-size:10px}
 .cam-report-table th,.cam-report-table td{padding:7px 8px;border:1px solid #e2e7ed;text-align:left}
-.cam-report-table th{background:#f4f6f9;color:#52677f;font-size:9px;text-transform:uppercase}
+.cam-report-table th{background:#177E7A;color:#fff;font-size:9px;text-transform:uppercase}
 .cam-report-table td:last-child{text-align:right}
 .cam-report-notes{margin:8px 0;padding-left:19px;color:#43566d;font-size:10px;line-height:1.5}
 .cam-report-empty{margin:8px 0;color:#718096;font-size:10px}
 .cam-report-section h4{margin:12px 0 0;color:#52677f;font-size:10px}
-.cam-report-recommendation{margin:11px 0 0;padding:10px 12px;border-left:3px solid #7892ad;background:#f3f6f9;color:#344f6d;font-size:10px;line-height:1.5}
+.cam-report-recommendation{margin:11px 0 0;padding:10px 12px;border-left:3px solid #177E7A;background:#f1f5f9;color:#344f6d;font-size:10px;line-height:1.5}
 .cam-report-disclaimer{margin-top:16px;padding:11px 13px;border:1px solid #e4e9ef;border-radius:6px;background:#f8fafc;color:#5a6c81}
 .cam-report-disclaimer strong{color:#344b65;font-size:10px}
 .cam-report-disclaimer p{margin:4px 0 0;font-size:9px;line-height:1.5}
@@ -1950,12 +1993,13 @@ const styles = `
 @media(max-width:760px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.eligibility-page{padding:14px;border-radius:0}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.eligibility-heading{margin-bottom:10px}.eligibility-title{font-size:20px}.form-panel,.assessment-panel{padding:12px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-id-field{max-width:none}.table-help{align-items:flex-start;flex-direction:column;gap:4px}.lead-picker-overlay{padding:10px}.lead-picker-header{padding:14px}.lead-picker-table-wrap{margin:0 12px 12px}.lead-picker-search{margin:12px 12px 8px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:1fr}}
-@media(max-width:560px){.cam-report-print{padding:14px}.cam-report-header{flex-direction:column}.cam-report-generated{text-align:left}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:repeat(2,minmax(0,1fr))}.cam-report-facts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}}
 @page{size:A4 portrait;margin:14mm}
 @media print{
   body *{visibility:hidden!important}
   .cam-report-print,.cam-report-print *{visibility:visible!important}
   .cam-report-print{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
+  .cam-report-brandbar,.cam-report-section-heading>span,.cam-report-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .cam-report-toolbar{display:none!important}
   .cam-report-section,.cam-report-table tr{break-inside:avoid}
   .cam-report-table-wrap{overflow:visible}

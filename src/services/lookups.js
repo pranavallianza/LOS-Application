@@ -1,11 +1,6 @@
 import axios from "axios";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-const API_URL = API_BASE_URL
-  ? /\/api(?:\/v\d+)?$/i.test(API_BASE_URL)
-    ? API_BASE_URL
-    : `${API_BASE_URL}/api`
-  : "";
+const API_URL = "/api/lookup-proxy";
 
 function getRequestHeaders() {
   const storedAuthData = window.localStorage.getItem("authData");
@@ -32,10 +27,6 @@ function getRequestHeaders() {
 }
 
 async function requestLookupApi(path, options = {}) {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios({
       method: options.method || "GET",
