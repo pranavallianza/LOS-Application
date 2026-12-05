@@ -1,7 +1,5 @@
 import axios from "axios";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-
 function getBankCode() {
   const envBankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim();
   if (envBankCode) return envBankCode;
@@ -60,8 +58,6 @@ const getProductRows = (result) => [
 ].find(Array.isArray);
 
 export async function getLoanProducts(signal, providedAccessToken) {
-  if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-
   const headers = {
     Accept: "application/json",
     Authorization: `Bearer ${getAccessToken(providedAccessToken)}`,
@@ -71,7 +67,7 @@ export async function getLoanProducts(signal, providedAccessToken) {
 
   let response;
   try {
-    response = await axios.get(`${API_BASE_URL}/api/loan-products`, {
+    response = await axios.get("/api/loan-products", {
       headers,
       signal,
       params: { page: 0, size: 10 },

@@ -21,6 +21,7 @@ const leadStatuses = [
   'Entered',
   'Verified',
   'Customer Approval Pending',
+  'Rejected',
   'Customer Onboard Pending',
   'Under Sanction',
   'Loan Application Pending',
@@ -247,6 +248,7 @@ const leadManagementStyles = `
 .lm-table th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase}
 .lm-table tbody tr:hover{background:#fafcfb}
 .lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover{background:#f3f9fe}
+.lm-table tbody tr.lm-status-row-rejected,.lm-table tbody tr.lm-status-row-rejected:hover{background:#fff5f5}
 .lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover,.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover{background:#f3faf4}
 .lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover{background:#fff8f0}
 .lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover{background:#f8f4fd}
@@ -261,6 +263,7 @@ const leadManagementStyles = `
 .lm-status.status-entered{border-color:#c9e2f5;background:#edf7ff;color:#28618b}.lm-status.status-entered:before{background:#65a9d8}
 .lm-status.status-verified{border-color:#cce8d2;background:#eff9f1;color:#32744d}.lm-status.status-verified:before{background:#59a76c}
 .lm-status.status-customer-approval-pending{border-color:#f1d8b8;background:#fff5e9;color:#91602d}.lm-status.status-customer-approval-pending:before{background:#d99a4e}
+.lm-status.status-rejected{border-color:#edcaca;background:#fff1f1;color:#9b3e3e}.lm-status.status-rejected:before{background:#cf6666}
 .lm-status.status-customer-onboard-pending{border-color:#dfd2f3;background:#f6f0ff;color:#694b91}.lm-status.status-customer-onboard-pending:before{background:#9b7ac4}
 .lm-status.status-under-sanction{border-color:#d3d9f5;background:#f0f2ff;color:#4b568f}.lm-status.status-under-sanction:before{background:#7380c5}
 .lm-status.status-loan-application-pending{border-color:#f1e0a9;background:#fff9e6;color:#8a6c1e}.lm-status.status-loan-application-pending:before{background:#d2ae45}

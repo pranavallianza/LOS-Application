@@ -1,14 +1,7 @@
 import axios from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
-const ELIGIBILITY_API_URL = process.env.NEXT_PUBLIC_LOAN_ELIGIBILITY_API_URL?.trim().replace(/\/+$/, '') || '';
+const ELIGIBILITY_PROXY_URL = '/api/loan-eligibility-proxy';
 const LEADS_API_URL = '/api/lead-proxy/leads';
-
-function getEligibilityApiRoot() {
-  const configuredUrl = ELIGIBILITY_API_URL || API_BASE_URL;
-  if (!configuredUrl) throw new Error('NEXT_PUBLIC_API_URL is not configured.');
-  return configuredUrl.replace(/\/api\/loan-eligibility(?:\/assess)?$/i, '');
-}
 
 function getValidationErrors(payload) {
   const source = payload?.data ?? payload;
@@ -37,6 +30,13 @@ function getResponseError(payload, fallback) {
   const error = new Error(payload?.message || payload?.error || fallback);
   error.validationErrors = getValidationErrors(payload);
   return error;
+}
+
+function addRequestContext(error, endpoint, status) {
+  const statusText = Number.isInteger(status) ? ` (HTTP ${status})` : '';
+  const requestError = new Error(`${endpoint}${statusText}: ${error.message}`);
+  requestError.validationErrors = error.validationErrors || {};
+  return requestError;
 }
 
 function getAssessmentRequestError(error, fallback) {
@@ -147,23 +147,28 @@ export async function getEligibilityLeads({
 }
 
 export async function assessLoanEligibility(assessment) {
-  const apiRoot = getEligibilityApiRoot();
-  const configuredAssessmentUrl = ELIGIBILITY_API_URL.match(/\/api\/loan-eligibility\/assess$/i)
-    ? ELIGIBILITY_API_URL
-    : `${apiRoot}/api/loan-eligibility/assess`;
+  const submitEndpoint = 'POST /api/loan-eligibility/assess';
   let postResponse;
 
   try {
-    postResponse = await axios.post(configuredAssessmentUrl, assessment, {
+    postResponse = await axios.post(`${ELIGIBILITY_PROXY_URL}/assess`, assessment, {
       headers: authHeaders()
     });
   } catch (error) {
-    throw getAssessmentRequestError(error, 'Unable to assess loan eligibility.');
+    throw addRequestContext(
+      getAssessmentRequestError(error, 'Unable to assess loan eligibility.'),
+      submitEndpoint,
+      error?.response?.status
+    );
   }
 
   const postResult = postResponse.data;
   if (postResult?.success === false) {
-    throw getResponseError(postResult, 'Unable to assess loan eligibility.');
+    throw addRequestContext(
+      getResponseError(postResult, 'Unable to assess loan eligibility.'),
+      submitEndpoint,
+      postResponse.status
+    );
   }
 
   const postData = postResult?.data ?? postResult;
@@ -179,26 +184,26 @@ export async function assessLoanEligibility(assessment) {
   let getResponse;
   try {
     getResponse = await axios.get(
-      `${apiRoot}/api/loan-eligibility/${encodeURIComponent(assessmentId)}`,
+      `${ELIGIBILITY_PROXY_URL}/${encodeURIComponent(assessmentId)}`,
       { headers: authHeaders() }
     );
   } catch (error) {
-    const requestError = getAssessmentRequestError(error, 'Unable to retrieve the assessment result.');
-    const resultError = new Error(
-      `Assessment ${assessmentId} was submitted, but its result could not be retrieved: ${requestError.message}`
+    throw addRequestContext(
+      getAssessmentRequestError(error, 'Unable to retrieve the assessment result.'),
+      'GET /api/loan-eligibility/{assessmentId}',
+      error?.response?.status
     );
-    resultError.validationErrors = requestError.validationErrors;
-    throw resultError;
   }
 
   if (getResponse.data?.success === false) {
-    const requestError = getResponseError(
-      getResponse.data,
-      `Assessment ${assessmentId} was submitted, but its result could not be retrieved.`
+    throw addRequestContext(
+      getResponseError(
+        getResponse.data,
+        'Unable to retrieve the assessment result.'
+      ),
+      'GET /api/loan-eligibility/{assessmentId}',
+      getResponse.status
     );
-    const error = new Error(requestError.message);
-    error.validationErrors = requestError.validationErrors;
-    throw error;
   }
 
   return {

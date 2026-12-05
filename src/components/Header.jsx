@@ -84,6 +84,19 @@ export default function Header({ menuOpen, onMenu, role }) {
   }, []);
 
   useEffect(() => {
+    const focusSearchShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchRef.current?.querySelector('input')?.focus();
+        setSearchOpen(true);
+      }
+    };
+
+    document.addEventListener('keydown', focusSearchShortcut);
+    return () => document.removeEventListener('keydown', focusSearchShortcut);
+  }, []);
+
+  useEffect(() => {
     setBankLogoFailed(false);
   }, [bankLogo]);
 
@@ -144,10 +157,12 @@ export default function Header({ menuOpen, onMenu, role }) {
         <HeaderDetail label="User Name" value={userName} error={profileError} Icon={UserRound} />
         <HeaderDetail label="Designation" value={designation} error={profileError} Icon={BriefcaseBusiness} />
       </div>
-      <div className="top-actions">
+      <div className="header-search-area">
         <div className="header-page-search" ref={searchRef}>
           <div className={`header-page-search-control${searchOpen ? ' is-open' : ''}`}>
-            <Search size={17} aria-hidden="true" />
+            <span className="header-search-icon">
+              <Search size={16} aria-hidden="true" />
+            </span>
             <input
               type="search"
               value={searchQuery}
@@ -163,8 +178,9 @@ export default function Header({ menuOpen, onMenu, role }) {
                   event.currentTarget.blur();
                 }
               }}
-              placeholder="Search pages"
-              aria-label="Search sidebar pages"
+              placeholder="Search pages and tools..."
+              aria-label="Search pages and tools"
+              aria-keyshortcuts="Control+K Meta+K"
               aria-expanded={searchOpen && Boolean(normalizedQuery)}
               aria-controls="header-page-search-results"
               aria-autocomplete="list"
@@ -183,6 +199,7 @@ export default function Header({ menuOpen, onMenu, role }) {
                 <X size={15} />
               </button>
             )}
+            {!searchQuery && <kbd className="header-search-shortcut">Ctrl K</kbd>}
           </div>
           {searchOpen && normalizedQuery && (
             <div
@@ -245,6 +262,8 @@ export default function Header({ menuOpen, onMenu, role }) {
             </div>
           )}
         </div>
+      </div>
+      <div className="top-actions">
         <span className="header-actions-divider" aria-hidden="true" />
         <button className="icon-button notification" type="button" aria-label="Notifications">
           <Bell size={19} /><i />

@@ -2,7 +2,7 @@
 import axios from "axios";
 import { getLoanProducts } from "./loanProducts";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
+const INTEREST_RATE_API_URL = "/api/interest-rate-proxy/interest-rate-masters";
 
 function getHeaders() {
   const storedAuthData = window.localStorage.getItem("authData");
@@ -115,13 +115,9 @@ export async function getInterestRateMasters({
   size = 100,
   signal,
 } = {}) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/interest-rate-masters`,
+      INTEREST_RATE_API_URL,
       {
         headers: getHeaders(),
         signal,
@@ -151,13 +147,9 @@ export async function getInterestRateMasters({
 
 // GET Interest Rate Master By ID
 export async function getInterestRateMaster(id, signal) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/interest-rate-masters/${encodeURIComponent(id)}`,
+      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
       {
         headers: getHeaders(),
         signal,
@@ -174,13 +166,9 @@ export async function getInterestRateMaster(id, signal) {
 
 // CREATE Interest Rate Master
 export async function createInterestRateMaster(rateMaster) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.post(
-      `${API_BASE_URL}/api/interest-rate-masters`,
+      INTEREST_RATE_API_URL,
       rateMaster,
       {
         headers: getHeaders(),
@@ -212,13 +200,9 @@ export async function saveInterestRateMaster(rateMaster) {
 
 // UPDATE Interest Rate Master
 export async function updateInterestRateMaster(id, rateMaster) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.put(
-      `${API_BASE_URL}/api/interest-rate-masters/${encodeURIComponent(id)}`,
+      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
       rateMaster,
       {
         headers: getHeaders(),
@@ -238,13 +222,9 @@ export async function updateInterestRateMaster(id, rateMaster) {
 
 // DELETE Interest Rate Master
 export async function deleteInterestRateMaster(id) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.delete(
-      `${API_BASE_URL}/api/interest-rate-masters/${encodeURIComponent(id)}`,
+      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
       {
         headers: getHeaders(),
       }
@@ -266,13 +246,9 @@ export async function getApplicableInterestRate({
   date,
   signal,
 } = {}) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.get(
-      `${API_BASE_URL}/api/interest-rate-masters/applicable-rate`,
+      `${INTEREST_RATE_API_URL}/applicable-rate`,
       {
         headers: getHeaders(),
         signal,
@@ -295,13 +271,9 @@ export async function getApplicableInterestRate({
 
 // APPROVE Interest Rate Master
 export async function approveInterestRateMaster(id) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.post(
-      `${API_BASE_URL}/api/interest-rate-masters/${encodeURIComponent(id)}/approve`,
+      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}/approve`,
       {},
       { headers: getHeaders() }
     );
@@ -318,13 +290,9 @@ export async function approveInterestRateMaster(id) {
 
 // REJECT Interest Rate Master
 export async function rejectInterestRateMaster(id, reason) {
-  if (!API_BASE_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios.post(
-      `${API_BASE_URL}/api/interest-rate-masters/${encodeURIComponent(id)}/reject`,
+      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}/reject`,
       { reason },
       { headers: getHeaders() }
     );
