@@ -1,7 +1,12 @@
 function isAllowedPath(method, path) {
   const [resource, , action] = path;
 
-  if (method === "GET" || method === "POST") {
+  if (method === "GET") {
+    // GET /rules, and GET /rules/options for the parameter, operator and decision choices.
+    return resource === "rules"
+      && (path.length === 1 || (path.length === 2 && path[1] === "options"));
+  }
+  if (method === "POST") {
     return resource === "rules" && path.length === 1;
   }
   if (method === "PUT") {

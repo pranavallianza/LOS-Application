@@ -732,6 +732,14 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!currentValue || options.some(matchesCurrentValue)) return options;
     return [{ id: `current-${field}-${currentValue}`, name: currentValue }, ...options];
   };
+  // Loan Product Type is saved as its lookup code; the dropdown still shows the name.
+  const loanProductTypeOptions = (() => {
+    const options = getLookupValues('loanProductType').filter((option) => option.code);
+    const current = String(form.loanProductType ?? '').trim();
+    return !current || options.some((option) => option.code === current)
+      ? options
+      : [{ id: `current-loanProductType-${current}`, code: current, name: current }, ...options];
+  })();
   const getSelectPlaceholder = (field) => {
     const lookup = getLookupType(field);
     const labels = {
@@ -1324,7 +1332,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <span>Loan Product Type <em>*</em></span>
         <select name="loanProductType" value={form.loanProductType} onChange={handleChange} required={!initialData || Boolean(initialData.loanProductType || initialData.product)}>
           {getSelectPlaceholder('loanProductType')}
-          {getLookupValues('loanProductType', form.loanProductType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
+          {loanProductTypeOptions.map((option) => <option key={option.id} value={option.code}>{option.name}</option>)}
         </select>
       </label>
 
@@ -1661,6 +1669,16 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       )}
     </div>
   );
+
+  useEffect(() => {
+    const current = String(form.loanProductType ?? '').trim();
+    if (!current) return;
+    const options = getLookupValues('loanProductType');
+    if (options.some((option) => option.code === current)) return;
+    const match = options.find((option) => normalizeLookupValue(option.name) === normalizeLookupValue(current));
+    if (match?.code) setForm((previous) => ({ ...previous, loanProductType: match.code }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookups, form.loanProductType]);
 
   const handleSubmit = async () => {
     if (isSubmitting) return;

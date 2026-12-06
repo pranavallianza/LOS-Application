@@ -84,6 +84,35 @@ export async function getRetailLookups({ refresh = false } = {}) {
   return lookupsRequest;
 }
 
+// Leads save Loan Product Type as its lookup code (e.g. "1009002"); screens show the name.
+const LOAN_PRODUCT_TYPE_LOOKUP_NAMES = ['loanproducttype', 'loanproduct'];
+let loanProductTypeNames = new Map();
+
+const normalizeName = (value) => String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export async function loadLoanProductTypeNames() {
+  const lookups = await getRetailLookups();
+  const lookup = lookups.find((item) => LOAN_PRODUCT_TYPE_LOOKUP_NAMES.includes(normalizeName(item.name)));
+  loanProductTypeNames = new Map((lookup?.subLookups || [])
+    .map((option) => [String(option.code ?? '').trim(), option.name ?? option.description ?? ''])
+    .filter(([code, name]) => code && name));
+  return loanProductTypeNames;
+}
+
+// Name for a stored Loan Product Type; older leads that stored the name are returned unchanged.
+export function getLoanProductTypeLabel(value) {
+  const text = String(value ?? '').trim();
+  return loanProductTypeNames.get(text) || text;
+}
+
+// Lookup code for a stored Loan Product Type, accepting either the code or (for older leads) the name.
+export function getLoanProductTypeCode(value) {
+  const text = String(value ?? '').trim();
+  if (!text || loanProductTypeNames.has(text)) return text;
+  const match = [...loanProductTypeNames].find(([, name]) => normalizeName(name) === normalizeName(text));
+  return match ? match[0] : text;
+}
+
 export async function getRetailLeads({ page = 0, size = 10, status = '', search = '' } = {}) {
   const result = await request('GET', '/leads', {
     params: { page, size, status, search },

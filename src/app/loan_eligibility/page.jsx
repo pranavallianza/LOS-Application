@@ -6,7 +6,12 @@ import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
 import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
-import { getRetailLead, updateRetailLead } from '../../services/retail_lead_management';
+import {
+  getLoanProductTypeLabel,
+  getRetailLead,
+  loadLoanProductTypeNames,
+  updateRetailLead,
+} from '../../services/retail_lead_management';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -285,8 +290,13 @@ function leadStatusToken(status) {
   return String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// Leads store the Loan Product Type lookup code; compare and display its name.
+function getLeadProductLabel(lead) {
+  return getLoanProductTypeLabel(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name'));
+}
+
 function getLeadProduct(lead) {
-  const value = String(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '').trim();
+  const value = String(getLeadProductLabel(lead) || '').trim();
   const exactMatch = LOAN_PRODUCTS.find(product => product.toLowerCase() === value.toLowerCase());
   if (exactMatch) return exactMatch;
   if (/personal/i.test(value)) return 'Personal loan';
@@ -315,6 +325,28 @@ function firstValue(source, ...keys) {
     }
   }
   return null;
+}
+
+/** Status of one ratio (FOIR, DTI, LTV, CIBIL_SCORE) from the backend's ratios list, set by the rule engine. */
+function ratioStatus(ratios, code) {
+  if (!Array.isArray(ratios)) return null;
+  const ratio = ratios.find(item => String(item?.code ?? '').toUpperCase() === code);
+  return ratio?.status || null;
+}
+
+/** The rate the backend assessed at (base rate plus any Override offset), else the entered rate. */
+function assessedRate(assessment, form) {
+  return Number.isFinite(assessment?.finalInterestRate)
+    ? assessment.finalInterestRate
+    : numberValue(form.annualInterestRate);
+}
+
+function rateText(assessment, form) {
+  const rate = assessedRate(assessment, form);
+  if (rate === null) return 'Not available';
+  return Number.isFinite(assessment?.rateOffset) && assessment.rateOffset > 0
+    ? `${rate}% p.a. (${form.annualInterestRate}% + ${assessment.rateOffset}% rule offset)`
+    : `${rate}% p.a.`;
 }
 
 function formatMessages(value) {
@@ -440,12 +472,12 @@ function CamReport({ lead, form, assessment, totals }) {
           ['Applicant', getLeadName(lead) || form.applicantName],
           ['Customer / lead type', leadValue(lead, 'customerType', 'customer_type', 'leadType', 'lead_type')],
           ['Lead status', getLeadStatus(lead)],
-          ['Loan product from lead API', getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name')],
+          ['Loan product from lead API', getLeadProduct(lead) || getLeadProductLabel(lead)],
           ['Requested amount from lead API', reportCurrency(leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount'))],
           ['Requested amount', reportCurrency(numberValue(form.requestedAmount))],
           ['Indicative eligible amount', reportCurrency(assessment.eligibleAmount)],
           ['Eligible amount source', assessment.eligibleAmountSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
-          ['Interest rate', form.annualInterestRate ? `${form.annualInterestRate}% p.a.` : 'Not available'],
+          ['Interest rate', rateText(assessment, form)],
           ['Tenure', form.tenureMonths ? `${form.tenureMonths} months` : 'Not available'],
           ['Indicative EMI', reportCurrency(assessment.eligibleEmi)],
           ['EMI source', assessment.eligibleEmiSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
@@ -608,11 +640,18 @@ function normalizeAssessment(result, assessmentId, form) {
     || /^(true|yes|eligible|approved)$/i.test(eligibilityValueText);
   const explicitRejected = eligibilityValue === false
     || /^(false|no|not eligible|ineligible|rejected|declined)$/i.test(eligibilityValueText);
-  const isEligible = hasEligibilityValue
+  // decisionCode is ELIGIBLE, REFER_FOR_REVIEW or NOT_ELIGIBLE. A referral is neither eligible
+  // nor rejected, even though the backend reports eligible: false for it.
+  const decisionCode = String(firstValue(response, 'decisionCode', 'decision_code') ?? '').toUpperCase();
+  const isEligible = decisionCode
+    ? decisionCode === 'ELIGIBLE'
+    : hasEligibilityValue
     ? explicitEligible
     : /eligible|approved/i.test(normalizedDecisionText)
       && !/not eligible|ineligible|rejected|declined|not approved/i.test(normalizedDecisionText);
-  const isRejected = hasEligibilityValue
+  const isRejected = decisionCode
+    ? decisionCode === 'NOT_ELIGIBLE'
+    : hasEligibilityValue
     ? explicitRejected
     : /\b(?:not eligible|ineligible|rejected|declined|not approved)\b/i.test(normalizedDecisionText);
   const validation = firstValue(response, 'validation', 'validationResult', 'validation_result', 'validationErrors', 'validation_errors', 'errors');
@@ -648,13 +687,15 @@ function normalizeAssessment(result, assessmentId, form) {
     )),
     eligibleEmi: numberValue(firstValue(response, 'eligibleEmi', 'eligible_emi', 'emi', 'monthlyEmi', 'monthly_emi')),
     foir: numberValue(firstValue(response, 'foir', 'foirRatio') ?? firstValue(metrics, 'foir', 'foirRatio')),
-    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status'),
+    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status') ?? ratioStatus(response.ratios, 'FOIR'),
     dti: numberValue(firstValue(response, 'dti', 'dtiRatio') ?? firstValue(metrics, 'dti', 'dtiRatio')),
-    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status'),
+    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status') ?? ratioStatus(response.ratios, 'DTI'),
     ltv: numberValue(firstValue(response, 'ltv', 'ltvRatio') ?? firstValue(metrics, 'ltv', 'ltvRatio')),
-    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status'),
+    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status') ?? ratioStatus(response.ratios, 'LTV'),
     cibilScore: numberValue(firstValue(response, 'cibilScore', 'cibil_score')) ?? numberValue(form.cibilScore),
-    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status'),
+    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status') ?? ratioStatus(response.ratios, 'CIBIL_SCORE'),
+    finalInterestRate: numberValue(firstValue(response, 'finalInterestRate', 'final_interest_rate')),
+    rateOffset: numberValue(firstValue(response, 'rateOffset', 'rate_offset')),
     reasons,
     validation,
     validationMessages
@@ -666,7 +707,7 @@ function approvalLetter(form, assessment) {
 
 With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.
 
-Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${form.annualInterestRate}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
+Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
 
 The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.
 
@@ -692,6 +733,14 @@ Yours sincerely,
 }
 
 export default function LoanEligibilityPage() {
+  const [, setLoanProductNamesLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadLoanProductTypeNames()
+      .then(() => { if (active) setLoanProductNamesLoaded(true); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
@@ -1092,7 +1141,7 @@ export default function LoanEligibilityPage() {
           decision: assessment.decision,
           requestedAmount: numberValue(form.requestedAmount),
           eligibleAmount: assessment.eligibleAmount,
-          interestRate: numberValue(form.annualInterestRate),
+          interestRate: assessedRate(assessment, form),
           tenureMonths: numberValue(form.tenureMonths),
           emi: assessment.eligibleEmi,
           foir: assessment.foir,
@@ -1106,7 +1155,7 @@ export default function LoanEligibilityPage() {
           lastName: fullName.length > 1 ? fullName[fullName.length - 1] : '',
           productName: form.productName,
           loanAmount: String(assessment.eligibleAmount),
-          interestRate: String(numberValue(form.annualInterestRate)),
+          interestRate: String(assessedRate(assessment, form)),
           tenureMonths: String(numberValue(form.tenureMonths)),
           securityValue: securedProduct ? String(numberValue(form.securityValue)) : ''
         }
@@ -1414,7 +1463,7 @@ export default function LoanEligibilityPage() {
                       ? Number.isFinite(displayedCalculation.eligibleAmount) ? money(displayedCalculation.eligibleAmount) : 'Not provided'
                       : 'Pending'}
                   />
-                  <ResultField label="Interest (%)" value={displayedCalculation ? `${form.annualInterestRate}%` : 'Pending'} />
+                  <ResultField label="Interest (%)" value={displayedCalculation ? `${assessedRate(assessment, form)}%` : 'Pending'} />
                   <ResultField label="Tenure (mo)" value={displayedCalculation ? form.tenureMonths : 'Pending'} />
                   <ResultField
                     label={displayedCalculation?.eligibleEmiSource === 'frontend' || (!assessment && localEstimate)
@@ -1661,7 +1710,7 @@ export default function LoanEligibilityPage() {
                           <tr key={leadId || index}>
                             <td className="lead-picker-id">{leadId || '—'}</td>
                             <td>{getLeadName(lead) || '—'}</td>
-                            <td>{getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '—'}</td>
+                            <td>{getLeadProduct(lead) || getLeadProductLabel(lead) || '—'}</td>
                             <td>{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
                             <td>
                               <span className={`lead-picker-status ${isVerified ? 'verified' : 'unverified'}`}>

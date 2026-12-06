@@ -31,11 +31,17 @@ async function requestCustomersApi(path, options = {}) {
     throw new Error('NEXT_PUBLIC_API_URL is not configured.');
   }
 
+  const headers = { ...getHeaders(), ...options.headers };
+  if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
+    // Let the browser set multipart/form-data with its boundary.
+    delete headers['Content-Type'];
+  }
+
   let response;
   try {
     response = await fetch(`${API_ROOT}${path}`, {
       ...options,
-      headers: { ...getHeaders(), ...options.headers },
+      headers,
       cache: 'no-store',
     });
   } catch (error) {
@@ -47,9 +53,12 @@ async function requestCustomersApi(path, options = {}) {
 
   const result = await response.json().catch(() => null);
   if (!response.ok || result?.success === false) {
-    throw new Error(
-      result?.message || result?.error || `Customer request failed (${response.status}).`,
-    );
+    const message = result?.message || result?.error || `Customer request failed (${response.status}).`;
+    // Validation responses carry per-field messages in "errors"; show them instead of only the summary.
+    const fieldErrors = result?.errors && typeof result.errors === 'object'
+      ? Object.values(result.errors).filter(Boolean)
+      : [];
+    throw new Error(fieldErrors.length ? `${message}: ${fieldErrors.join('; ')}` : message);
   }
 
   return result;
@@ -83,6 +92,14 @@ function getTotalPages(result) {
   }
   return null;
 }
+
+
+// Previous employment and loan history rows are optional: the form ignores a row the user
+// left blank, so leave it out of the payload too (the API would validate it and reject the step).
+const withoutBlankRows = (rows, ignoredKeys = []) => (Array.isArray(rows)
+  ? rows.filter((row) => Object.entries(row || {}).some(([key, value]) =>
+    !ignoredKeys.includes(key) && String(value ?? '').trim()))
+  : rows);
 
 export async function createIndividualCustomer(customer, stepIndex = 6) {
   return requestCustomersApi('/customers', {
@@ -149,7 +166,8 @@ function toCustomerPayload(customer, stepIndex) {
       landmark: customer.landMark,
       city: customer.city,
       state: customer.state,
-      pinCode: customer.pinCode,
+      // Backend AddressRequest field is "pincode"; "pinCode" was silently dropped.
+      pincode: customer.pinCode,
     };
   }
 
@@ -169,7 +187,7 @@ function toCustomerPayload(customer, stepIndex) {
       dateOfRetirement: customer.dateOfRetirement,
       appointmentLetter: customer.appointmentLetter,
     };
-    payload.previousEmployment = customer.previousEmployment;
+    payload.previousEmployment = withoutBlankRows(customer.previousEmployment);
   }
 
   if (stepIndex >= 3) {
@@ -195,8 +213,13 @@ function toCustomerPayload(customer, stepIndex) {
     });
   }
 
-  if (stepIndex >= 4) payload.loanHistory = customer.loanHistory;
-  if (stepIndex >= 5) payload.references = customer.references;
+  if (stepIndex >= 4) payload.loanHistory = withoutBlankRows(customer.loanHistory, ['id', 'source']);
+  if (stepIndex >= 5) {
+    // Backend requires each reference to carry srNo 1 or 2; the form only numbers rows on screen.
+    payload.references = Array.isArray(customer.references)
+      ? customer.references.map((reference, index) => ({ ...reference, srNo: index + 1 }))
+      : customer.references;
+  }
   if (stepIndex >= 6) payload.documents = customer.documents;
 
   return payload;
@@ -222,6 +245,99 @@ export async function updateIndividualCustomer(customerCode, customer, stepIndex
   return requestCustomersApi(`/customers/${encodeURIComponent(customerCode)}`, {
     method: 'PUT',
     body: serializeCustomer(toCustomerPayload(customer, stepIndex)),
+  });
+}
+
+export async function uploadIndividualCustomerDocument(customerCode, {
+  file,
+  documentTypeCode,
+  expiryDate,
+  remarks,
+}) {
+  if (!customerCode) {
+    throw new Error('The customer code is missing.');
+  }
+  if (!file) {
+    throw new Error('Choose a file to upload.');
+  }
+  const body = new FormData();
+  body.append('file', file);
+  if (documentTypeCode) body.append('documentTypeCode', String(documentTypeCode));
+  if (expiryDate) body.append('expiryDate', String(expiryDate));
+  if (remarks) body.append('remarks', String(remarks));
+  return requestCustomersApi(`/customers/${encodeURIComponent(customerCode)}/documents`, {
+    method: 'POST',
+    body,
+  });
+}
+
+// Uploads a new file in place of a saved document; the backend soft-deletes the old one.
+export async function replaceIndividualCustomerDocument(customerCode, documentId, {
+  file,
+  documentTypeCode,
+  expiryDate,
+  remarks,
+}) {
+  if (!customerCode || documentId == null) {
+    throw new Error('The customer code or document ID is missing.');
+  }
+  if (!file) {
+    throw new Error('Choose a file to upload.');
+  }
+  const body = new FormData();
+  body.append('file', file);
+  if (documentTypeCode) body.append('documentTypeCode', String(documentTypeCode));
+  if (expiryDate) body.append('expiryDate', String(expiryDate));
+  if (remarks != null) body.append('remarks', String(remarks));
+  return requestCustomersApi(
+    `/customers/${encodeURIComponent(customerCode)}/documents/${encodeURIComponent(documentId)}/replace`,
+    { method: 'POST', body },
+  );
+}
+
+export async function deleteIndividualCustomerDocument(customerCode, documentId) {
+  if (!customerCode || documentId == null) {
+    throw new Error('The customer code or document ID is missing.');
+  }
+  return requestCustomersApi(
+    `/customers/${encodeURIComponent(customerCode)}/documents/${encodeURIComponent(documentId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+// The file endpoints need the bearer token, so a plain link cannot open them; fetch the bytes instead.
+export async function getIndividualCustomerDocumentFile(customerCode, documentId, fileName = 'document') {
+  if (!API_BASE_URL) {
+    throw new Error('NEXT_PUBLIC_API_URL is not configured.');
+  }
+  if (!customerCode || documentId == null) {
+    throw new Error('The customer code or document ID is missing.');
+  }
+  const { Authorization } = getHeaders();
+  let response;
+  try {
+    response = await fetch(
+      `${API_ROOT}/customers/${encodeURIComponent(customerCode)}/documents/${encodeURIComponent(documentId)}/view`,
+      { headers: { Authorization }, cache: 'no-store' },
+    );
+  } catch {
+    throw new Error('Unable to reach the customer service. Check your connection and try again.');
+  }
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(result?.message || `The document could not be loaded (${response.status}).`);
+  }
+  const blob = await response.blob();
+  return new File([blob], fileName, { type: blob.type || response.headers.get('Content-Type') || '' });
+}
+
+// Moves a DRAFT customer to COMPLETED once every step and required document is saved.
+export async function submitIndividualCustomer(customerCode) {
+  if (!customerCode) {
+    throw new Error('The customer code is missing.');
+  }
+  return requestCustomersApi(`/customers/${encodeURIComponent(customerCode)}/submit`, {
+    method: 'POST',
   });
 }
 

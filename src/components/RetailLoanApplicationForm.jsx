@@ -26,6 +26,8 @@ import PageHeader from './PageHeader';
 import LeadDatePicker from './LeadDatePicker';
 import { getApplicationId, getCustomerName } from './GoldLoanApplication';
 import { getLookupTypes } from '../services/lookups';
+import { getBankBranches } from '../services/bank_branch';
+import { getLoanProducts } from '../services/loanProducts';
 import {
   getIndividualCustomer,
   getIndividualCustomers,
@@ -51,8 +53,14 @@ function getCustomerPickerCode(customer) {
   ).trim();
 }
 
+// The customer API returns lookup fields (such as title) as { code, name }; use the name.
+function toCustomerText(value) {
+  if (value && typeof value === 'object') return value.name ?? value.code ?? '';
+  return value;
+}
+
 function firstCustomerValue(...values) {
-  const value = values.find((candidate) => (
+  const value = values.map(toCustomerText).find((candidate) => (
     candidate !== undefined
     && candidate !== null
     && String(candidate).trim()
@@ -403,7 +411,7 @@ const RETAIL_FORM_LOOKUPS = {
   },
   principalMoratorium: { label: 'Principal Moratorium', aliases: ['principalmoratorium', 'principalmoratoriumapplicable', 'yesno', 'yesorno'] },
   interestMoratorium: { label: 'Interest Moratorium', aliases: ['interestmoratorium', 'interestmoratoriumapplicable', 'yesno', 'yesorno'] },
-  purposeCode: { label: 'Purpose Code', aliases: ['purposecode', 'purpose', 'purposeofloan', 'purposeloan'], useCodeValue: true },
+  purposeCode: { label: 'Purpose Code', aliases: ['purposecode', 'purpose', 'purposeofloan', 'purposeloan', 'loanpurpose'], useCodeValue: true },
   prioritySector: { label: 'Priority Sector', aliases: ['prioritysector', 'prioritysectorflag', 'prioritysectoryn', 'yesno', 'yesorno'] },
   prioritySectorCode: { label: 'Priority Code', aliases: ['prioritysectorcode', 'prioritycode', 'sectorcode'], useCodeValue: true },
   industryType: { label: 'Industry Type', aliases: ['industrytype', 'industry'] },
@@ -574,7 +582,7 @@ function validateRelatedParty(party, index, lookupOptions) {
   if (!lookupOptions.relation?.some((option) => option.value === party.relation)) {
     errors[`${prefix}relation`] = 'Select a valid relation.';
   }
-  errors[`${prefix}customerNo`] = validateCode(party.customerNo, 'Customer number');
+  errors[`${prefix}customerNo`] = validateCode(party.customerNo, 'Customer number', { required: true });
   if (!lookupOptions.title?.some((option) => option.value === party.salutation)) {
     errors[`${prefix}salutation`] = 'Select a valid salutation.';
   }
@@ -1206,6 +1214,12 @@ export default function RetailLoanApplicationForm({
   const [customerPickerError, setCustomerPickerError] = useState('');
   const [customerSelectionLoading, setCustomerSelectionLoading] = useState(false);
   const [repaymentPage, setRepaymentPage] = useState(0);
+  // The backend resolves the branch by code and the product by an existing loan product code.
+  const [branchOptions, setBranchOptions] = useState([]);
+  const [productOptions, setProductOptions] = useState([]);
+  const [masterDataError, setMasterDataError] = useState('');
+  // Product chosen on the customer's lead: { status: 'loading' | 'loaded' | 'none' | 'error', leadId, code, name, message }.
+  const [leadProduct, setLeadProduct] = useState(null);
   const [todayDate, setTodayDate] = useState(getTodayDate);
   const submissionLock = useRef(false);
   const customerSelectionController = useRef(null);
@@ -1380,6 +1394,63 @@ export default function RetailLoanApplicationForm({
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.allSettled([getBankBranches(controller.signal), getLoanProducts(controller.signal)])
+      .then(([branchesResult, productsResult]) => {
+        if (controller.signal.aborted) return;
+        const problems = [];
+        if (branchesResult.status === 'fulfilled') {
+          setBranchOptions(branchesResult.value
+            .filter((branch) => branch?.branchCode)
+            .map((branch) => ({
+              id: branch.id,
+              value: String(branch.branchCode),
+              label: branch.branchName ? `${branch.branchName} (${branch.branchCode})` : String(branch.branchCode),
+            })));
+        } else {
+          problems.push(`branches (${branchesResult.reason?.message || 'unavailable'})`);
+        }
+        if (productsResult.status === 'fulfilled') {
+          setProductOptions(productsResult.value
+            .filter((product) => product?.code)
+            .map((product) => ({
+              value: product.code,
+              label: product.name ? `${product.code} - ${product.name}` : product.code,
+              name: product.name || '',
+            })));
+        } else {
+          problems.push(`loan products (${productsResult.reason?.message || 'unavailable'})`);
+        }
+        setMasterDataError(problems.length ? `Unable to load ${problems.join(' and ')}.` : '');
+      });
+    return () => controller.abort();
+  }, []);
+
+  // The lead saves the Loan Product Type lookup code, which is the loan product code used here.
+  const leadProductLoaded = leadProduct?.status === 'loaded';
+  const leadProductMatch = leadProductLoaded
+    ? productOptions.find((option) => option.value === leadProduct.code)
+    : null;
+
+  useEffect(() => {
+    if (!leadProductLoaded) return;
+    const productCode = leadProduct.code;
+    const productName = leadProductMatch?.name || leadProduct.name;
+    setForm((current) => (
+      current.productCode === productCode && current.productName === productName
+        ? current
+        : { ...current, productCode, productName }
+    ));
+    setErrors((current) => {
+      if (!current.productCode && !current.productName) return current;
+      const next = { ...current };
+      delete next.productCode;
+      delete next.productName;
+      return next;
+    });
+  }, [leadProductLoaded, leadProduct, leadProductMatch]);
+
   const getRetailLookupOptions = (field, currentValue = form[field]) => (
     withCurrentLookupValue(lookupOptions[field] || [], currentValue)
   );
@@ -1389,6 +1460,10 @@ export default function RetailLoanApplicationForm({
 
   const updateField = (name, value) => {
     const nextForm = { ...form, [name]: value };
+    if (name === 'productCode') {
+      const product = productOptions.find((option) => option.value === value);
+      if (product?.name) nextForm.productName = product.name;
+    }
     const changedFields = new Set([name]);
     if (name === 'moratoriumApplicable' && value === 'No') {
       Object.assign(nextForm, {
@@ -1610,14 +1685,14 @@ export default function RetailLoanApplicationForm({
         const customerForm = customerDetails.onboardingForm
           || customerDetails.formData
           || customerDetails;
-        const branch = firstCustomerValue(
-          customerDetails.branchName,
-          typeof customerDetails.branch === 'string' ? customerDetails.branch : '',
-          customerForm.branchName,
-          typeof customerForm.branch === 'string' ? customerForm.branch : '',
-          customer.branchName,
-          typeof customer.branch === 'string' ? customer.branch : '',
+        // The customer carries a branch ID; the application needs that branch's code.
+        const customerBranchId = firstCustomerValue(
+          customerDetails.branchId,
+          customerForm.branchId,
+          customer.branchId,
         );
+        const branch = branchOptions.find((option) => String(option.id) === customerBranchId)?.value
+          || firstCustomerValue(customerDetails.branchCode, customer.branchCode);
         const customerFields = {
           customerId: customerCode,
           ...nameFields,
@@ -1626,6 +1701,23 @@ export default function RetailLoanApplicationForm({
 
         setForm((current) => ({ ...current, ...customerFields }));
         setDirty(true);
+
+        // The customer API returns the product chosen on the customer's lead (personal.productCode/productDescription).
+        const personalDetails = customerDetails.personal || {};
+        const leadId = firstCustomerValue(personalDetails.leadId, customerDetails.leadId, customerForm.leadId);
+        const productCode = firstCustomerValue(personalDetails.productCode);
+        if (productCode) {
+          setLeadProduct({
+            status: 'loaded',
+            leadId,
+            code: productCode,
+            name: firstCustomerValue(personalDetails.productDescription) || productCode,
+          });
+        } else if (leadId) {
+          setLeadProduct({ status: 'error', leadId, message: 'The lead has no loan product type.' });
+        } else {
+          setLeadProduct({ status: 'none' });
+        }
         setSaveMessage('');
         setErrors((current) => {
           const next = { ...current };
@@ -1737,7 +1829,7 @@ export default function RetailLoanApplicationForm({
     };
 
     if (step === 0) {
-      putError('loanAccountNumber', validateCode(values.loanAccountNumber, 'Loan account number'));
+      putError('loanAccountNumber', validateCode(values.loanAccountNumber, 'Loan account number', { required: true }));
       putError('effectiveDate', validateDate(values.effectiveDate, 'Effective date', true));
       if (!String(values.customerId ?? '').trim()) next.customerId = 'Customer ID is required.';
       if (!hasRetailLookupValue('title', values.title)) next.title = 'Select a valid title.';
@@ -1746,7 +1838,7 @@ export default function RetailLoanApplicationForm({
       putError('lastName', validateText(values.lastName, 'Last name', { required: true, pattern: NAME_PATTERN }));
       putError('productCode', validateCode(values.productCode, 'Product code', { required: true }));
       putError('productName', validateText(values.productName, 'Product description', { required: true }));
-      putError('branch', validateText(values.branch, 'Branch', { minLength: 2, maxLength: 50 }));
+      putError('branch', validateText(values.branch, 'Branch', { required: true, minLength: 2, maxLength: 50 }));
       if (!hasRetailLookupValue('accountStatus', values.accountStatus)) next.accountStatus = 'Select a valid account status.';
       if (!hasRetailLookupValue('modeOfOperation', values.modeOfOperation)) next.modeOfOperation = 'Select a valid mode of operation.';
       putError('lastTransactionDate', validateDate(values.lastTransactionDate, 'Last transaction date'));
@@ -1866,7 +1958,7 @@ export default function RetailLoanApplicationForm({
 
     if (step === 5) {
       putError('securityId', validateCode(values.securityId, 'Security ID'));
-      putError('securityType', validateText(values.securityType, 'Security type'));
+      if (!hasRetailLookupValue('securityType', values.securityType)) next.securityType = 'Select a security type.';
       putError('securityEffectiveDate', validateDate(values.securityEffectiveDate, 'Security effective date', false));
       putError('assetType', validateText(values.assetType, 'Asset type'));
       putError('securityAmount', validateAmount(values.securityAmount, 'Security amount', false));
@@ -2190,14 +2282,23 @@ export default function RetailLoanApplicationForm({
                   <span>Unable to load dropdown values: {lookupsError}</span>
                 </div>
               )}
+              {masterDataError && (
+                <div className="retail-alert error" role="alert">
+                  <span>{masterDataError}</span>
+                </div>
+              )}
               {lookupsLoading && <div className="retail-alert" role="status">Loading dropdown values...</div>}
 
               {/* Step 0: Borrower Details */}
               {currentStep === 0 && (
                 <section className="retail-section-card retail-form-rows">
                   <div className="retail-grid four-column">
-                    {input('Loan Account No', 'loanAccountNumber', { maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
-                    {input('Branch', 'branch', { maxLength: 50, placeholder: 'Branch code or location' })}
+                    {input('Loan Account No', 'loanAccountNumber', { required: true, maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
+                    {input('Branch', 'branch', {
+                      required: true,
+                      options: withCurrentLookupValue(branchOptions, form.branch),
+                      placeholder: 'Select branch',
+                    })}
                     {input('Effective Date', 'effectiveDate', { type: 'date', required: true, readOnly: true })}
                   </div>
                   <div className="retail-grid borrower-details-grid">
@@ -2242,14 +2343,38 @@ export default function RetailLoanApplicationForm({
                     </div>
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Product Code', 'productCode', { required: true, maxLength: 30 })}
-                    {input('Product Description', 'productName', { required: true, maxLength: 50 })}
+                    {input('Product Code', 'productCode', {
+                      required: true,
+                      options: withCurrentLookupValue(productOptions, form.productCode),
+                      placeholder: productOptions.length ? 'Select loan product' : 'No loan products configured',
+                      disabled: leadProductLoaded || leadProduct?.status === 'loading',
+                    })}
+                    {input('Product Description', 'productName', {
+                      required: true,
+                      maxLength: 50,
+                      readOnly: leadProductLoaded,
+                    })}
                     {input('Account Status', 'accountStatus', {
                       className: 'column-four',
                       options: getRetailLookupOptions('accountStatus'),
                       required: true,
                     })}
                   </div>
+                  {leadProduct && !readOnly && (
+                    <p
+                      className={`retail-product-source${leadProductLoaded && !leadProductMatch ? ' warning' : ''}`}
+                      role={leadProductLoaded && !leadProductMatch ? 'alert' : 'status'}
+                    >
+                      {leadProduct.status === 'loading' && `Loading the loan product from lead ${leadProduct.leadId}...`}
+                      {leadProductLoaded && leadProductMatch
+                        && `Product taken from lead ${leadProduct.leadId} (${leadProduct.code} - ${leadProductMatch.name || leadProduct.name}).`}
+                      {leadProductLoaded && !leadProductMatch
+                        && `Product ${leadProduct.code} (${leadProduct.name}) comes from lead ${leadProduct.leadId}, but Product Management has no active loan product with code ${leadProduct.code}. Create it there with this code before saving.`}
+                      {leadProduct.status === 'none' && 'This customer is not linked to a lead. Select the loan product.'}
+                      {leadProduct.status === 'error'
+                        && `The product could not be read from lead ${leadProduct.leadId}: ${leadProduct.message} Select the loan product.`}
+                    </p>
+                  )}
                   <div className="retail-grid four-column">
                     {input('Mode of Operation', 'modeOfOperation', {
                       options: getRetailLookupOptions('modeOfOperation'),
@@ -2311,7 +2436,7 @@ export default function RetailLoanApplicationForm({
                             {[
                               ['nameType', getRetailLookupOptions('nameType', party.nameType), true],
                               ['relation', getRetailLookupOptions('relation', party.relation), true],
-                              ['customerNo', null, false],
+                              ['customerNo', null, true],
                               ['salutation', getRetailLookupOptions('title', party.salutation), true],
                               ['firstName', null, true],
                               ['middleName', null, false],
@@ -2620,6 +2745,7 @@ export default function RetailLoanApplicationForm({
                     {input('Security ID', 'securityId', { maxLength: 30, placeholder: 'e.g. SEC-101' })}
                     {input('Security Type', 'securityType', {
                       options: getRetailLookupOptions('securityType'),
+                      required: true,
                     })}
                     {input('Effective Date', 'securityEffectiveDate', { type: 'date', min: form.effectiveDate })}
                   </div>
@@ -3111,7 +3237,17 @@ export default function RetailLoanApplicationForm({
           color: #246e53 !important;
         }
 
-        .retail-alert.error {
+        .retail-product-source {
+          margin: -6px 0 12px;
+          color: #08644f;
+          font-size: 12px;
+        }
+
+        .retail-product-source.warning {
+          color: #b54708;
+        }
+
+                .retail-alert.error {
           border: 1px solid #f3d4d4 !important;
           background: #fff5f5 !important;
           color: #b42318 !important;

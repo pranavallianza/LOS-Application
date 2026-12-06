@@ -379,7 +379,7 @@ export default function LoanDashboardPage() {
         ))
         : [savedApplication, ...currentApplications];
     });
-    setApplicationSaveNotice('Application submitted successfully!');
+    setApplicationSaveNotice('Application updated successfully!');
     setPersistenceError('');
     setApplicationsError('');
     return savedApplication;
