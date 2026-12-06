@@ -503,9 +503,65 @@ export default function ProductManagementPage() {
         .pm-dop-view{box-sizing:border-box;width:min(720px,calc(100% - 42px))}
         .pm-dop-view .pm-dop-table th:last-child,.pm-dop-view .pm-dop-table td:last-child{width:auto;text-align:left;overflow-wrap:anywhere}
         @media(max-width:700px){.pm-dop-view{width:calc(100% - 28px)}}
+        .pm-wrap{max-width:1440px;padding:8px 26px 34px;color:#213547}
+        .pm-toolbar{margin:8px 0 18px}
+        .pm-search-group{max-width:560px}
+        .pm-search-group .pm-search{height:46px;border-color:#d7e1e9;border-radius:10px;background:#fff;box-shadow:0 2px 8px #18374808}
+        .pm-search-group .pm-search:focus-within{border-color:#6b91a8;box-shadow:0 0 0 4px #547b9417}
+        .pm-search input{font-size:13px}
+        .pm-add{min-height:44px;padding:0 17px;border-radius:9px;box-shadow:0 4px 12px #087e741f;font-size:13px}
+        .pm-list{border-color:#e0e8ef;border-radius:14px;box-shadow:0 8px 28px #1837480d}
+        .pm-list-head{min-height:62px;padding:17px 22px;background:linear-gradient(180deg,#fff,#fbfdff)}
+        .pm-list-head h2{color:#1d3b50;font-size:17px;letter-spacing:-.01em}
+        .pm-count{color:#6b7c8f;font-size:12px}
+        .pm-table{min-width:980px;table-layout:auto}
+        .pm-table th,.pm-table td{height:54px;padding:11px 16px;border-color:#edf1f5;font-size:12px}
+        .pm-table th{height:44px;background:#f5f8fb;color:#65768a;font-size:10px;letter-spacing:.045em}
+        .pm-table tbody tr{transition:background .15s ease}
+        .pm-table tbody tr:hover{background:#f7fafc}
+        .pm-table td{color:#405468}
+        .pm-table th:first-child,.pm-table td:first-child{width:145px}
+        .pm-table th:nth-child(2),.pm-table td:nth-child(2){width:190px}
+        .pm-table th:last-child,.pm-table td:last-child{width:132px}
+        .pm-code{color:#176e67!important;font-weight:750}
+        .pm-actions{gap:7px}
+        .pm-icon{width:34px;height:34px;border:1px solid #e4eaf0;border-radius:8px;background:#fff;color:#526b80}
+        .pm-icon:hover{border-color:#bfd2df;background:#f1f7fa;color:#176e67}
+        .pm-icon.danger:hover{border-color:#f0caca;background:#fff4f4;color:#b33737}
+        .pm-dialog{width:min(1120px,calc(100vw - 40px));max-height:min(92dvh,980px);border-color:#dce5ed;border-radius:18px;box-shadow:0 28px 90px #0f26334a}
+        .pm-dialog-head{padding:21px 28px;background:#fbfdff}
+        .pm-dialog-head h2{color:#1d3b50;font-size:20px;letter-spacing:-.02em}
+        .pm-dialog-head p{margin-top:5px;font-size:12px;line-height:1.45}
+        .pm-close{border-color:#e0e7ee;border-radius:9px;background:#fff}
+        .pm-form{padding:25px 28px}
+        .pm-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px}
+        .pm-field{gap:7px;color:#40566a;font-size:12px;font-weight:650}
+        .pm-field label{min-height:30px}
+        .pm-field em{color:#c04444}
+        .pm-field input,.pm-field select,.pm-dop-table input{height:42px;padding:0 12px;border:1px solid #d3dee7;border-radius:8px;background:#fff;color:#263b4d;font-size:13px;transition:border-color .15s,box-shadow .15s}
+        .pm-field input:focus,.pm-field select:focus,.pm-dop-table input:focus{border-color:#4f8e93;outline:0;box-shadow:0 0 0 3px #177e7a18}
+        .pm-field input[aria-invalid=true],.pm-field select[aria-invalid=true],.pm-dop-table input[aria-invalid=true]{border-color:#c64e4e;background:#fffafa}
+        .pm-tenure-control{grid-template-columns:minmax(0,1fr) 118px;gap:9px}
+        .pm-dop{margin-top:24px;padding:20px;border-color:#e0e8ef;border-radius:12px;background:#f9fbfd}
+        .pm-dop-heading h3,.pm-dop-view h3{color:#24465b;font-size:15px}
+        .pm-dop-heading p{color:#6c7d8f;font-size:12px}
+        .pm-dop-add{min-height:38px;padding:0 13px;border-color:#cbdce3;border-radius:8px;background:#fff;color:#176e67;font-size:12px;cursor:pointer}
+        .pm-dop-table-wrap{border-color:#e0e8ef;border-radius:9px;background:#fff}
+        .pm-dop-table th,.pm-dop-table td{padding:10px 12px;border-color:#edf1f5;color:#405468;font-size:12px}
+        .pm-dop-table th{background:#f4f7fa;color:#66788c;font-size:10px;letter-spacing:.04em}
+        .pm-dop-table input{min-width:100px}
+        .pm-dop-remove{width:34px;height:34px;border-radius:8px}
+        .pm-dialog-actions{position:sticky;bottom:0;z-index:1;padding:14px 28px;border-color:#e8edf2;background:#fff}
+        .pm-btn{min-height:40px;border-color:#d6e0e8;border-radius:8px;font-size:12px}
+        .pm-submit{border-color:#147d78;background:#147d78}
+        .pm-status{border-radius:9px}
+        @media(max-width:900px){.pm-wrap{padding-right:20px;padding-left:20px}.pm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:span 1}}
+        @media(max-width:700px){.pm-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px}.pm-dialog-head{padding:17px 19px}.pm-form{padding:20px}.pm-dialog-actions{padding:12px 20px}.pm-dop{padding:15px}}
+        @media(max-width:540px){.pm-wrap{padding:4px 14px 24px}.pm-toolbar{gap:10px}.pm-search-group{max-width:none}.pm-list-head{padding:15px}.pm-table{min-width:0}.pm-table th:first-child,.pm-table td:first-child,.pm-table th:nth-child(2),.pm-table td:nth-child(2){width:100%}.pm-table td{min-height:39px}.pm-table td:before{color:#74869a}.pm-grid{grid-template-columns:1fr;gap:14px}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:auto}.pm-field label{min-height:0}.pm-dop-heading{align-items:flex-start;flex-direction:column}.pm-dop-add{width:100%}.pm-tenure-control{grid-template-columns:minmax(0,1fr) 104px}.pm-form{padding:17px 16px}.pm-dialog-actions{padding:12px 16px}}
+        @media(prefers-reduced-motion:reduce){.pm-table tbody tr{transition:none}}
       `}</style>
       <main className="pm-wrap">
-        <PageHeader title="Product  Master" description="Set effective-dated interest tiers by loan product and tenure." marquee />
+        <PageHeader title="Loan Product " description="Configure product terms, repayment rules, pricing, and sanction authority." marquee />
         <div className="pm-toolbar">
           <div className="pm-search-group">
             <label className="pm-search" htmlFor="pm-search"><Search size={16} aria-hidden="true" /><input id="pm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product code or name" /></label>
@@ -560,7 +616,7 @@ export default function ProductManagementPage() {
       {dialog?.type === 'form' && (
         <div className="pm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setDialog(null); }}>
           <section className="pm-dialog" role="dialog" aria-modal="true" aria-labelledby="pm-dialog-title">
-            <header className="pm-dialog-head"><div><h2 id="pm-dialog-title">{dialog.product ? 'Edit product' : 'Add new product'}</h2></div><button type="button" className="pm-close" onClick={() => setDialog(null)} disabled={saving} aria-label="Close form"><X size={18} /></button></header>
+            <header className="pm-dialog-head"><div><h2 id="pm-dialog-title">{dialog.product ? 'Edit loan product' : 'Create loan product'}</h2><p>Set product terms and approval rules. Required fields are marked with an asterisk.</p></div><button type="button" className="pm-close" onClick={() => setDialog(null)} disabled={saving} aria-label="Close form"><X size={18} /></button></header>
             {status?.type === 'error' && <div className="pm-status error" role="alert">{status.text}</div>}
             <form className="pm-form" onSubmit={submit} noValidate>
               <div className="pm-grid">
