@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { Briefcase, FileText, Home, User, Users, Wallet } from 'lucide-react';
-import AppShell from '../../../components/AppShell';
-import LeadDatePicker from '../../../components/LeadDatePicker';
+import AppShell from '../../components/AppShell';
+import LeadDatePicker from '../../components/LeadDatePicker';
 
 const customerFields = [
   { label: 'Lead ID', name: 'leadId' },

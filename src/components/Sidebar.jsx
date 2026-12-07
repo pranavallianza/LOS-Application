@@ -46,7 +46,7 @@ const NAV = [
       {
         label: "Sanction",
         icon: ShieldCheck,
-        href: "/customer_management/sanction",
+        href: "/sanction",
       },
       { label: "Retail Loan Application", icon: FilePlus2, href: "/loan_application" },
       {
