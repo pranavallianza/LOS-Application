@@ -120,7 +120,8 @@ function normalizeApplication(application, fallbackForm = {}) {
     productName: record.productName ?? record.product ?? form.productName,
     amount: record.amount ?? record.loanAmount ?? form.loanAmount,
     applicationDate: record.applicationDate ?? record.createdAt ?? form.applicationDate ?? form.effectiveDate,
-    status: record.status ?? record.applicationStatus ?? form.status,
+    // The retail loan API returns the application status as accountStatus.
+    status: record.status ?? record.applicationStatus ?? record.accountStatus ?? form.status ?? form.accountStatus,
     branch: record.branch ?? record.branchName ?? form.branch ?? form.branchName,
     retailLoanForm: form,
   };

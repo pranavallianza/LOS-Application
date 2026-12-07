@@ -30,10 +30,14 @@ import {
 import { getBankBranches } from '../../../services/bank_branch';
 import {
   createIndividualCustomer,
+  deleteIndividualCustomerDocument,
   getIndividualCustomer,
+  getIndividualCustomerDocumentFile,
   getIndividualCustomerDocuments,
-  getIndividualCustomers,
+  replaceIndividualCustomerDocument,
+  submitIndividualCustomer,
   updateIndividualCustomer,
+  uploadIndividualCustomerDocument,
 } from '../../../services/individual_customer_onboarding.js';
 import { getLookupTypes } from '../../../services/lookups.js';
 import {
@@ -56,19 +60,53 @@ function getCustomerCode(customer) {
     ?? '';
 }
 
+// The customer API returns saved lookup fields as { code, name }, but the form's dropdowns
+// hold the display name. Only objects with exactly these keys are converted, so file
+// objects (which also have a "name") are left alone.
+function toLookupFormValue(value) {
+  if (
+    value
+    && typeof value === 'object'
+    && !Array.isArray(value)
+    && 'code' in value
+    && Object.keys(value).every((key) => key === 'code' || key === 'name')
+  ) {
+    return value.name ?? value.code ?? '';
+  }
+  return value;
+}
+
+function flattenLookupValues(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return record;
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, toLookupFormValue(value)]),
+  );
+}
+
+// Saved PAN / Aadhaar / CKYC / account numbers come back masked (e.g. "ABCDE****F").
+// The backend keeps the stored value when a masked one is sent back on update,
+// so masked values skip the format checks (same rule as CustomerCryptoService.isMasked).
+function isMaskedValue(value) {
+  return String(value ?? '').includes('*');
+}
+
+function flattenLookupList(list) {
+  return Array.isArray(list) ? list.map(flattenLookupValues) : list;
+}
+
 function getCustomerFormData(customer) {
   const savedForm = customer.onboardingForm && typeof customer.onboardingForm === 'object'
     ? customer.onboardingForm
     : customer.formData && typeof customer.formData === 'object'
       ? customer.formData
       : customer;
-  const personal = savedForm.personal || {};
+  const personal = flattenLookupValues(savedForm.personal || {});
   const identity = savedForm.identity || {};
-  const family = savedForm.family || {};
-  const address = savedForm.address || {};
-  const employment = savedForm.employment || {};
-  const income = savedForm.income || {};
-  const bank = savedForm.bank || {};
+  const family = flattenLookupValues(savedForm.family || {});
+  const address = flattenLookupValues(savedForm.address || {});
+  const employment = flattenLookupValues(savedForm.employment || {});
+  const income = flattenLookupValues(savedForm.income || {});
+  const bank = flattenLookupValues(savedForm.bank || {});
 
   return {
     ...savedForm,
@@ -110,7 +148,7 @@ function getCustomerFormData(customer) {
     landMark: address.landmark ?? savedForm.landMark ?? '',
     city: address.city ?? savedForm.city ?? '',
     state: address.state ?? savedForm.state ?? '',
-    pinCode: address.pinCode ?? savedForm.pinCode ?? '',
+    pinCode: address.pincode ?? address.pinCode ?? savedForm.pinCode ?? '',
     employmentType: employment.employmentType ?? savedForm.employmentType ?? '',
     employerType: employment.employerType ?? savedForm.employerType ?? '',
     loanCategory: employment.loanCategory ?? savedForm.loanCategory ?? 'Retail',
@@ -137,10 +175,10 @@ function getCustomerFormData(customer) {
     bankAccountNo: bank.accountNumber ?? savedForm.bankAccountNo ?? '',
     bankAccountType: bank.accountType ?? savedForm.bankAccountType ?? '',
     bankAccountStatus: bank.accountStatus ?? savedForm.bankAccountStatus ?? '',
-    previousEmployment: savedForm.previousEmployment ?? employment.previousEmployment,
-    taxReturns: savedForm.taxReturns ?? income.taxReturns,
-    loanHistory: savedForm.loanHistory,
-    references: savedForm.references,
+    previousEmployment: flattenLookupList(savedForm.previousEmployment ?? employment.previousEmployment),
+    taxReturns: flattenLookupList(savedForm.taxReturns ?? income.taxReturns),
+    loanHistory: flattenLookupList(savedForm.loanHistory),
+    references: flattenLookupList(savedForm.references),
     documents: savedForm.documents,
   };
 }
@@ -178,11 +216,14 @@ const CUSTOMER_LOOKUP_FIELDS = [
   ['spouseTitle', 'Title'],
   ['residentialStatus', 'Residential Status'],
   ['residentialType', 'Residential Type'],
+  ['state', 'State'],
   ['employmentType', 'Employment Type'],
   ['employerType', 'Employer Type'],
   ['listedStatus', 'Listed Status'],
   ['riskCategory', 'Risk Category'],
   ['incomeTaxFilerStatus', 'Income Tax Filer Status'],
+  ['bankAccountType', 'Bank Account Type'],
+  ['bankAccountStatus', 'Bank Account Status'],
 ];
 
 const CUSTOMER_LOOKUP_FIELDS_SENT_AS_NAMES = new Set(['customerType', 'kycStatus']);
@@ -474,6 +515,38 @@ const createDocument = (name, required = false) => ({
 });
 
 const createDocuments = () => [createDocument('')];
+
+// A document already stored by the backend. "file" holds only its metadata (not a Blob);
+// "savedState" is what the backend has, so edits to name/expiry/remarks can be detected.
+const toSavedDocumentRow = (document) => {
+  const name = document.documentType && typeof document.documentType === 'object'
+    ? document.documentType.name ?? document.documentType.code ?? ''
+    : document.documentType ?? '';
+  const expiryDate = document.expiryDate ?? '';
+  const remarks = document.remarks ?? '';
+  return {
+    documentId: document.id,
+    name,
+    required: false,
+    file: {
+      name: document.originalFileName || 'document',
+      type: document.contentType || '',
+      size: document.fileSizeBytes ?? 0,
+    },
+    expiryDate,
+    remarks,
+    savedState: { name, expiryDate, remarks },
+  };
+};
+
+const hasNewDocumentFile = (row) => typeof Blob !== 'undefined' && row.file instanceof Blob;
+
+const isSavedDocumentChanged = (row) => Boolean(row.documentId) && (
+  hasNewDocumentFile(row)
+  || row.name !== row.savedState?.name
+  || (row.expiryDate || '') !== (row.savedState?.expiryDate || '')
+  || (row.remarks || '') !== (row.savedState?.remarks || '')
+);
 
 const createTaxReturns = () => {
   const now = new Date();
@@ -812,10 +885,11 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       errors.title = 'Select a valid title.';
     }
 
-    required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
-    required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
+    // Spouse details are required only for a married customer, as the customer API enforces.
     if (values.maritalStatus === 'Married') {
       required('spouseTitle', values.spouseTitle, "Spouse's title is required.");
+      required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
+      required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
     }
     required('mobileNo', values.mobileNo, 'Mobile number is required.');
 
@@ -831,18 +905,18 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
 
     required('panCard', values.panCard, 'PAN number is required.');
 
-    if (values.panCard && !PAN_REGEX.test(values.panCard)) {
+    if (values.panCard && !isMaskedValue(values.panCard) && !PAN_REGEX.test(values.panCard)) {
       errors.panCard =
         'Enter a valid PAN number in the format ABCDE1234F.';
     }
 
     required('aadhaarNumber', values.aadhaarNumber, 'Aadhaar number is required.');
-    if (values.aadhaarNumber && !AADHAAR_REGEX.test(values.aadhaarNumber)) {
+    if (values.aadhaarNumber && !isMaskedValue(values.aadhaarNumber) && !AADHAAR_REGEX.test(values.aadhaarNumber)) {
       errors.aadhaarNumber = 'Aadhaar number must contain 12 digits.';
     }
 
     required('kycRegn', values.kycRegn, 'CKYC registration number is required.');
-    if (values.kycRegn && !CKYC_REGEX.test(values.kycRegn)) {
+    if (values.kycRegn && !isMaskedValue(values.kycRegn) && !CKYC_REGEX.test(values.kycRegn)) {
       errors.kycRegn = 'CKYC registration number must contain 14 digits.';
     }
 
@@ -1028,7 +1102,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       values.bankAccountNo,
       'Bank account number is required.'
     );
-    if (values.bankAccountNo && !/^\d{9,18}$/.test(values.bankAccountNo)) {
+    if (values.bankAccountNo && !isMaskedValue(values.bankAccountNo) && !/^\d{9,18}$/.test(values.bankAccountNo)) {
       errors.bankAccountNo = 'Bank account number must contain 9 to 18 digits.';
     }
     required('riskCategory', values.riskCategory, 'Select a risk category.');
@@ -1072,7 +1146,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
         errors[`documents.${index}.remarks`] = 'Remarks contain unsupported characters.';
       }
 
-      if (document.file) {
+      if (hasNewDocumentFile(document)) {
         const fileError = getFileError(document.file);
         if (fileError) errors[`documents.${index}.file`] = fileError;
       }
@@ -1372,6 +1446,8 @@ export default function LoanApplicationPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [customerId, setCustomerId] = useState('');
+  // New customers start as DRAFT on the API; only drafts are submitted on "Save and Finish".
+  const [onboardingStatus, setOnboardingStatus] = useState('DRAFT');
   const [isInitialized, setIsInitialized] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
@@ -1390,7 +1466,9 @@ export default function LoanApplicationPage() {
   const [branchesLoading, setBranchesLoading] = useState(true);
   const [customerDocumentsLoading, setCustomerDocumentsLoading] = useState(false);
   const [customerDocumentsError, setCustomerDocumentsError] = useState('');
-  const [documentsLoadedLeadId, setDocumentsLoadedLeadId] = useState('');
+  const [documentsLoadedCustomerId, setDocumentsLoadedCustomerId] = useState('');
+  const [removedDocumentIds, setRemovedDocumentIds] = useState([]);
+  const [openingDocumentIndex, setOpeningDocumentIndex] = useState(null);
 
   const openLeadPicker = async () => {
     setLeadSearch('');
@@ -1486,63 +1564,43 @@ export default function LoanApplicationPage() {
       : bankBranches.find((branch) =>
         String(branch.branchName || '').toLowerCase() === String(form.branch || '').toLowerCase(),
       );
-    if (selectedBranch?.branchName && selectedBranch.branchName !== form.branch) {
+    // A lead carries only the branch name, so also fill branchId when the name already matches.
+    if (selectedBranch?.branchName && (
+      selectedBranch.branchName !== form.branch || String(selectedBranch.id) !== String(form.branchId)
+    )) {
       setForm((previous) => previous.branchId === form.branchId
         ? { ...previous, branchId: String(selectedBranch.id), branch: selectedBranch.branchName }
         : previous);
     }
   }, [bankBranches, form.branchId, form.branch]);
 
+  // Saved documents come from the documents API (not the customer record), keyed by customer code.
   useEffect(() => {
-    const leadId = String(form.leadId || '').trim();
-    if (currentStep !== 6 || !leadId || documentsLoadedLeadId === leadId) return undefined;
+    const customerCode = String(customerId || '').trim();
+    if (currentStep !== 6 || !customerCode || documentsLoadedCustomerId === customerCode) return undefined;
 
     let active = true;
     setCustomerDocumentsLoading(true);
     setCustomerDocumentsError('');
 
-    const loadDocuments = async () => {
-      const customers = await getIndividualCustomers();
-      const customer = customers.find((item) => {
-        const customerLeadId =
-          item.leadId ?? item.leadID ?? item.lead_id ?? item.lead?.leadId ?? '';
-        return String(customerLeadId).trim() === leadId;
-      });
-      if (!customer) {
-        throw new Error(`No customer was found for lead ${leadId}.`);
-      }
-
-      const customerCode =
-        customer.customerCode ?? customer.customer_code ?? customer.code ?? '';
-      if (!customerCode) {
-        throw new Error(`The customer record for lead ${leadId} has no customer code.`);
-      }
-
-      const documents = await getIndividualCustomerDocuments(customerCode);
-      if (!active) return;
-      setForm((previous) => ({
-        ...previous,
-        documents: documents.map((document) => ({
-          name: document.documentName
-            ?? document.documentTypeName
-            ?? document.documentType
-            ?? document.name
-            ?? document.type
-            ?? '',
-          required: Boolean(document.required),
-          file: null,
-          expiryDate: document.expiryDate ?? document.expiry_date ?? '',
-          remarks: document.remarks ?? '',
-        })),
-      }));
-      setDocumentsLoadedLeadId(leadId);
-    };
-
-    loadDocuments()
+    getIndividualCustomerDocuments(customerCode)
+      .then((documents) => {
+        if (!active) return;
+        setForm((previous) => {
+          // Keep rows the user already started in this session (a chosen file or a picked name).
+          const pendingRows = previous.documents.filter(
+            (row) => !row.documentId && (hasNewDocumentFile(row) || row.name),
+          );
+          const rows = [...documents.map(toSavedDocumentRow), ...pendingRows];
+          return { ...previous, documents: rows.length ? rows : createDocuments() };
+        });
+        setRemovedDocumentIds([]);
+        setDocumentsLoadedCustomerId(customerCode);
+      })
       .catch((error) => {
         if (active) {
           setCustomerDocumentsError(
-            error instanceof Error ? error.message : 'Unable to load customer documents.',
+            error instanceof Error ? `Saved documents could not be loaded: ${error.message}` : 'Saved documents could not be loaded.',
           );
         }
       })
@@ -1553,7 +1611,7 @@ export default function LoanApplicationPage() {
     return () => {
       active = false;
     };
-  }, [currentStep, form.leadId, documentsLoadedLeadId]);
+  }, [currentStep, customerId, documentsLoadedCustomerId]);
 
   useEffect(() => {
     if (!submissionSuccess) return undefined;
@@ -1631,6 +1689,7 @@ export default function LoanApplicationPage() {
         const customerCode = getCustomerCode(customer) || requestedCustomerId;
 
         setCustomerId(String(customerCode));
+        setOnboardingStatus(String(customer.onboardingStatus || 'DRAFT').toUpperCase());
         setForm({
           ...createInitialForm(),
           ...savedForm,
@@ -1745,6 +1804,8 @@ export default function LoanApplicationPage() {
       if (field === 'title' && mappedGender) delete errors.gender;
       if (field === 'maritalStatus' && sanitizedValue !== 'Married') {
         delete errors.spouseTitle;
+        delete errors.spouseFirstName;
+        delete errors.spouseLastName;
       }
       return { ...previous, [currentStep]: errors };
     });
@@ -1917,6 +1978,61 @@ export default function LoanApplicationPage() {
         setCustomerId(savedCustomerCode);
       }
 
+      if (isLastStep) {
+        // Documents are not part of the JSON save: they go through the documents API one by one.
+        // Each success is written back into the form at once, so a retry after a failure does not repeat it.
+        for (const documentId of removedDocumentIds) {
+          try {
+            await deleteIndividualCustomerDocument(savedCustomerCode, documentId);
+          } catch (error) {
+            throw new Error(`A removed document could not be deleted. ${error instanceof Error ? error.message : ''}`.trim());
+          }
+          setRemovedDocumentIds((previous) => previous.filter((id) => id !== documentId));
+        }
+
+        for (const row of form.documents) {
+          const isNew = !row.documentId && hasNewDocumentFile(row);
+          if (!isNew && !isSavedDocumentChanged(row)) continue;
+          const label = row.name || row.file?.name || 'document';
+          const details = {
+            documentTypeCode: row.name ? getLookupValueCode(lookupTypes, 'Document Name', row.name) : '',
+            expiryDate: row.expiryDate,
+            remarks: row.remarks ?? '',
+          };
+          let saved;
+          try {
+            if (isNew) {
+              saved = await uploadIndividualCustomerDocument(savedCustomerCode, { ...details, file: row.file });
+            } else {
+              // The backend only changes a saved document by replacing its file, so re-send
+              // the stored file when only the name, expiry date or remarks changed.
+              const file = hasNewDocumentFile(row)
+                ? row.file
+                : await getIndividualCustomerDocumentFile(savedCustomerCode, row.documentId, row.file?.name);
+              saved = await replaceIndividualCustomerDocument(savedCustomerCode, row.documentId, { ...details, file });
+            }
+          } catch (error) {
+            throw new Error(`Document "${label}" could not be saved. ${error instanceof Error ? error.message : ''}`.trim());
+          }
+
+          const savedDocument = saved?.data ?? saved;
+          const replacedIds = new Set((savedDocument?.replacedDocumentIds || []).map(String));
+          setForm((previous) => ({
+            ...previous,
+            documents: previous.documents
+              .map((item) => (item === row ? toSavedDocumentRow(savedDocument) : item))
+              // The backend may retire other files of the same type; drop rows that no longer exist.
+              .filter((item) => !item.documentId || !replacedIds.has(String(item.documentId))
+                || String(item.documentId) === String(savedDocument?.id)),
+          }));
+        }
+
+        if (onboardingStatus === 'DRAFT') {
+          await submitIndividualCustomer(savedCustomerCode);
+          setOnboardingStatus('COMPLETED');
+        }
+      }
+
       let cacheWarning = '';
       try {
         const records = readCustomerRecords();
@@ -1960,23 +2076,32 @@ export default function LoanApplicationPage() {
     }
   };
 
-  const openDocument = (file) => {
-    if (!file) return;
-    if (!(file instanceof Blob)) {
-      window.alert('The original file is not available in this browser session. Upload it again to preview.');
-      return;
+  // A newly chosen file is used as is; a saved document is fetched from the backend.
+  const getDocumentRowFile = async (row, index) => {
+    if (hasNewDocumentFile(row)) return row.file;
+    if (!row.documentId || !customerId) return null;
+    setOpeningDocumentIndex(index);
+    try {
+      return await getIndividualCustomerDocumentFile(customerId, row.documentId, row.file?.name);
+    } catch (error) {
+      setCustomerDocumentsError(error instanceof Error ? error.message : 'The document could not be opened.');
+      return null;
+    } finally {
+      setOpeningDocumentIndex(null);
     }
+  };
+
+  const openDocument = async (row, index) => {
+    const file = await getDocumentRowFile(row, index);
+    if (!file) return;
 
     const fileUrl = URL.createObjectURL(file);
     setDocumentPreview({ file, url: fileUrl });
   };
 
-  const downloadDocument = (file) => {
+  const downloadDocument = async (row, index) => {
+    const file = await getDocumentRowFile(row, index);
     if (!file) return;
-    if (!(file instanceof Blob)) {
-      window.alert('The original file is not available in this browser session. Upload it again to download.');
-      return;
-    }
 
     const fileUrl = URL.createObjectURL(file);
     const link = document.createElement('a');
@@ -1992,6 +2117,11 @@ export default function LoanApplicationPage() {
   };
 
   const removeDocument = (index) => {
+    // Saved documents are deleted from the backend on Save and Finish.
+    const savedDocumentId = form.documents[index]?.documentId;
+    if (savedDocumentId) {
+      setRemovedDocumentIds((previous) => [...previous, savedDocumentId]);
+    }
     setForm((previous) => ({
       ...previous,
       documents: previous.documents.filter(
@@ -2027,6 +2157,52 @@ export default function LoanApplicationPage() {
     }));
   };
 
+  // Rendered by both the loading screen and the main form, so View works on every step.
+  const documentPreviewLayer = (
+    <>
+      <style>{`
+          .document-saved-note{display:block;margin-top:4px;color:#08644f;font-size:11px}
+          .customer-document-preview-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(16,35,39,.62)}
+          .customer-document-preview{display:flex;width:min(900px,100%);height:min(760px,90vh);flex-direction:column;overflow:hidden;border-radius:12px;background:#fff;box-shadow:0 20px 60px #10232755}
+          .customer-document-preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e3ebeb}
+          .customer-document-preview-header h2{margin:0;color:#23474c;font-size:15px;overflow-wrap:anywhere}
+          .customer-document-preview-content{display:grid;flex:1;min-height:0;place-items:center;overflow:auto;padding:16px;background:#f5f8f8}
+          .customer-document-preview-content img{display:block;max-width:100%;max-height:100%;object-fit:contain}
+          .customer-document-preview-content iframe{width:100%;height:100%;border:0;background:#fff}
+          .customer-document-preview-footer{display:flex;justify-content:flex-end;padding:10px 16px;border-top:1px solid #e3ebeb}
+      `}</style>
+      {documentPreview && (
+        <div
+          className="customer-document-preview-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setDocumentPreview(null);
+          }}
+        >
+          <section className="customer-document-preview" role="dialog" aria-modal="true" aria-label={`Preview ${documentPreview.file.name}`}>
+            <header className="customer-document-preview-header">
+              <h2>{documentPreview.file.name}</h2>
+              <button className="icon-button" type="button" onClick={() => setDocumentPreview(null)} aria-label="Close document preview">
+                <X size={18} />
+              </button>
+            </header>
+            <div className="customer-document-preview-content">
+              {documentPreview.file.type.startsWith('image/') ? (
+                <img src={documentPreview.url} alt={documentPreview.file.name} />
+              ) : documentPreview.file.type === 'application/pdf' || documentPreview.file.name.toLowerCase().endsWith('.pdf') ? (
+                <iframe src={documentPreview.url} title={`Preview ${documentPreview.file.name}`} />
+              ) : (
+                <p>Preview is not available for this file type. Use Download to view the document.</p>
+              )}
+            </div>
+            <footer className="customer-document-preview-footer">
+              <button type="button" className="secondary-button" onClick={() => setDocumentPreview(null)}>Back to documents</button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </>
+  );
+
   if (!isInitialized || loadError) {
     return (
       <AppShell title={isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}>
@@ -2050,44 +2226,8 @@ export default function LoanApplicationPage() {
           .customer-onboarding-notice-success{border-color:#c9e6d6;background:#f1fbf5;color:#25613d}
           .customer-onboarding-notice-error{border-color:#efcaca;background:#fff5f5;color:#8f2d2d}
           .customer-onboarding-notice span{font-size:12px}
-          .customer-document-preview-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(16,35,39,.62)}
-          .customer-document-preview{display:flex;width:min(900px,100%);height:min(760px,90vh);flex-direction:column;overflow:hidden;border-radius:12px;background:#fff;box-shadow:0 20px 60px #10232755}
-          .customer-document-preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #e3ebeb}
-          .customer-document-preview-header h2{margin:0;color:#23474c;font-size:15px;overflow-wrap:anywhere}
-          .customer-document-preview-content{display:grid;flex:1;min-height:0;place-items:center;overflow:auto;padding:16px;background:#f5f8f8}
-          .customer-document-preview-content img{display:block;max-width:100%;max-height:100%;object-fit:contain}
-          .customer-document-preview-content iframe{width:100%;height:100%;border:0;background:#fff}
-          .customer-document-preview-footer{display:flex;justify-content:flex-end;padding:10px 16px;border-top:1px solid #e3ebeb}
         `}</style>
-        {documentPreview && (
-          <div
-            className="customer-document-preview-backdrop"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setDocumentPreview(null);
-            }}
-          >
-            <section className="customer-document-preview" role="dialog" aria-modal="true" aria-label={`Preview ${documentPreview.file.name}`}>
-              <header className="customer-document-preview-header">
-                <h2>{documentPreview.file.name}</h2>
-                <button className="icon-button" type="button" onClick={() => setDocumentPreview(null)} aria-label="Close document preview">
-                  <X size={18} />
-                </button>
-              </header>
-              <div className="customer-document-preview-content">
-                {documentPreview.file.type.startsWith('image/') ? (
-                  <img src={documentPreview.url} alt={documentPreview.file.name} />
-                ) : documentPreview.file.type === 'application/pdf' || documentPreview.file.name.toLowerCase().endsWith('.pdf') ? (
-                  <iframe src={documentPreview.url} title={`Preview ${documentPreview.file.name}`} />
-                ) : (
-                  <p>Preview is not available for this file type. Use Download to view the document.</p>
-                )}
-              </div>
-              <footer className="customer-document-preview-footer">
-                <button type="button" className="secondary-button" onClick={() => setDocumentPreview(null)}>Back to documents</button>
-              </footer>
-            </section>
-          </div>
-        )}
+        {documentPreviewLayer}
       </AppShell>
     );
   }
@@ -2392,7 +2532,7 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.spouseTitle}
                 />
                 <Field
-                  label="Spouse First Name *"
+                  label={form.maritalStatus === 'Married' ? 'Spouse First Name *' : 'Spouse First Name'}
                   value={form.spouseFirstName}
                   onChange={(value) => updateField('spouseFirstName', value)}
                   maxLength={NAME_MAX_LENGTH}
@@ -2406,7 +2546,7 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.spouseMiddleName}
                 />
                 <Field
-                  label="Spouse Last Name *"
+                  label={form.maritalStatus === 'Married' ? 'Spouse Last Name *' : 'Spouse Last Name'}
                   value={form.spouseLastName}
                   onChange={(value) => updateField('spouseLastName', value)}
                   maxLength={NAME_MAX_LENGTH}
@@ -2573,30 +2713,8 @@ export default function LoanApplicationPage() {
                   label="State *"
                   value={form.state}
                   onChange={(value) => updateField('state', value)}
-                  options={[
-                    'Andhra Pradesh',
-                    'Assam',
-                    'Bihar',
-                    'Chhattisgarh',
-                    'Delhi',
-                    'Goa',
-                    'Gujarat',
-                    'Haryana',
-                    'Himachal Pradesh',
-                    'Jharkhand',
-                    'Karnataka',
-                    'Kerala',
-                    'Madhya Pradesh',
-                    'Maharashtra',
-                    'Odisha',
-                    'Punjab',
-                    'Rajasthan',
-                    'Tamil Nadu',
-                    'Telangana',
-                    'Uttar Pradesh',
-                    'Uttarakhand',
-                    'West Bengal'
-                  ]}
+                  options={getLookupOptions(lookupTypes, 'State')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'State')}
                   error={currentStepErrors.state}
                 />
 
@@ -3011,15 +3129,19 @@ export default function LoanApplicationPage() {
                     maxLength={18}
                     error={currentStepErrors.bankAccountNo}
                   />
-                  <Field
+                  <SelectField
                     label="A/C Type"
                     value={form.bankAccountType}
                     onChange={(value) => updateField('bankAccountType', value)}
+                    options={getLookupOptions(lookupTypes, 'Bank Account Type')}
+                    placeholder={getLookupPlaceholder(lookupTypes, 'Bank Account Type')}
                   />
-                  <Field
+                  <SelectField
                     label="A/C Status"
                     value={form.bankAccountStatus}
                     onChange={(value) => updateField('bankAccountStatus', value)}
+                    options={getLookupOptions(lookupTypes, 'Bank Account Status')}
+                    placeholder={getLookupPlaceholder(lookupTypes, 'Bank Account Status')}
                   />
                 </div>
               </section>
@@ -3095,7 +3217,6 @@ export default function LoanApplicationPage() {
           {/* Step 7: Document Details */}
           {currentStep === 6 && (
             <div className="loan-form-section">
-              {!form.leadId && <p role="status">Enter a Lead ID to load existing customer documents.</p>}
               {customerDocumentsLoading && <p role="status">Loading customer documents...</p>}
               {customerDocumentsError && <p role="alert">{customerDocumentsError}</p>}
               <div className="loan-data-table-wrap document-table-wrap">
@@ -3173,6 +3294,9 @@ export default function LoanApplicationPage() {
                               />
                               <span>{row.file?.name || 'Upload'}</span>
                             </label>
+                            {row.documentId && !hasNewDocumentFile(row) && (
+                              <small className="document-saved-note">Saved. Choose a file to replace it.</small>
+                            )}
                             <FieldError message={fileError} />
                           </td>
 
@@ -3216,8 +3340,8 @@ export default function LoanApplicationPage() {
                               <button
                                 type="button"
                                 className="loan-inline-button"
-                                onClick={() => openDocument(row.file)}
-                                disabled={!row.file}
+                                onClick={() => openDocument(row, index)}
+                                disabled={!row.file || openingDocumentIndex === index}
                                 aria-label={`View ${row.name || 'document'}`}
                                 title={
                                   row.file
@@ -3231,8 +3355,8 @@ export default function LoanApplicationPage() {
                               <button
                                 type="button"
                                 className="loan-inline-button"
-                                onClick={() => downloadDocument(row.file)}
-                                disabled={!row.file}
+                                onClick={() => downloadDocument(row, index)}
+                                disabled={!row.file || openingDocumentIndex === index}
                                 aria-label={`Download ${row.name || 'document'}`}
                                 title={
                                   row.file
@@ -3621,6 +3745,7 @@ export default function LoanApplicationPage() {
           </section>
         </div>
       )}
+      {documentPreviewLayer}
     </AppShell>
   );
 }

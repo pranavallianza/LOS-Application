@@ -206,8 +206,17 @@ export async function assessLoanEligibility(assessment) {
     );
   }
 
+  const getData = getResponse.data?.data ?? getResponse.data;
   return {
     assessmentId,
-    result: getResponse.data?.data ?? getResponse.data
+    // The per-ratio statuses (ratios) and warnings come only with the assess response,
+    // so keep them when the stored assessment does not return them.
+    result: getData && typeof getData === 'object'
+      ? {
+        ...getData,
+        ratios: getData.ratios ?? postData?.ratios,
+        warnings: getData.warnings ?? postData?.warnings
+      }
+      : getData
   };
 }

@@ -6,7 +6,12 @@ import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
 import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
-import { getRetailLead, getRetailLookups, updateRetailLead } from '../../services/retail_lead_management';
+import {
+  getLoanProductTypeLabel,
+  getRetailLead,
+  loadLoanProductTypeNames,
+  updateRetailLead,
+} from '../../services/retail_lead_management';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -328,8 +333,13 @@ function leadStatusToken(status) {
   return String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// Leads store the Loan Product Type lookup code; compare and display its name.
+function getLeadProductLabel(lead) {
+  return getLoanProductTypeLabel(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name'));
+}
+
 function getLeadProduct(lead) {
-  const value = String(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '').trim();
+  const value = String(getLeadProductLabel(lead) || '').trim();
   const exactMatch = LOAN_PRODUCTS.find(product => product.toLowerCase() === value.toLowerCase());
   if (exactMatch) return exactMatch;
   if (/personal/i.test(value)) return 'Personal loan';
@@ -358,6 +368,28 @@ function firstValue(source, ...keys) {
     }
   }
   return null;
+}
+
+/** Status of one ratio (FOIR, DTI, LTV, CIBIL_SCORE) from the backend's ratios list, set by the rule engine. */
+function ratioStatus(ratios, code) {
+  if (!Array.isArray(ratios)) return null;
+  const ratio = ratios.find(item => String(item?.code ?? '').toUpperCase() === code);
+  return ratio?.status || null;
+}
+
+/** The rate the backend assessed at (base rate plus any Override offset), else the entered rate. */
+function assessedRate(assessment, form) {
+  return Number.isFinite(assessment?.finalInterestRate)
+    ? assessment.finalInterestRate
+    : numberValue(form.annualInterestRate);
+}
+
+function rateText(assessment, form) {
+  const rate = assessedRate(assessment, form);
+  if (rate === null) return 'Not available';
+  return Number.isFinite(assessment?.rateOffset) && assessment.rateOffset > 0
+    ? `${rate}% p.a. (${form.annualInterestRate}% + ${assessment.rateOffset}% rule offset)`
+    : `${rate}% p.a.`;
 }
 
 function formatMessages(value) {
@@ -482,13 +514,13 @@ function CamReport({ lead, form, assessment, totals, statusOptions }) {
         fields={[
           ['Applicant', getLeadName(lead) || form.applicantName],
           ['Customer / lead type', leadValue(lead, 'customerType', 'customer_type', 'leadType', 'lead_type')],
-          ['Lead status', getLeadStatus(lead, statusOptions)],
-          ['Loan product from lead API', getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name')],
+          ['Lead status', getLeadStatus(lead)],
+          ['Loan product from lead API', getLeadProduct(lead) || getLeadProductLabel(lead)],
           ['Requested amount from lead API', reportCurrency(leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount'))],
           ['Requested amount', reportCurrency(numberValue(form.requestedAmount))],
           ['Indicative eligible amount', reportCurrency(assessment.eligibleAmount)],
           ['Eligible amount source', assessment.eligibleAmountSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
-          ['Interest rate', form.annualInterestRate ? `${form.annualInterestRate}% p.a.` : 'Not available'],
+          ['Interest rate', rateText(assessment, form)],
           ['Tenure', form.tenureMonths ? `${form.tenureMonths} months` : 'Not available'],
           ['Indicative EMI', reportCurrency(assessment.eligibleEmi)],
           ['EMI source', assessment.eligibleEmiSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
@@ -651,11 +683,18 @@ function normalizeAssessment(result, assessmentId, form) {
     || /^(true|yes|eligible|approved)$/i.test(eligibilityValueText);
   const explicitRejected = eligibilityValue === false
     || /^(false|no|not eligible|ineligible|rejected|declined)$/i.test(eligibilityValueText);
-  const isEligible = hasEligibilityValue
+  // decisionCode is ELIGIBLE, REFER_FOR_REVIEW or NOT_ELIGIBLE. A referral is neither eligible
+  // nor rejected, even though the backend reports eligible: false for it.
+  const decisionCode = String(firstValue(response, 'decisionCode', 'decision_code') ?? '').toUpperCase();
+  const isEligible = decisionCode
+    ? decisionCode === 'ELIGIBLE'
+    : hasEligibilityValue
     ? explicitEligible
     : /eligible|approved/i.test(normalizedDecisionText)
       && !/not eligible|ineligible|rejected|declined|not approved/i.test(normalizedDecisionText);
-  const isRejected = hasEligibilityValue
+  const isRejected = decisionCode
+    ? decisionCode === 'NOT_ELIGIBLE'
+    : hasEligibilityValue
     ? explicitRejected
     : /\b(?:not eligible|ineligible|rejected|declined|not approved)\b/i.test(normalizedDecisionText);
   const validation = firstValue(response, 'validation', 'validationResult', 'validation_result', 'validationErrors', 'validation_errors', 'errors');
@@ -691,215 +730,60 @@ function normalizeAssessment(result, assessmentId, form) {
     )),
     eligibleEmi: numberValue(firstValue(response, 'eligibleEmi', 'eligible_emi', 'emi', 'monthlyEmi', 'monthly_emi')),
     foir: numberValue(firstValue(response, 'foir', 'foirRatio') ?? firstValue(metrics, 'foir', 'foirRatio')),
-    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status'),
+    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status') ?? ratioStatus(response.ratios, 'FOIR'),
     dti: numberValue(firstValue(response, 'dti', 'dtiRatio') ?? firstValue(metrics, 'dti', 'dtiRatio')),
-    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status'),
+    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status') ?? ratioStatus(response.ratios, 'DTI'),
     ltv: numberValue(firstValue(response, 'ltv', 'ltvRatio') ?? firstValue(metrics, 'ltv', 'ltvRatio')),
-    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status'),
+    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status') ?? ratioStatus(response.ratios, 'LTV'),
     cibilScore: numberValue(firstValue(response, 'cibilScore', 'cibil_score')) ?? numberValue(form.cibilScore),
-    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status'),
+    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status') ?? ratioStatus(response.ratios, 'CIBIL_SCORE'),
+    finalInterestRate: numberValue(firstValue(response, 'finalInterestRate', 'final_interest_rate')),
+    rateOffset: numberValue(firstValue(response, 'rateOffset', 'rate_offset')),
     reasons,
     validation,
     validationMessages
   };
 }
 
-function formatLetterDate(value) {
-  if (!value) return 'Not available';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? String(value)
-    : new Intl.DateTimeFormat('en-IN', {
-        day: '2-digit',
-        month: 'long',
-        year: 'numeric'
-      }).format(date);
-}
+function approvalLetter(form, assessment) {
+  return `Dear ${form.applicantName},
 
-function InPrincipleApprovalLetter({ lead, form, assessment }) {
-  const bankName = leadValue(lead, 'bankName', 'bank_name', 'institutionName', 'institution_name')
-    || 'Bank / Financial Institution';
-  const branchName = leadValue(lead, 'branchName', 'branch_name', 'branch')
-    || 'Branch details not provided';
-  const branchAddress = leadValue(
-    lead,
-    'branchAddress',
-    'branch_address',
-    'bankAddress',
-    'bank_address'
-  ) || 'Branch address not provided';
-  const customerAddress = [
-    leadValue(lead, 'addressLine1', 'address_line1', 'address', 'residentialAddress', 'residential_address'),
-    leadValue(lead, 'addressLine2', 'address_line2'),
-    leadValue(lead, 'city', 'district'),
-    leadValue(lead, 'state', 'stateName', 'state_name'),
-    leadValue(lead, 'pinCode', 'pin_code', 'postalCode', 'postal_code')
-  ].filter(Boolean).join(', ') || 'Address not provided';
-  const approvalDate = formatLetterDate(assessment.generatedAt);
-  const approvalReference = assessment.assessmentId || `IPA-${getLeadId(lead)}`;
-  const applicationId = leadValue(
-    lead,
-    'applicationId',
-    'application_id',
-    'loanApplicationId',
-    'loan_application_id'
-  ) || getLeadId(lead) || 'Not available';
-  const applicationDate = formatLetterDate(leadValue(
-    lead,
-    'applicationDate',
-    'application_date',
-    'date',
-    'leadDate',
-    'lead_date',
-    'createdAt',
-    'created_at'
-  ));
-  const interestRateType = leadValue(lead, 'interestRateType', 'interest_rate_type')
-    || 'Not specified';
-  const approvalValidity = leadValue(lead, 'approvalValidity', 'approval_validity', 'validity')
-    || 'Subject to Bank confirmation';
-  const signatoryName = leadValue(lead, 'authorizedSignatoryName', 'authorized_signatory_name')
-    || 'Authorized Signatory';
-  const designation = leadValue(lead, 'authorizedSignatoryDesignation', 'designation')
-    || 'Credit / Lending Officer';
-  const contactDetails = leadValue(
-    lead,
-    'branchContactDetails',
-    'branch_contact_details',
-    'contactDetails',
-    'contact_details',
-    'contactNumber',
-    'contact_number'
-  ) || 'Please contact your branch representative';
-  const requestedAmount = numberValue(form.requestedAmount);
-  const eligibleAmount = assessment.eligibleAmount;
-  const emiAmount = assessment.eligibleEmi;
-  const interestRate = form.annualInterestRate
-    ? `${form.annualInterestRate}% p.a.`
-    : 'Not available';
+With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.
 
-  return (
-    <article className="approval-letter-document" aria-label="In-principle approval letter">
-      <header className="approval-letter-head">
-        <div>
-          <p className="approval-letter-eyebrow">Retail lending</p>
-          <h2>{bankName}</h2>
-          <p>{branchName}</p>
-          <p>{branchAddress}</p>
-        </div>
-        <span className="approval-letter-seal">In-Principle<br />Approval</span>
-      </header>
+Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
 
-      <div className="approval-letter-references">
-        <div><span>Date</span><strong>{approvalDate}</strong></div>
-        <div><span>Approval reference</span><strong>{approvalReference}</strong></div>
-        <div><span>Loan application no.</span><strong>{applicationId}</strong></div>
-      </div>
+The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.
 
-      <div className="approval-letter-recipient">
-        <div>
-          <span>To</span>
-          <strong>{form.applicantName || 'Applicant'}</strong>
-          <p>{customerAddress}</p>
-        </div>
-        <p className="approval-letter-subject">
-          Subject: In-principle approval for {form.productName || 'loan'}
-        </p>
-      </div>
+Please note that this communication is an intimation of in-principle approval only and does not constitute a final loan sanction or an unconditional commitment to disburse the loan.
 
-      <div className="approval-letter-body">
-        <p>Dear {form.applicantName || 'Applicant'},</p>
-        <p>
-          With reference to your application dated <strong>{applicationDate}</strong> for a
-          {` ${form.productName || 'loan'} `}from {bankName}, and based on the information and
-          documents furnished by you, we are pleased to inform you that your application has
-          been assessed for preliminary eligibility.
-        </p>
-        <p>
-          We are, in principle, agreeable to consider sanctioning a {form.productName || 'loan'}
-          {' '}up to a maximum indicative eligible amount of{' '}
-          <strong>Rs. {money(eligibleAmount)}</strong>, subject to the Bank&apos;s eligibility
-          criteria and the terms and conditions set out below.
-        </p>
+Acceptance to Proceed
 
-        <h3>Indicative loan details</h3>
-        <div className="approval-letter-table-wrap">
-          <table className="approval-letter-table">
-            <tbody>
-              <tr><th scope="row">Loan product</th><td>{form.productName || 'Not available'}</td></tr>
-              <tr><th scope="row">Requested loan amount</th><td>Rs. {money(requestedAmount)}</td></tr>
-              <tr className="approval-letter-highlight"><th scope="row">Maximum indicative eligible amount</th><td>Rs. {money(eligibleAmount)}</td></tr>
-              <tr><th scope="row">Interest rate</th><td>{interestRate}</td></tr>
-              <tr><th scope="row">Interest rate type</th><td>{interestRateType}</td></tr>
-              <tr><th scope="row">Repayment tenure</th><td>{form.tenureMonths || 'Not available'} months</td></tr>
-              <tr><th scope="row">Indicative monthly EMI</th><td>Rs. {money(emiAmount)}</td></tr>
-              <tr><th scope="row">Approval validity</th><td>{approvalValidity}</td></tr>
-            </tbody>
-          </table>
-        </div>
+If you wish to proceed with the loan application and the subsequent disbursement process for the above-mentioned eligible loan amount of Rs. ${money(assessment.eligibleAmount)}, kindly confirm your acceptance by replying to this email.
 
-        <p>
-          The above loan amount, interest rate, repayment tenure, and EMI are indicative and
-          have been determined based on the preliminary information available with the Bank.
-          Final eligibility and applicable terms will be determined after detailed assessment
-          and completion of the required verification formalities.
-        </p>
+Upon receipt of your acceptance, the application will proceed to the next stage, subject to the applicable verification and approval requirements.
 
-        <h3>Terms and conditions</h3>
-        <ol className="approval-letter-terms">
-          <li>The applicant shall submit all required KYC, income, employment or business, and other supporting documents requested by the Bank.</li>
-          <li>The loan is subject to satisfactory verification of the applicant&apos;s credentials, income, repayment capacity, credit history, and other relevant information.</li>
-          <li>For a property-linked loan, the property is subject to satisfactory legal and technical evaluation and acceptance by the Bank.</li>
-          <li>The applicant shall comply with applicable lending policies, eligibility norms, regulatory requirements, and the Bank&apos;s terms and conditions.</li>
-          <li>The final loan amount, interest rate, EMI, repayment tenure, applicable charges, and other terms may be revised following detailed assessment.</li>
-          <li>The formal loan sanction shall be issued separately after completion of the required verification and approval formalities.</li>
-        </ol>
+The Key Facts Statement (KFS), containing the applicable details of the loan, including the loan terms, charges and fees, EMI amount, and other relevant disclosures, along with the loan sanction terms and loan agreement, as applicable, will be provided to you before final disbursement.
 
-        <h3>Acceptance of in-principle approval</h3>
-        <p>
-          If you wish to proceed with your loan application, please confirm your acceptance
-          of these indicative terms through the secure customer approval link provided by the
-          Bank or by replying to the Bank. Your application will then proceed to the next
-          processing stage, subject to applicable verification and approval requirements.
-        </p>
-        <p>
-          The Key Facts Statement (KFS), including applicable loan terms, APR, charges, fees,
-          repayment details, and other required disclosures, will be provided in accordance
-          with applicable regulatory requirements. The final sanction letter and loan
-          agreement, as applicable, will be issued before the relevant execution and
-          disbursement formalities.
-        </p>
+Should you require any further clarification or assistance, please feel free to contact us.
 
-        <aside className="approval-letter-disclaimer">
-          <strong>Important disclaimer</strong>
-          <p>
-            This letter is an intimation of in-principle approval based on a preliminary
-            assessment only. It is not a final loan sanction, a binding commitment to lend, or
-            an unconditional commitment to disburse. Sanction and disbursement are subject to
-            satisfactory completion of all required verification, due diligence,
-            documentation, approval formalities, and the Bank&apos;s applicable policies.
-          </p>
-        </aside>
+Thank you for your interest in our loan services. We look forward to assisting you.
 
-        <p>
-          Should you require clarification or assistance, please contact {contactDetails}.
-        </p>
-        <p>Thank you for choosing {bankName}. We look forward to assisting you.</p>
-
-        <footer className="approval-letter-signoff">
-          <p>Yours faithfully,</p>
-          <strong>{signatoryName}</strong>
-          <span>{designation}</span>
-          <span>{bankName}</span>
-          <span>{branchName}</span>
-          <span>{contactDetails}</span>
-        </footer>
-      </div>
-    </article>
-  );
+Yours sincerely,
+<Authorized_Signatory>
+<Designation>
+<Bank/Financial_Institution_Name>
+<Contact_Details>`;
 }
 
 export default function LoanEligibilityPage() {
+  const [, setLoanProductNamesLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadLoanProductTypeNames()
+      .then(() => { if (active) setLoanProductNamesLoaded(true); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
@@ -1014,7 +898,15 @@ export default function LoanEligibilityPage() {
       ...(applicantName ? { applicantName } : {}),
       ...(productName ? { productName } : {})
     };
-    const requestedAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
+    // The lead form computes its EMI on the loan amount less the down payment (stored as
+    // "collateral"), so that difference is the amount actually borrowed.
+    const leadLoanAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
+    const leadDownPayment = Number(String(leadValue(lead, 'collateral', 'downPayment', 'down_payment') || 0).replace(/,/g, ''));
+    const leadAmountNumber = Number(String(leadLoanAmount).replace(/,/g, ''));
+    const requestedAmount = leadLoanAmount !== '' && Number.isFinite(leadAmountNumber)
+      && Number.isFinite(leadDownPayment) && leadDownPayment > 0 && leadDownPayment < leadAmountNumber
+      ? String(leadAmountNumber - leadDownPayment)
+      : leadLoanAmount;
     const annualInterestRate = leadValue(lead, 'annualInterestRate', 'annual_interest_rate', 'interestRate', 'interest_rate');
     let tenureMonths = leadValue(lead, 'tenureMonths', 'tenure_months', 'loanTenureMonths', 'loan_tenure_months');
     if (tenureMonths === '') {
@@ -1025,8 +917,19 @@ export default function LoanEligibilityPage() {
         tenureMonths = String(tenure * multiplier);
       }
     }
-    const securityValue = leadValue(lead, 'securityValue', 'security_value', 'collateral', 'securityAmount', 'security_amount');
-    const existingMonthlyDebt = leadValue(lead, 'existingMonthlyDebt', 'existing_monthly_debt', 'monthlyEmi', 'monthly_emi');
+    // The lead has no collateral value: its "collateral" is the down payment and "securityAmount"
+    // the total repayable, so neither is a security value.
+    const securityValue = leadValue(lead, 'securityValue', 'security_value');
+    // Existing debt is the EMIs of the lead's current credit facilities. The lead's own
+    // monthlyEmi is the EMI of the loan applied for, which the assessment adds separately.
+    const facilityEmis = [
+      ...(Array.isArray(lead?.existingBankCreditFacilities) ? lead.existingBankCreditFacilities : []),
+      ...(Array.isArray(lead?.otherBankCreditFacilities) ? lead.otherBankCreditFacilities : [])
+    ]
+      .map(facility => Number(String(facility?.emi ?? '').replace(/,/g, '')))
+      .filter(emi => Number.isFinite(emi) && emi > 0);
+    const existingMonthlyDebt = leadValue(lead, 'existingMonthlyDebt', 'existing_monthly_debt')
+      || (facilityEmis.length ? String(facilityEmis.reduce((total, emi) => total + emi, 0)) : '');
     const cibilScore = leadValue(lead, 'cibilScore', 'cibil_score');
     const incomeSource = String(leadValue(lead, 'incomeSource', 'income_source') || '').trim();
     const monthlyIncome = leadValue(lead, 'grossMonthlyIncome', 'gross_monthly_income', 'monthlyIncome', 'monthly_income');
@@ -1326,7 +1229,7 @@ export default function LoanEligibilityPage() {
           decision: assessment.decision,
           requestedAmount: numberValue(form.requestedAmount),
           eligibleAmount: assessment.eligibleAmount,
-          interestRate: numberValue(form.annualInterestRate),
+          interestRate: assessedRate(assessment, form),
           tenureMonths: numberValue(form.tenureMonths),
           emi: assessment.eligibleEmi,
           foir: assessment.foir,
@@ -1340,7 +1243,7 @@ export default function LoanEligibilityPage() {
           lastName: fullName.length > 1 ? fullName[fullName.length - 1] : '',
           productName: form.productName,
           loanAmount: String(assessment.eligibleAmount),
-          interestRate: String(numberValue(form.annualInterestRate)),
+          interestRate: String(assessedRate(assessment, form)),
           tenureMonths: String(numberValue(form.tenureMonths)),
           securityValue: securedProduct ? String(numberValue(form.securityValue)) : ''
         }
@@ -1651,7 +1554,7 @@ export default function LoanEligibilityPage() {
                       ? Number.isFinite(displayedCalculation.eligibleAmount) ? money(displayedCalculation.eligibleAmount) : 'Not provided'
                       : 'Pending'}
                   />
-                  <ResultField label="Interest (%)" value={displayedCalculation ? `${form.annualInterestRate}%` : 'Pending'} />
+                  <ResultField label="Interest (%)" value={displayedCalculation ? `${assessedRate(assessment, form)}%` : 'Pending'} />
                   <ResultField label="Tenure (mo)" value={displayedCalculation ? form.tenureMonths : 'Pending'} />
                   <ResultField
                     label={displayedCalculation?.eligibleEmiSource === 'frontend' || (!assessment && localEstimate)
@@ -1906,11 +1809,11 @@ export default function LoanEligibilityPage() {
                         const isVerified = isVerifiedLead(lead, leadStatusOptions);
                         return (
                           <tr key={leadId || index}>
-                            <td className="lead-picker-id" data-label="Lead ID">{leadId || '—'}</td>
-                            <td data-label="Applicant">{getLeadName(lead) || '—'}</td>
-                            <td data-label="Loan product">{getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '—'}</td>
-                            <td data-label="Loan amount (Rs.)">{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
-                            <td data-label="Backend status">
+                            <td className="lead-picker-id">{leadId || '—'}</td>
+                            <td>{getLeadName(lead) || '—'}</td>
+                            <td>{getLeadProduct(lead) || getLeadProductLabel(lead) || '—'}</td>
+                            <td>{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
+                            <td>
                               <span className={`lead-picker-status ${isVerified ? 'verified' : 'unverified'}`}>
                                 {leadStatus || 'Unknown'}
                               </span>

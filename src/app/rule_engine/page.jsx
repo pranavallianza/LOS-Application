@@ -6,23 +6,14 @@ import AppShell from "../../components/AppShell";
 import {
   createRule,
   deleteRuleById,
-  getRuleFieldOptions,
+  getRuleOptions,
   getRules,
   setRuleActive,
   updateRule,
 } from "../../services/Rule";
 
-/* ---------- Config: add new parameters here ---------- */
-const PARAMS = {
-  "CIBIL Score": { unit: "" },
-  "Debt to Income (DTI)": { unit: "%" },
-  FOIR: { unit: "%" },
-  "Loan-to-Value (LTV)": { unit: "%" },
-  "EMI Bounce": { unit: "" },
-  Age: { unit: "" },
-  "Employment Stability (years)": { unit: "" },
-  "Firm Registration": { options: ["Registered", "Not Registered"] },
-};
+/* Parameters, their units and choice options come from the backend (GET /api/rules/options),
+   which reads the Rule Parameter, Rule Operator and Rule Decision lookups. */
 const OPS = { lt: "Below", between: "Between", gt: "Above", eq: "Is" };
 const OP_ALIASES = {
   lt: ["lt", "below", "less than", "less than or equal", "less than or equal to"],
@@ -34,6 +25,7 @@ const DECISIONS = {
   Allow: "Application passes this check.",
   Override: "Application continues, with extra rate added.",
   Reject: "Application is declined.",
+  Refer: "Application is sent for manual review.",
 };
 
 const todayInputDate = () => {
@@ -44,7 +36,8 @@ const todayInputDate = () => {
   return `${year}-${month}-${day}`;
 };
 /* ---------- Helpers ---------- */
-const unit = (p) => PARAMS[p]?.unit || "";
+const unitOf = (paramOptions, param) =>
+  paramOptions.find((option) => option.name === param)?.unit || "";
 const normalizeOption = (value) =>
   String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const getOperatorValue = (option) => {
@@ -59,6 +52,7 @@ const getDecisionValue = (option) => {
     Allow: ["allow", "approve", "approved", "accept", "accepted"],
     Override: ["override"],
     Reject: ["reject", "rejected", "decline", "declined"],
+    Refer: ["refer", "referforreview", "review"],
   };
   return Object.entries(aliases).find(([, names]) =>
     names.some((name) => values.includes(normalizeOption(name))),
@@ -113,6 +107,7 @@ const normalizeRule = (
       getDecisionValue({ code: rawDecision, name: rawDecision }) ??
       rawDecision,
     offset: rule.offset ?? 0,
+    unit: rule.unit ?? checkOption?.unit ?? "",
     effectiveDate: String(rule.effectiveDate ?? rule.effective_date ?? "").slice(
       0,
       10,
@@ -121,7 +116,7 @@ const normalizeRule = (
   };
 };
 const label = (r) => {
-  const u = unit(r.param);
+  const u = r.unit ?? "";
   if (r.op === "lt") return `Below ${r.a}${u}`;
   if (r.op === "gt") return `Above ${r.a}${u}`;
   if (r.op === "between") return `Between ${r.a}${u} - ${r.b}${u}`;
@@ -139,7 +134,9 @@ const sentence = (r) => {
       ? "reject the application"
       : r.decision === "Allow"
         ? "allow the application"
-        : `allow it and add ${r.offset === "" ? "?" : "+" + r.offset}% to the interest rate`;
+        : r.decision === "Refer"
+          ? "refer the application for manual review"
+          : `allow it and add ${r.offset === "" ? "?" : "+" + r.offset}% to the interest rate`;
   return `If ${when}, ${then}.`;
 };
 const EMPTY = () => ({
@@ -187,8 +184,9 @@ export default function RuleEngine() {
   const [fParam, setFParam] = useState("All");
   const [fDecision, setFDecision] = useState("All");
 
-  const isChoice = Boolean(PARAMS[form.param]?.options);
-  const selectedParams = PARAMS[form.param] ?? {};
+  const selectedParam = checkOptions.find((option) => option.name === form.param);
+  const isChoice = Boolean(selectedParam?.choice);
+  const choiceOptions = selectedParam?.options ?? [];
 
   useEffect(() => {
     if (lookupsLoading) return undefined;
@@ -239,32 +237,33 @@ export default function RuleEngine() {
     setLookupsLoading(true);
     setLookupsError("");
 
-    getRuleFieldOptions(["Check", "When value is", "Then"], controller.signal)
-      .then((optionsByField) => {
-        const checks = optionsByField.Check;
-        const operators = optionsByField["When value is"].map((option) => ({
-          ...option,
-          value: getOperatorValue(option),
-        }));
-        const decisions = optionsByField.Then.map((option) => ({
-          ...option,
-          value: getDecisionValue(option),
-        }));
-        const unsupportedOperator = operators.find((option) => !option.value);
-        if (unsupportedOperator) {
-          throw new Error(
-            `Unsupported "When value is" lookup value: ${unsupportedOperator.name}.`,
-          );
-        }
-        const unsupportedDecision = decisions.find((option) => !option.value);
-        if (unsupportedDecision) {
-          throw new Error(`Unsupported "Then" lookup value: ${unsupportedDecision.name}.`);
+    getRuleOptions(controller.signal)
+      .then((ruleOptions) => {
+        const checks = ruleOptions.parameters;
+        // Lookup values the backend could not map to an operator or decision have no type;
+        // they cannot be evaluated, so they are left out of the form.
+        const operators = ruleOptions.operators
+          .map((option) => ({
+            ...option,
+            value: option.shortCode || getOperatorValue(option),
+          }))
+          .filter((option) => option.value);
+        const decisions = ruleOptions.decisions
+          .map((option) => ({
+            ...option,
+            value:
+              getDecisionValue(option) ||
+              getDecisionValue({ code: option.type, name: option.type }),
+          }))
+          .filter((option) => option.value);
+        if (checks.length === 0) {
+          throw new Error('The "Rule Parameter" lookup has no values.');
         }
         if (operators.length === 0) {
-          throw new Error('The "When value is" lookup has no supported values.');
+          throw new Error('The "Rule Operator" lookup has no supported values.');
         }
         if (decisions.length === 0) {
-          throw new Error('The "Then" lookup has no supported values.');
+          throw new Error('The "Rule Decision" lookup has no supported values.');
         }
 
         setCheckOptions(checks);
@@ -308,7 +307,8 @@ export default function RuleEngine() {
     setError("");
   };
   const changeParam = (param) => {
-    const choice = Boolean(PARAMS[param]?.options);
+    const paramOption = checkOptions.find((option) => option.name === param);
+    const choice = Boolean(paramOption?.choice);
     setForm({
       ...EMPTY(),
       param,
@@ -318,7 +318,7 @@ export default function RuleEngine() {
       decision: decisionOptions.some((option) => option.value === form.decision)
         ? form.decision
         : decisionOptions[0]?.value ?? "Allow",
-      a: choice ? PARAMS[param].options[0] : "",
+      a: choice ? paramOption.options?.[0]?.name ?? "" : "",
     });
     setError("");
   };
@@ -395,13 +395,16 @@ export default function RuleEngine() {
       return setError("Enter the effective date in YYYY-MM-DD format.");
     if (form.a === "" || (form.op === "between" && form.b === ""))
       return setError("Enter the value for this rule.");
-    const aValue = Number(form.a);
-    const bValue = form.op === "between" ? Number(form.b) : undefined;
-    if (!Number.isFinite(aValue))
-      return setError("The Rules API requires From to be a number.");
-    if (form.op === "between" && !Number.isFinite(bValue))
+    // A choice parameter (e.g. Firm Registration) takes one of its options by name.
+    const aValue = isChoice ? form.a : Number(form.a);
+    const bValue = form.op === "between" && !isChoice ? Number(form.b) : undefined;
+    if (isChoice && !choiceOptions.some((option) => option.name === form.a))
+      return setError(`Choose one of the ${form.param} options.`);
+    if (!isChoice && !Number.isFinite(aValue))
+      return setError(form.op === "between" ? "From must be a valid number." : "Value must be a valid number.");
+    if (bValue !== undefined && !Number.isFinite(bValue))
       return setError("To must be a valid number.");
-    if (form.op === "between" && Number(aValue) >= bValue)
+    if (bValue !== undefined && aValue >= bValue)
       return setError("'From' must be lower than 'To'.");
     if (form.decision === "Override" && form.offset === "")
       return setError("Enter the extra rate to add for Override.");
@@ -413,7 +416,7 @@ export default function RuleEngine() {
       param: checkOption.code,
       op: operatorOption.code,
       a: aValue,
-      ...(form.op === "between" ? { b: bValue } : {}),
+      ...(bValue !== undefined ? { b: bValue } : {}),
       decision: decisionOption.code,
       effectiveDate: form.effectiveDate,
       offset: offsetValue,
@@ -482,24 +485,6 @@ export default function RuleEngine() {
       setRowActionId(null);
     }
   };
-  const saveAll = () => {
-    const payload = rules.map(
-      ({ id, param, op, a, b, decision, offset, active, effectiveDate }) => ({
-        id,
-        param,
-        op,
-        a,
-        b,
-        decision,
-        offset,
-        active,
-        effectiveDate,
-      }),
-    );
-    console.log(payload); // TODO: await fetch("/api/rules", { method: "POST", body: JSON.stringify(payload) });
-    say("Rules saved");
-  };
-
   const visible = useMemo(
     () =>
       rules.filter(
@@ -520,7 +505,7 @@ export default function RuleEngine() {
             <h1
               style={{ margin: 0, color: "#23474C", font: "700 23px Manrope" }}
             >
-              
+              Rule Engine
             </h1>
           </div>
           <span className="rl-badge big">{rules.length} rules</span>
@@ -596,14 +581,16 @@ export default function RuleEngine() {
                       value={form.a}
                       onChange={(e) => set("a", e.target.value)}
                     >
-                      {selectedParams.options.map((o) => (
-                        <option key={o}>{o}</option>
+                      {choiceOptions.map((option) => (
+                        <option key={option.id ?? option.code} value={option.name}>
+                          {option.name}
+                        </option>
                       ))}
                     </select>
                   ) : (
                     <input
                       type="number"
-                      placeholder={`e.g. 400${unit(form.param)}`}
+                      placeholder={`e.g. 400${unitOf(checkOptions, form.param)}`}
                       value={form.a}
                       onChange={(e) => set("a", e.target.value)}
                     />
@@ -666,7 +653,7 @@ export default function RuleEngine() {
               </div>
               <p className="rl-preview">
                 <b>Preview</b>
-                {sentence(form)}
+                {sentence({ ...form, unit: selectedParam?.unit ?? "" })}
               </p>
               {error && (
                 <p className="rl-error" role="alert">

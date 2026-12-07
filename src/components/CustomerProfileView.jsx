@@ -9,6 +9,8 @@ import {
   Building2,
   Calendar,
   CreditCard,
+  Download,
+  Eye,
   FileCheck,
   FileText,
   Home,
@@ -22,10 +24,23 @@ import {
   UserRound,
   UsersRound,
   Wallet,
+  X,
 } from 'lucide-react';
 import AppShell from './AppShell';
 import Card from './Card';
-import { getIndividualCustomer } from '../services/individual_customer_onboarding.js';
+import {
+  getIndividualCustomer,
+  getIndividualCustomerDocumentFile,
+  getIndividualCustomerDocuments,
+} from '../services/individual_customer_onboarding.js';
+
+function formatFileSize(bytes) {
+  const size = Number(bytes);
+  if (!Number.isFinite(size) || size <= 0) return '';
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 const PROFILE_TABS = [
   { id: 'personal', label: 'Personal Details', icon: User },
@@ -212,6 +227,66 @@ export default function CustomerProfileView({ customerId }) {
   const [activeTab, setActiveTab] = useState('personal');
   const [loadError, setLoadError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [documents, setDocuments] = useState([]);
+  const [documentsLoading, setDocumentsLoading] = useState(true);
+  const [documentsError, setDocumentsError] = useState('');
+  const [documentActionError, setDocumentActionError] = useState('');
+  const [openingDocumentId, setOpeningDocumentId] = useState(null);
+  const [documentPreview, setDocumentPreview] = useState(null);
+
+  // Uploaded files live in the documents API, not in the customer record.
+  useEffect(() => {
+    let active = true;
+    setDocuments([]);
+    setDocumentsError('');
+    setDocumentsLoading(true);
+    getIndividualCustomerDocuments(customerId)
+      .then((list) => {
+        if (active) setDocuments(list);
+      })
+      .catch((error) => {
+        if (active) {
+          setDocumentsError(error instanceof Error
+            ? `Documents could not be loaded: ${error.message}`
+            : 'Documents could not be loaded.');
+        }
+      })
+      .finally(() => {
+        if (active) setDocumentsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [customerId]);
+
+  useEffect(() => {
+    if (!documentPreview) return undefined;
+    return () => URL.revokeObjectURL(documentPreview.url);
+  }, [documentPreview]);
+
+  const openSavedDocument = async (doc, download = false) => {
+    setDocumentActionError('');
+    setOpeningDocumentId(doc.id);
+    try {
+      const file = await getIndividualCustomerDocumentFile(customerId, doc.id, doc.originalFileName || 'document');
+      const url = URL.createObjectURL(file);
+      if (download) {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } else {
+        setDocumentPreview({ file, url });
+      }
+    } catch (error) {
+      setDocumentActionError(error instanceof Error ? error.message : 'The document could not be opened.');
+    } finally {
+      setOpeningDocumentId(null);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -590,7 +665,12 @@ export default function CustomerProfileView({ customerId }) {
                   <div className="customer-view-section-header">
                     <h2>Customer Uploaded Documents</h2>
                   </div>
-                  {form.documents && form.documents.length > 0 ? (
+                  {documentActionError && <p className="customer-view-empty" role="alert" style={{ color: '#b42318' }}>{documentActionError}</p>}
+                  {documentsLoading ? (
+                    <p className="customer-view-empty" role="status">Loading documents...</p>
+                  ) : documentsError ? (
+                    <p className="customer-view-empty" role="alert" style={{ color: '#b42318' }}>{documentsError}</p>
+                  ) : documents.length > 0 ? (
                     <div className="customer-view-table-wrap">
                       <table className="customer-view-table">
                         <thead>
@@ -599,37 +679,49 @@ export default function CustomerProfileView({ customerId }) {
                             <th>Document Name</th>
                             <th>Uploaded File</th>
                             <th>Expiry Date</th>
-                            <th>Remarks / Status</th>
+                            <th>Remarks</th>
+                            <th>Uploaded On</th>
+                            <th style={{ width: 90 }}>Actions</th>
                           </tr>
                         </thead>
                         <tbody>
-                          {form.documents.map((doc, index) => (
-                            <tr key={index}>
-                              <td className="row-sr">{index + 1}</td>
-                              <td><strong>{displayValue(doc.name)}</strong></td>
-                              <td>
-                                {doc.file ? (
+                          {documents.map((doc, index) => {
+                            const label = displayValue(doc.documentType) || doc.originalFileName || 'document';
+                            const busy = openingDocumentId === doc.id;
+                            return (
+                              <tr key={doc.id ?? index}>
+                                <td className="row-sr">{index + 1}</td>
+                                <td><strong>{displayValue(doc.documentType)}</strong></td>
+                                <td>
                                   <span className="view-file-pill">
                                     <FileText size={13} className="view-file-icon" aria-hidden="true" />
-                                    <span>{typeof doc.file === 'object' ? doc.file.name : String(doc.file)}</span>
+                                    <span>{doc.originalFileName}</span>
                                   </span>
-                                ) : (
-                                  <span style={{ color: '#90a4a8', fontSize: '12px' }} />
-                                )}
-                              </td>
-                              <td>{displayValue(doc.expiryDate, 'date')}</td>
-                              <td>
-                                <span className="view-doc-status-pill">
-                                  {displayValue(doc.remarks || 'Verified')}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
+                                  {formatFileSize(doc.fileSizeBytes) && (
+                                    <span style={{ marginLeft: 6, color: '#6f8589', fontSize: 12 }}>{formatFileSize(doc.fileSizeBytes)}</span>
+                                  )}
+                                </td>
+                                <td>{displayValue(doc.expiryDate, 'date')}</td>
+                                <td>{displayValue(doc.remarks)}</td>
+                                <td>{displayValue(String(doc.uploadedAt || '').slice(0, 10), 'date')}</td>
+                                <td>
+                                  <div className="view-doc-actions">
+                                    <button type="button" onClick={() => openSavedDocument(doc)} disabled={busy} title="View document" aria-label={`View ${label}`}>
+                                      <Eye size={14} aria-hidden="true" />
+                                    </button>
+                                    <button type="button" onClick={() => openSavedDocument(doc, true)} disabled={busy} title="Download document" aria-label={`Download ${label}`}>
+                                      <Download size={14} aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>
                   ) : (
-                    <p className="customer-view-empty">No customer documents provided.</p>
+                    <p className="customer-view-empty">No customer documents uploaded.</p>
                   )}
                 </div>
               )}
@@ -722,7 +814,46 @@ export default function CustomerProfileView({ customerId }) {
         )}
       </div>
 
+      {documentPreview && (
+        <div
+          className="view-doc-preview-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setDocumentPreview(null);
+          }}
+        >
+          <section className="view-doc-preview" role="dialog" aria-modal="true" aria-label={`Preview ${documentPreview.file.name}`}>
+            <header>
+              <h2>{documentPreview.file.name}</h2>
+              <button type="button" onClick={() => setDocumentPreview(null)} aria-label="Close document preview">
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+            <div className="view-doc-preview-content">
+              {documentPreview.file.type.startsWith('image/') ? (
+                <img src={documentPreview.url} alt={documentPreview.file.name} />
+              ) : documentPreview.file.type === 'application/pdf' || documentPreview.file.name.toLowerCase().endsWith('.pdf') ? (
+                <iframe src={documentPreview.url} title={`Preview ${documentPreview.file.name}`} />
+              ) : (
+                <p>Preview is not available for this file type. Use Download to view the document.</p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+
       <style jsx global>{`
+        .view-doc-actions { display: flex; gap: 6px; }
+        .view-doc-actions button { display: inline-grid; place-items: center; width: 30px; height: 30px; border: 1px solid #cfdcdc; border-radius: 8px; background: #fff; color: #08644f; cursor: pointer; }
+        .view-doc-actions button:hover:not(:disabled) { background: #eef6f4; }
+        .view-doc-actions button:disabled { opacity: .5; cursor: wait; }
+        .view-doc-preview-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 20px; background: rgba(16,35,39,.62); }
+        .view-doc-preview { display: flex; width: min(900px,100%); height: min(760px,90vh); flex-direction: column; overflow: hidden; border-radius: 12px; background: #fff; box-shadow: 0 20px 60px #10232755; }
+        .view-doc-preview header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid #e3ebeb; }
+        .view-doc-preview header h2 { margin: 0; color: #23474c; font-size: 15px; overflow-wrap: anywhere; }
+        .view-doc-preview header button { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: #23474c; cursor: pointer; }
+        .view-doc-preview-content { display: grid; flex: 1; min-height: 0; place-items: center; overflow: auto; padding: 16px; background: #f5f8f8; }
+        .view-doc-preview-content img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+        .view-doc-preview-content iframe { width: 100%; height: 100%; border: 0; background: #fff; }
         .customer-view-page { min-width: 0; color: #1c3035; }
         .customer-view-top-header { display:flex; align-items:center; justify-content:space-between; margin-top:-15px; margin-bottom:20px; }
         .customer-view-sub-id { display:flex; align-items:center; gap:12px; margin:0; color:#526871; font-size:13px; font-weight:500; }

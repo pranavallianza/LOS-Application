@@ -103,11 +103,14 @@ function getLookupOptions(lookupTypes, field) {
 function lookupValueForField(lookupOptions, field, value) {
   if (value === undefined || value === null || value === '') return '';
   const normalizedValue = normalizeLookupValue(value === true ? 'yes' : value === false ? 'no' : value);
-  const match = (lookupOptions[field] || []).find((option) => (
+  const options = lookupOptions[field] || [];
+  const matches = (normalize) => options.find((option) => (
     [option.value, option.label, option.code].some((candidate) => (
-      normalizeLookupValue(candidate) === normalizedValue
+      normalize(normalizeLookupValue(candidate)) === normalize(normalizedValue)
     ))
   ));
+  // Exact match first, then ignoring a plural "s" ("Months" saved, "Month" in the lookup).
+  const match = matches((text) => text) || matches((text) => text.replace(/s$/, ''));
   return match?.value ?? String(value);
 }
 

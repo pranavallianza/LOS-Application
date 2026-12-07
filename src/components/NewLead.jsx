@@ -208,7 +208,8 @@ const getAddressFieldError = (field, value, label) => {
   if (['city', 'state', 'addressType'].includes(field) && !/^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*$/u.test(text)) {
     return `Enter a valid ${label.toLowerCase()} using letters, spaces, hyphens, or apostrophes.`;
   }
-  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/-][\p{L}\p{M}0-9]+)*$/u.test(text)) {
+  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/&()-]+[\p{L}\p{M}0-9]+)*\)?$/u.test(text)) {
+    // Words and numbers joined by separators, which may repeat: "Flat 12, Lotus Residency", "Plot 4/B".
     return `Enter a valid ${label.toLowerCase()}.`;
   }
   if (text.length > (field === 'streetRoad' ? 150 : 100)) return `${label} must be no more than ${field === 'streetRoad' ? 150 : 100} characters.`;
@@ -764,6 +765,14 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!currentValue || options.some(matchesCurrentValue)) return options;
     return [{ id: `current-${field}-${currentValue}`, name: currentValue }, ...options];
   };
+  // Loan Product Type is saved as its lookup code; the dropdown still shows the name.
+  const loanProductTypeOptions = (() => {
+    const options = getLookupValues('loanProductType').filter((option) => option.code);
+    const current = String(form.loanProductType ?? '').trim();
+    return !current || options.some((option) => option.code === current)
+      ? options
+      : [{ id: `current-loanProductType-${current}`, code: current, name: current }, ...options];
+  })();
   const getSelectPlaceholder = (field) => {
     const lookup = getLookupType(field);
     const labels = {
@@ -1356,7 +1365,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <span>Loan Product Type <em>*</em></span>
         <select name="loanProductType" value={form.loanProductType} onChange={handleChange} required={!initialData || Boolean(initialData.loanProductType || initialData.product)}>
           {getSelectPlaceholder('loanProductType')}
-          {getLookupValues('loanProductType', form.loanProductType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
+          {loanProductTypeOptions.map((option) => <option key={option.id} value={option.code}>{option.name}</option>)}
         </select>
       </label>
 
@@ -1386,7 +1395,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <input
           name="collateral"
           type="number"
-          min="1"
+          min="0"
           value={form.collateral}
           onChange={handleChange}
           required={!initialData || Boolean(initialData.collateral || initialData.downPaymentCollateral)}
@@ -1693,6 +1702,16 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       )}
     </div>
   );
+
+  useEffect(() => {
+    const current = String(form.loanProductType ?? '').trim();
+    if (!current) return;
+    const options = getLookupValues('loanProductType');
+    if (options.some((option) => option.code === current)) return;
+    const match = options.find((option) => normalizeLookupValue(option.name) === normalizeLookupValue(current));
+    if (match?.code) setForm((previous) => ({ ...previous, loanProductType: match.code }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookups, form.loanProductType]);
 
   const handleSubmit = async () => {
     if (isSubmitting) return;

@@ -1,5 +1,4 @@
 import axios from "axios";
-import { getLookupOptions, getLookupTypes } from "./lookups.js";
 
 const API_URL = "/api/rule-proxy";
 
@@ -95,39 +94,18 @@ function getRuleItems(result) {
   };
 }
 
-const normalizeLabel = (value) =>
-  String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-
-export async function getRuleFieldOptions(fieldLabels, signal) {
-  const lookups = await getLookupTypes(signal);
-
-  const fieldLookups = await Promise.all(
-    fieldLabels.map(async (fieldLabel) => {
-      const lookup = lookups.find(
-        (item) => normalizeLabel(item.name ?? item.label) === normalizeLabel(fieldLabel),
-      );
-      if (!lookup?.code) {
-        throw new Error(`No lookup type labeled "${fieldLabel}" was found.`);
-      }
-
-      const options = await getLookupOptions(lookup.code, signal);
-
-      return [
-        fieldLabel,
-        options
-          .map((option, index) => ({
-            id: option.id ?? option.code ?? `${normalizeLabel(fieldLabel)}-${index}`,
-            code: option.code ?? option.id ?? "",
-            name: option.description ?? option.name ?? option.code ?? "",
-            displayOrder: option.display_order ?? option.displayOrder ?? index + 1,
-          }))
-          .filter((option) => option.name)
-          .sort((left, right) => left.displayOrder - right.displayOrder),
-      ];
-    }),
-  );
-
-  return Object.fromEntries(fieldLookups);
+/**
+ * The rule form choices as the backend resolves them from the Rule Parameter, Rule Operator
+ * and Rule Decision lookups: parameters (with unit and, for choice parameters, options),
+ * operators (with shortCode lt / between / gt / eq) and decisions (with type).
+ */
+export async function getRuleOptions(signal) {
+  const result = await requestRuleApi("GET", "/rules/options", { signal });
+  return {
+    parameters: Array.isArray(result?.parameters) ? result.parameters : [],
+    operators: Array.isArray(result?.operators) ? result.operators : [],
+    decisions: Array.isArray(result?.decisions) ? result.decisions : [],
+  };
 }
 
 export async function getRules(

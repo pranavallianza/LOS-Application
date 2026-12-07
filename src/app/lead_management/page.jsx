@@ -13,7 +13,9 @@ import {
   createRetailLead,
   getAllRetailLeads,
   getRetailLead,
+  getLoanProductTypeLabel,
   getRetailLeads,
+  loadLoanProductTypeNames,
   updateRetailLead,
 } from '../../services/retail_lead_management';
 import { getLookupTypes } from '../../services/lookups';
@@ -263,7 +265,8 @@ const normalizeLeadRecord = (lead) => {
     name: lead.entityName || lead.organizationName || lead.legalName || lead.customerName || lead.name || nameParts.join(' '),
     status: normalizeLeadStatus(lead.leadStatus || lead.status),
     statusKey: getLeadStatusKey(lead.leadStatus || lead.status),
-    product: lead.loanProductType || lead.product || '',
+    // Leads store the Loan Product Type lookup code; show its name.
+    product: getLoanProductTypeLabel(lead.loanProductType || lead.product || ''),
     amount: lead.loanAmount ?? lead.amount ?? '',
     source: lead.leadAcquisitionChannel || lead.acquisitionChannel || lead.source || '',
   };
@@ -505,8 +508,9 @@ export function LeadManagementPage({ corporate = false }) {
           search: searchQuery,
         }));
 
-    request
-      .then(({ items, totalElements }) => {
+    // Product names are needed before the rows are normalized; a lookup failure still shows the codes.
+    Promise.all([request, loadLoanProductTypeNames().catch(() => null)])
+      .then(([{ items, totalElements }]) => {
         if (!isCurrent) return;
         setLeads(items.map(normalizeLeadRecord));
         setTotalLeadCount(totalElements);
