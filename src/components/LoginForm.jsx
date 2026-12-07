@@ -19,7 +19,7 @@ export default function LoginForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
   const [otpStep, setOtpStep] = useState(false);
-  const [tempSessionToken, setTempSessionToken] = useState("");
+  const [tempToken, setTempToken] = useState("");
   const [devOtp, setDevOtp] = useState("");
   const [otp, setOtp] = useState("");
   const otpInputRefs = useRef([]);
@@ -83,25 +83,31 @@ export default function LoginForm() {
 
     try {
       if (otpStep) {
-        const response = await verifyOtp({ tempSessionToken, otp: otp.replace(/\D/g, "") });
+        const response = await verifyOtp({
+          email,
+          tempToken,
+          otp: otp.replace(/\D/g, ""),
+        });
         window.localStorage.setItem("authData", JSON.stringify(response.data));
       } else {
         const response = await login({ email, password });
-        if (response.data?.otpRequired) {
-          if (!response.data.tempSessionToken) {
-            throw new Error("The login response did not include a temporary session token");
+        const returnedTempToken = response.data?.tempToken;
+        const twoFactorRequired =
+          response.data?.twoFactorRequired || response.data?.otpRequired;
+        if (twoFactorRequired || returnedTempToken) {
+          if (!returnedTempToken && !response.data?.twoFactorRequired) {
+            throw new Error("The login response did not include a temporary token");
           }
 
-          setTempSessionToken(response.data.tempSessionToken);
-          const returnedDevOtp = response.data.devOtp;
-          const visibleDevOtp =
-            typeof returnedDevOtp === "string" ||
-            typeof returnedDevOtp === "number"
-              ? String(returnedDevOtp)
+          setTempToken(returnedTempToken || "");
+          const returnedOtp = response.data?.otp ?? response.data?.devOtp;
+          const visibleOtp =
+            typeof returnedOtp === "string" ||
+            typeof returnedOtp === "number"
+              ? String(returnedOtp)
               : "";
-          const isSixDigitDevOtp = /^\d{6}$/.test(visibleDevOtp);
-          setDevOtp(isSixDigitDevOtp ? visibleDevOtp : "");
-          setOtp(isSixDigitDevOtp ? visibleDevOtp : "");
+          setDevOtp(/^\d{6}$/.test(visibleOtp) ? visibleOtp : "");
+          setOtp("");
           setOtpStep(true);
           return;
         }
@@ -277,7 +283,7 @@ export default function LoginForm() {
                       fontSize: "14px",
                     }}
                   >
-                    Development OTP: <strong>{devOtp}</strong>
+                    OTP: <strong>{devOtp}</strong>
                   </p>
                 )}
 
@@ -317,7 +323,7 @@ export default function LoginForm() {
                   type="button"
                   onClick={() => {
                     setOtpStep(false);
-                    setTempSessionToken("");
+                    setTempToken("");
                     setDevOtp("");
                     setOtp("");
                     setError("");

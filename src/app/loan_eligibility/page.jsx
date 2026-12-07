@@ -1,23 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CirclePlus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
-import { assessLoanEligibility } from '../../services/loanEligibility';
-import { getLeads } from '../../services/localLeads';
-
-const POLICY = {
-  maxFoir: 50,
-  reviewFoir: 40,
-  cibilFloor: 650,
-  maxHomeLtv: {
-    upTo30L: 90,
-    upTo75L: 80,
-    above75L: 75
-  }
-};
+import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
+import {
+  getLoanProductTypeLabel,
+  getRetailLead,
+  loadLoanProductTypeNames,
+  updateRetailLead,
+} from '../../services/retail_lead_management';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -29,6 +23,7 @@ const LOAN_PRODUCTS = [
 ];
 
 const MAX_FINANCIAL_ROWS = 10;
+const LEADS_PER_PAGE = 10;
 
 export function isSecuredProduct(productName) {
   return /home|vehicle|gold|secured/i.test(productName);
@@ -60,6 +55,198 @@ const numberValue = value => {
   return Number.isFinite(number) ? number : null;
 };
 
+const POLICY = {
+  maxFoir: 50,
+  reviewFoir: 40,
+  cibilFloor: 650,
+  maxHomeLtv: {
+    upTo30L: 90,
+    upTo75L: 80,
+    above75L: 75
+  }
+};
+
+function calculateEmi(principal, annualRate, tenureMonths) {
+  if (
+    !Number.isFinite(principal)
+    || !Number.isFinite(annualRate)
+    || !Number.isFinite(tenureMonths)
+    || principal <= 0
+    || annualRate < 0
+    || tenureMonths <= 0
+  ) return 0;
+
+  const monthlyRate = annualRate / 1200;
+  if (monthlyRate === 0) return principal / tenureMonths;
+
+  const factor = (1 + monthlyRate) ** tenureMonths;
+  return (principal * monthlyRate * factor) / (factor - 1);
+}
+
+function calculatePrincipal(emi, annualRate, tenureMonths) {
+  if (
+    !Number.isFinite(emi)
+    || !Number.isFinite(annualRate)
+    || !Number.isFinite(tenureMonths)
+    || emi <= 0
+    || annualRate < 0
+    || tenureMonths <= 0
+  ) return 0;
+
+  const monthlyRate = annualRate / 1200;
+  if (monthlyRate === 0) return emi * tenureMonths;
+  return (emi * (1 - (1 + monthlyRate) ** -tenureMonths)) / monthlyRate;
+}
+
+function homeLtvLimit(amount) {
+  if (amount <= 3000000) return POLICY.maxHomeLtv.upTo30L;
+  if (amount <= 7500000) return POLICY.maxHomeLtv.upTo75L;
+  return POLICY.maxHomeLtv.above75L;
+}
+
+function actionFor(value, goodLimit, reviewLimit) {
+  if (!Number.isFinite(value)) return 'Enter details';
+  if (value <= goodLimit) return 'Within limit';
+  if (value <= reviewLimit) return 'Review';
+  return 'Outside limit';
+}
+
+function calculateAssessment(form) {
+  const requestedAmount = numberValue(form.requestedAmount);
+  const annualInterestRate = numberValue(form.annualInterestRate);
+  const tenureMonths = numberValue(form.tenureMonths);
+  const securityValue = numberValue(form.securityValue);
+  const cibilScore = numberValue(form.cibilScore);
+  const existingMonthlyDebt = numberValue(form.existingMonthlyDebt) || 0;
+  const totalIncome = form.rows.reduce(
+    (total, row) => total + (row.type === 'Income' ? numberValue(row.amount) || 0 : 0),
+    0
+  );
+  const totalExpenses = form.rows.reduce(
+    (total, row) => total + (row.type === 'Expense' ? numberValue(row.amount) || 0 : 0),
+    0
+  );
+  const netIncome = Math.max(0, totalIncome - totalExpenses);
+  const requestedEmi = requestedAmount && annualInterestRate !== null && tenureMonths
+    ? calculateEmi(requestedAmount, annualInterestRate, tenureMonths)
+    : 0;
+  const totalMonthlyObligations = existingMonthlyDebt + requestedEmi;
+  const foir = netIncome > 0 ? (totalMonthlyObligations / netIncome) * 100 : null;
+  const dti = totalIncome > 0 ? (totalMonthlyObligations / totalIncome) * 100 : null;
+  const ltv = securityValue > 0 && requestedAmount
+    ? (requestedAmount / securityValue) * 100
+    : null;
+  const maxAffordableEmi = Math.max(
+    0,
+    Math.min(
+      netIncome - existingMonthlyDebt,
+      (netIncome * POLICY.maxFoir) / 100 - existingMonthlyDebt
+    )
+  );
+  const affordableAmount = annualInterestRate !== null && tenureMonths
+    ? calculatePrincipal(maxAffordableEmi, annualInterestRate, tenureMonths)
+    : 0;
+  const ltvLimit = /home/i.test(form.productName) && requestedAmount
+    ? homeLtvLimit(requestedAmount)
+    : null;
+  const securityLimitAmount = ltvLimit !== null && securityValue
+    ? (securityValue * ltvLimit) / 100
+    : Infinity;
+  const eligibleAmount = requestedAmount !== null
+    ? Math.max(0, Math.min(requestedAmount, affordableAmount, securityLimitAmount))
+    : 0;
+  const eligibleEmi = eligibleAmount > 0 && annualInterestRate !== null && tenureMonths
+    ? calculateEmi(eligibleAmount, annualInterestRate, tenureMonths)
+    : 0;
+
+  return {
+    totalIncome,
+    totalExpenses,
+    netIncome,
+    existingMonthlyDebt,
+    requestedEmi,
+    foir,
+    foirStatus: actionFor(foir, POLICY.reviewFoir, POLICY.maxFoir),
+    dti,
+    dtiStatus: actionFor(dti, POLICY.reviewFoir, POLICY.maxFoir),
+    ltv,
+    ltvLimit,
+    ltvStatus: ltv === null
+      ? 'Optional'
+      : ltvLimit === null
+        ? 'Calculated'
+        : actionFor(ltv, ltvLimit - 5, ltvLimit),
+    eligibleAmount,
+    eligibleEmi,
+    cibilScore,
+    cibilStatus: cibilScore === null
+      ? 'Enter details'
+      : cibilScore >= POLICY.cibilFloor ? 'Within limit' : 'Outside limit'
+  };
+}
+
+function validateAssessmentForm(form) {
+  const errors = {};
+  const requiredFields = [
+    ['leadId', 'Lead ID is required.'],
+    ['applicantName', 'Applicant name is required.'],
+    ['productName', 'Loan product is required.'],
+    ['requestedAmount', 'Loan amount is required.'],
+    ['annualInterestRate', 'Interest rate is required.'],
+    ['tenureMonths', 'Tenure is required.'],
+    ['cibilScore', 'CIBIL score is required.'],
+    ['existingMonthlyDebt', 'Enter existing monthly debt, or 0 if you have none.']
+  ];
+
+  requiredFields.forEach(([field, message]) => {
+    if (!String(form[field] ?? '').trim()) errors[field] = message;
+  });
+
+  const rows = Array.isArray(form.rows) ? form.rows : [];
+  if (!rows.some(row => row.type === 'Income')) {
+    errors.income = 'Add at least one income entry.';
+  }
+  rows.forEach(row => {
+    if (!String(row.type ?? '').trim()) errors[`row-${row.id}-type`] = 'Entry type is required.';
+    if (!String(row.source ?? '').trim()) errors[`row-${row.id}-source`] = 'Source is required.';
+    if (!String(row.amount ?? '').trim()) errors[`row-${row.id}-amount`] = 'Amount is required.';
+  });
+
+  return errors;
+}
+
+function combineAssessment(backendAssessment, localAssessment, form) {
+  const eligibleAmount = Number.isFinite(backendAssessment.eligibleAmount)
+    ? backendAssessment.eligibleAmount
+    : localAssessment.eligibleAmount;
+  const hasBackendEmi = Number.isFinite(backendAssessment.eligibleEmi);
+
+  return {
+    ...localAssessment,
+    ...backendAssessment,
+    eligibleAmount,
+    eligibleAmountSource: Number.isFinite(backendAssessment.eligibleAmount) ? 'backend' : 'frontend',
+    eligibleEmi: hasBackendEmi
+      ? backendAssessment.eligibleEmi
+      : calculateEmi(
+        eligibleAmount,
+        numberValue(form.annualInterestRate),
+        numberValue(form.tenureMonths)
+      ),
+    eligibleEmiSource: hasBackendEmi ? 'backend' : 'frontend',
+    foir: Number.isFinite(backendAssessment.foir) ? backendAssessment.foir : localAssessment.foir,
+    foirSource: Number.isFinite(backendAssessment.foir) ? 'backend' : 'frontend',
+    foirStatus: backendAssessment.foirStatus || localAssessment.foirStatus,
+    dti: Number.isFinite(backendAssessment.dti) ? backendAssessment.dti : localAssessment.dti,
+    dtiSource: Number.isFinite(backendAssessment.dti) ? 'backend' : 'frontend',
+    dtiStatus: backendAssessment.dtiStatus || localAssessment.dtiStatus,
+    ltv: Number.isFinite(backendAssessment.ltv) ? backendAssessment.ltv : localAssessment.ltv,
+    ltvSource: Number.isFinite(backendAssessment.ltv) ? 'backend' : 'frontend',
+    ltvStatus: backendAssessment.ltvStatus || localAssessment.ltvStatus,
+    cibilStatus: backendAssessment.cibilStatus || localAssessment.cibilStatus
+  };
+}
+
 const leadValue = (lead, ...fields) => {
   for (const field of fields) {
     const value = lead?.[field];
@@ -81,11 +268,35 @@ function getLeadName(lead) {
 }
 
 function getLeadId(lead) {
-  return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id'));
+  return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id')).trim();
+}
+
+function getLeadStatus(lead) {
+  return String(leadValue(
+    lead,
+    'leadStatus',
+    'lead_status',
+    'lead_status_name',
+    'status',
+    'statusName',
+  ) || '').trim();
+}
+
+function isVerifiedLead(lead) {
+  return getLeadStatus(lead).toUpperCase() === 'VERIFIED';
+}
+
+function leadStatusToken(status) {
+  return String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+// Leads store the Loan Product Type lookup code; compare and display its name.
+function getLeadProductLabel(lead) {
+  return getLoanProductTypeLabel(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name'));
 }
 
 function getLeadProduct(lead) {
-  const value = String(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '').trim();
+  const value = String(getLeadProductLabel(lead) || '').trim();
   const exactMatch = LOAN_PRODUCTS.find(product => product.toLowerCase() === value.toLowerCase());
   if (exactMatch) return exactMatch;
   if (/personal/i.test(value)) return 'Personal loan';
@@ -107,147 +318,388 @@ const percent = value => (
   Number.isFinite(value) ? `${value.toFixed(2)}%` : '—'
 );
 
-export function calculateEmi(principal, annualRate, tenureMonths) {
-  if (
-    !Number.isFinite(principal) ||
-    !Number.isFinite(annualRate) ||
-    !Number.isFinite(tenureMonths) ||
-    principal <= 0 ||
-    annualRate < 0 ||
-    tenureMonths <= 0
-  ) {
-    return 0;
+function firstValue(source, ...keys) {
+  for (const key of keys) {
+    if (source?.[key] !== undefined && source[key] !== null && source[key] !== '') {
+      return source[key];
+    }
   }
-
-  const monthlyRate = annualRate / 1200;
-  if (monthlyRate === 0) return principal / tenureMonths;
-
-  const factor = (1 + monthlyRate) ** tenureMonths;
-  return (principal * monthlyRate * factor) / (factor - 1);
+  return null;
 }
 
-export function calculatePrincipal(emi, annualRate, tenureMonths) {
-  if (
-    !Number.isFinite(emi) ||
-    !Number.isFinite(annualRate) ||
-    !Number.isFinite(tenureMonths) ||
-    emi <= 0 ||
-    annualRate < 0 ||
-    tenureMonths <= 0
-  ) {
-    return 0;
+/** Status of one ratio (FOIR, DTI, LTV, CIBIL_SCORE) from the backend's ratios list, set by the rule engine. */
+function ratioStatus(ratios, code) {
+  if (!Array.isArray(ratios)) return null;
+  const ratio = ratios.find(item => String(item?.code ?? '').toUpperCase() === code);
+  return ratio?.status || null;
+}
+
+/** The rate the backend assessed at (base rate plus any Override offset), else the entered rate. */
+function assessedRate(assessment, form) {
+  return Number.isFinite(assessment?.finalInterestRate)
+    ? assessment.finalInterestRate
+    : numberValue(form.annualInterestRate);
+}
+
+function rateText(assessment, form) {
+  const rate = assessedRate(assessment, form);
+  if (rate === null) return 'Not available';
+  return Number.isFinite(assessment?.rateOffset) && assessment.rateOffset > 0
+    ? `${rate}% p.a. (${form.annualInterestRate}% + ${assessment.rateOffset}% rule offset)`
+    : `${rate}% p.a.`;
+}
+
+function formatMessages(value) {
+  if (Array.isArray(value)) {
+    return value.map(item => (
+      typeof item === 'string'
+        ? item
+        : item?.message ?? item?.defaultMessage ?? JSON.stringify(item)
+    ));
   }
-
-  const monthlyRate = annualRate / 1200;
-  if (monthlyRate === 0) return emi * tenureMonths;
-  return (emi * (1 - (1 + monthlyRate) ** -tenureMonths)) / monthlyRate;
+  if (typeof value === 'string' && value.trim()) return [value];
+  if (value && typeof value === 'object') {
+    return Object.entries(value).map(([field, message]) => (
+      `${field}: ${typeof message === 'string' ? message : message?.message ?? JSON.stringify(message)}`
+    ));
+  }
+  return [];
 }
 
-function homeLtvLimit(amount) {
-  if (amount <= 3000000) return POLICY.maxHomeLtv.upTo30L;
-  if (amount <= 7500000) return POLICY.maxHomeLtv.upTo75L;
-  return POLICY.maxHomeLtv.above75L;
+function reportText(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return 'Not available';
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (Array.isArray(value)) {
+    const items = value.map(reportText).filter(item => item !== 'Not available');
+    return items.length ? items.join(', ') : 'Not available';
+  }
+  if (typeof value === 'object') {
+    return reportText(firstValue(value, 'name', 'label', 'value', 'description'));
+  }
+  return String(value).trim();
 }
 
-export function calculateAssessment(form) {
-  const requestedAmount = numberValue(form.requestedAmount);
-  const annualInterestRate = numberValue(form.annualInterestRate);
-  const tenureMonths = numberValue(form.tenureMonths);
-  const securityValue = numberValue(form.securityValue);
-  const cibilScore = numberValue(form.cibilScore);
-  const existingMonthlyDebt = numberValue(form.existingMonthlyDebt) || 0;
-  const totalIncome = form.rows.reduce(
-    (total, row) => total + (row.type === 'Income' ? numberValue(row.amount) || 0 : 0),
-    0
-  );
-  const totalExpenses = form.rows.reduce(
-    (total, row) => total + (row.type === 'Expense' ? numberValue(row.amount) || 0 : 0),
-    0
-  );
-  const netIncome = Math.max(0, totalIncome - totalExpenses);
-  const requestedEmi = requestedAmount && annualInterestRate !== null && tenureMonths
-    ? calculateEmi(requestedAmount, annualInterestRate, tenureMonths)
-    : 0;
-  const totalMonthlyObligations = existingMonthlyDebt + requestedEmi;
-  const foir = netIncome > 0
-    ? (totalMonthlyObligations / netIncome) * 100
-    : null;
-  const dti = totalIncome > 0
-    ? (totalMonthlyObligations / totalIncome) * 100
-    : null;
-  const ltv = securityValue > 0 && requestedAmount
-    ? (requestedAmount / securityValue) * 100
-    : null;
+function reportCurrency(value) {
+  if (value === undefined || value === null || String(value).trim() === '') return 'Not available';
+  const numericValue = typeof value === 'number'
+    ? value
+    : Number(String(value).replace(/[₹,\s]/g, ''));
+  return Number.isFinite(numericValue) ? `₹${money(numericValue)}` : 'Not available';
+}
 
-  const isHomeLoan = /home/i.test(form.productName);
-  const maxAffordableEmi = Math.max(
-    0,
-    Math.min(
-      netIncome - existingMonthlyDebt,
-      (netIncome * POLICY.maxFoir) / 100 - existingMonthlyDebt
-    )
+function maskReportIdentifier(value) {
+  const identifier = String(value ?? '').replace(/\s/g, '');
+  if (!identifier) return 'Not available';
+  return `${'*'.repeat(Math.max(4, identifier.length - 4))}${identifier.slice(-4)}`;
+}
+
+function CamReportSection({ number, title, fields, children }) {
+  return (
+    <section className="cam-report-section">
+      <div className="cam-report-section-heading">
+        <span>{number}</span>
+        <h3>{title}</h3>
+      </div>
+      <dl className="cam-report-facts">
+        {fields.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{reportText(value)}</dd>
+          </div>
+        ))}
+      </dl>
+      {children}
+    </section>
   );
-  const affordableAmount = annualInterestRate !== null && tenureMonths
-    ? calculatePrincipal(maxAffordableEmi, annualInterestRate, tenureMonths)
-    : 0;
-  const ltvLimit = isHomeLoan && requestedAmount
-    ? homeLtvLimit(requestedAmount)
-    : null;
-  const securityLimitAmount = ltvLimit !== null && securityValue
-    ? (securityValue * ltvLimit) / 100
-    : Infinity;
-  const eligibleAmount = requestedAmount !== null
-    ? Math.max(0, Math.min(requestedAmount, affordableAmount, securityLimitAmount))
-    : 0;
-  const eligibleEmi = eligibleAmount > 0 && annualInterestRate !== null && tenureMonths
-    ? calculateEmi(eligibleAmount, annualInterestRate, tenureMonths)
-    : 0;
+}
+
+function CamReport({ lead, form, assessment, totals }) {
+  const generatedAt = new Date(assessment.generatedAt);
+  const formattedGeneratedAt = Number.isNaN(generatedAt.getTime())
+    ? 'Not available'
+    : new Intl.DateTimeFormat('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short'
+      }).format(generatedAt);
+  const address = [
+    leadValue(lead, 'addressLine1', 'address_line1', 'address', 'residentialAddress', 'residential_address'),
+    leadValue(lead, 'addressLine2', 'address_line2'),
+    leadValue(lead, 'city', 'district'),
+    leadValue(lead, 'state', 'stateName', 'state_name'),
+    leadValue(lead, 'pinCode', 'pin_code', 'postalCode', 'postal_code')
+  ].filter(Boolean).join(', ');
+
+  return (
+    <section className="cam-report-print" aria-labelledby="cam-report-title">
+      <div className="cam-report-brandbar">
+        <strong>LOS / LOAN ORIGINATION SYSTEM</strong>
+        <span>CONFIDENTIAL · INTERNAL DRAFT</span>
+      </div>
+      <header className="cam-report-header">
+        <div>
+          <h2 id="cam-report-title">Credit Appraisal Memorandum (CAM)</h2>
+          <p>Prepared from the lead and loan eligibility service records</p>
+        </div>
+        <div className="cam-report-generated">
+          <span>Generated</span>
+          <strong>{formattedGeneratedAt}</strong>
+        </div>
+      </header>
+      <div className="cam-report-toolbar">
+        <p>Review the source data and backend assessment before taking any credit decision.</p>
+        <button className="cam-report-print-button" type="button" onClick={() => window.print()}>
+          <Printer size={15} /> Print / Save as PDF
+        </button>
+      </div>
+      <div className="cam-report-reference">
+        {[
+          ['Lead ID', getLeadId(lead)],
+          ['Assessment reference', assessment.assessmentId],
+          ['Loan product', form.productName],
+          ['Backend decision', assessment.decision]
+        ].map(([label, value]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <strong>{reportText(value)}</strong>
+          </div>
+        ))}
+      </div>
+
+      <CamReportSection
+        number="01"
+        title="Proposal summary"
+        fields={[
+          ['Applicant', getLeadName(lead) || form.applicantName],
+          ['Customer / lead type', leadValue(lead, 'customerType', 'customer_type', 'leadType', 'lead_type')],
+          ['Lead status', getLeadStatus(lead)],
+          ['Loan product from lead API', getLeadProduct(lead) || getLeadProductLabel(lead)],
+          ['Requested amount from lead API', reportCurrency(leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount'))],
+          ['Requested amount', reportCurrency(numberValue(form.requestedAmount))],
+          ['Indicative eligible amount', reportCurrency(assessment.eligibleAmount)],
+          ['Eligible amount source', assessment.eligibleAmountSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
+          ['Interest rate', rateText(assessment, form)],
+          ['Tenure', form.tenureMonths ? `${form.tenureMonths} months` : 'Not available'],
+          ['Indicative EMI', reportCurrency(assessment.eligibleEmi)],
+          ['EMI source', assessment.eligibleEmiSource === 'backend' ? 'Backend response' : 'Frontend formula estimate (indicative only)'],
+          ['Loan purpose', leadValue(lead, 'loanPurpose', 'loan_purpose', 'purposeOfLoan', 'purpose_of_loan', 'purpose', 'loanPurposeDescription')]
+        ]}
+      />
+
+      <CamReportSection
+        number="02"
+        title="Borrower profile and KYC"
+        fields={[
+          ['Date of birth', leadValue(lead, 'dateOfBirth', 'date_of_birth', 'dob', 'birthDate', 'birth_date')],
+          ['Gender', leadValue(lead, 'gender', 'sex')],
+          ['Marital status', leadValue(lead, 'maritalStatus', 'marital_status')],
+          ['Dependents', leadValue(lead, 'dependents', 'numberOfDependents', 'number_of_dependents')],
+          ['Mobile', leadValue(lead, 'mobileNumber', 'mobile_number', 'mobile', 'phoneNumber', 'phone_number')],
+          ['Email', leadValue(lead, 'email', 'emailAddress', 'email_address')],
+          ['PAN (masked)', maskReportIdentifier(leadValue(lead, 'panCard', 'pan_card', 'panNumber', 'pan_number', 'pan'))],
+          ['Aadhaar (masked)', maskReportIdentifier(leadValue(lead, 'aadhaarCard', 'aadhaar_card', 'aadhaarNumber', 'aadhaar_number', 'aadhaar', 'aadharNumber', 'aadhar_number'))],
+          ['Passport (masked)', maskReportIdentifier(leadValue(lead, 'passportNo', 'passport_no', 'passportNumber', 'passport_number'))],
+          ['Occupation', leadValue(lead, 'occupation', 'employmentType', 'employment_type', 'profession')],
+          ['Employer / business', leadValue(lead, 'employerName', 'employer_name', 'businessName', 'business_name', 'companyName', 'company_name')],
+          ['Entity / legal name', leadValue(lead, 'entityName', 'organizationName', 'organization_name', 'legalName', 'legal_name')],
+          ['Registration number', leadValue(lead, 'registrationNo', 'registrationNumber', 'registration_number', 'cin', 'llpin')],
+          ['Residential address', address],
+          ['Lead created / referred', leadValue(lead, 'referralDate', 'referral_date', 'leadDate', 'lead_date', 'createdAt', 'created_at')],
+          ['Branch', leadValue(lead, 'branchName', 'branch_name', 'branch')],
+          ['Sourcing channel', leadValue(lead, 'acquisitionChannel', 'acquisition_channel', 'leadAcquisitionChannel', 'lead_acquisition_channel', 'source', 'leadSource', 'lead_source', 'channel')],
+          ['Assigned officer', leadValue(lead, 'assignedToName', 'assigned_to_name', 'assignedCheckerName', 'assignedViewerName')],
+          ['Assigned by', leadValue(lead, 'assignedBy', 'assigned_by', 'createdBy', 'created_by')],
+          ['Sourcing partner', leadValue(lead, 'partnerName', 'partner_name', 'agentPartnerName', 'agent_partner_name')],
+          ['Sourcing partner ID', leadValue(lead, 'partnerId', 'partner_id', 'sourcingAgentPartnerId')],
+          ['Primary bank account (masked)', maskReportIdentifier(leadValue(lead, 'primaryBankAccount', 'primary_bank_account', 'accountNumber', 'account_number'))]
+        ]}
+      />
+
+      <CamReportSection
+        number="03"
+        title="Financial position"
+        fields={[
+          ['Total monthly income entered', reportCurrency(totals.Income)],
+          ['Total monthly expenses entered', reportCurrency(totals.Expense)],
+          ['Existing monthly debt', reportCurrency(numberValue(form.existingMonthlyDebt))],
+          ['Annual income from lead record', reportCurrency(leadValue(lead, 'annualIncome', 'annual_income'))],
+          ['Monthly income from lead record', reportCurrency(leadValue(lead, 'monthlyIncome', 'monthly_income', 'grossMonthlyIncome', 'gross_monthly_income'))],
+          ['EMI reported on lead', reportCurrency(leadValue(lead, 'monthlyEmi', 'monthly_emi', 'emi'))],
+          ['Other deductions / EMI commitments', reportCurrency(leadValue(lead, 'deductions', 'deductionsOrEmisPayable', 'deductions_or_emis_payable'))],
+          ['Instalments reported', leadValue(lead, 'instalments', 'numberOfInstalments', 'number_of_instalments')]
+        ]}
+      >
+        {form.rows.length > 0 && (
+          <div className="cam-report-table-wrap">
+            <table className="cam-report-table">
+              <thead>
+                <tr><th>Type</th><th>Source</th><th>Monthly amount</th></tr>
+              </thead>
+              <tbody>
+                {form.rows.map(row => (
+                  <tr key={row.id}>
+                    <td>{reportText(row.type)}</td>
+                    <td>{reportText(row.source)}</td>
+                    <td>{reportCurrency(numberValue(row.amount))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CamReportSection>
+
+      <CamReportSection
+        number="04"
+        title="Facility and security"
+        fields={[
+          ['Facility type', form.productName],
+          ['Security / collateral type', leadValue(lead, 'collateralType', 'collateral_type', 'securityType', 'security_type', 'collateral', 'downPaymentCollateral')],
+          ['Security value', reportCurrency(numberValue(form.securityValue))],
+          ['Collateral description', leadValue(lead, 'collateralDescription', 'collateral_description', 'securityDescription', 'security_description', 'collateral')],
+          ['Existing loans / liabilities', leadValue(lead, 'existingLoans', 'existing_loans', 'otherLiabilities', 'other_liabilities')]
+        ]}
+      />
+
+      <CamReportSection
+        number="05"
+        title="Credit and eligibility assessment"
+        fields={[
+          ['CIBIL score', assessment.cibilScore],
+          ['CIBIL status', assessment.cibilStatus],
+          ['FOIR', Number.isFinite(assessment.foir) ? percent(assessment.foir) : null],
+          ['FOIR status', assessment.foirStatus],
+          ['DTI', Number.isFinite(assessment.dti) ? percent(assessment.dti) : null],
+          ['DTI status', assessment.dtiStatus],
+          ['LTV', Number.isFinite(assessment.ltv) ? percent(assessment.ltv) : null],
+          ['LTV status', assessment.ltvStatus],
+          ['Ratio values source', `FOIR: ${assessment.foirSource}; DTI: ${assessment.dtiSource}; LTV: ${assessment.ltvSource}`],
+          ['Eligibility decision', assessment.decision]
+        ]}
+      />
+
+      <section className="cam-report-section">
+        <div className="cam-report-section-heading">
+          <span>06</span>
+          <h3>Assessment notes and recommendation</h3>
+        </div>
+        {assessment.reasons.length ? (
+          <ul className="cam-report-notes">
+            {assessment.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}
+          </ul>
+        ) : (
+          <p className="cam-report-empty">No additional decision reasons were returned by the eligibility service.</p>
+        )}
+        {assessment.validationMessages.length > 0 && (
+          <>
+            <h4>Backend validation messages</h4>
+            <ul className="cam-report-notes">
+              {assessment.validationMessages.map((message, index) => (
+                <li key={`${index}-${message}`}>{message}</li>
+              ))}
+            </ul>
+          </>
+        )}
+        <p className="cam-report-recommendation">
+          {assessment.isEligible
+            ? 'The backend returned an eligible outcome for further review. Complete document verification and obtain the required delegated credit approval before sanction.'
+            : 'Follow the backend assessment outcome and applicable institutional policy. This draft does not override the assessment decision.'}
+        </p>
+      </section>
+
+      <footer className="cam-report-disclaimer">
+        <strong>Important</strong>
+        <p>
+          This is an internal working draft generated from information returned by the lead and eligibility services and data entered on this screen. Any frontend-calculated values are indicative estimates, not backend-approved figures. It is not a loan sanction, credit commitment, or an RBI-prescribed universal CAM format. Verify KYC, bureau, financial, and security documents and apply your institution&apos;s current credit policy before making a decision.
+        </p>
+      </footer>
+    </section>
+  );
+}
+
+function normalizeAssessment(result, assessmentId, form) {
+  const outerResponse = result?.data && typeof result.data === 'object'
+    ? { ...result, ...result.data }
+    : result || {};
+  const assessmentDetails = outerResponse.assessment
+    ?? outerResponse.assessmentResult
+    ?? outerResponse.assessment_result
+    ?? outerResponse.result;
+  const response = assessmentDetails && typeof assessmentDetails === 'object'
+    ? { ...outerResponse, ...assessmentDetails }
+    : outerResponse;
+  const metrics = response.metrics ?? response.ratios ?? {};
+  const eligibilityValue = firstValue(response, 'isEligible', 'is_eligible', 'eligible', 'approved', 'isApproved');
+  const decisionValue = firstValue(response, 'decision', 'eligibilityStatus', 'eligibility_status', 'status');
+  const decisionText = typeof decisionValue === 'string'
+    ? decisionValue
+    : typeof eligibilityValue === 'string' ? eligibilityValue : '';
+  const normalizedDecisionText = decisionText.replace(/[_-]+/g, ' ');
+  const hasEligibilityValue = eligibilityValue !== null;
+  const eligibilityValueText = typeof eligibilityValue === 'string' ? eligibilityValue.trim() : '';
+  const explicitEligible = eligibilityValue === true
+    || /^(true|yes|eligible|approved)$/i.test(eligibilityValueText);
+  const explicitRejected = eligibilityValue === false
+    || /^(false|no|not eligible|ineligible|rejected|declined)$/i.test(eligibilityValueText);
+  // decisionCode is ELIGIBLE, REFER_FOR_REVIEW or NOT_ELIGIBLE. A referral is neither eligible
+  // nor rejected, even though the backend reports eligible: false for it.
+  const decisionCode = String(firstValue(response, 'decisionCode', 'decision_code') ?? '').toUpperCase();
+  const isEligible = decisionCode
+    ? decisionCode === 'ELIGIBLE'
+    : hasEligibilityValue
+    ? explicitEligible
+    : /eligible|approved/i.test(normalizedDecisionText)
+      && !/not eligible|ineligible|rejected|declined|not approved/i.test(normalizedDecisionText);
+  const isRejected = decisionCode
+    ? decisionCode === 'NOT_ELIGIBLE'
+    : hasEligibilityValue
+    ? explicitRejected
+    : /\b(?:not eligible|ineligible|rejected|declined|not approved)\b/i.test(normalizedDecisionText);
+  const validation = firstValue(response, 'validation', 'validationResult', 'validation_result', 'validationErrors', 'validation_errors', 'errors');
+  const validationMessages = formatMessages(
+    validation && typeof validation === 'object'
+      ? validation.errors ?? validation.messages ?? validation.violations
+      : validation
+  );
+  const reasons = formatMessages(firstValue(
+    response,
+    'reasons',
+    'reason',
+    'messages',
+    'validationMessages',
+    'validation_messages'
+  ));
+  const message = firstValue(response, 'message', 'description');
+  if (!reasons.length && message) reasons.push(String(message));
 
   return {
-    totalIncome,
-    totalExpenses,
-    netIncome,
-    existingMonthlyDebt,
-    requestedEmi,
-    totalMonthlyObligations,
-    foir,
-    dti,
-    ltv,
-    ltvLimit,
-    eligibleAmount,
-    eligibleEmi,
-    cibilScore
+    assessmentId,
+    decision: decisionText || (typeof eligibilityValue === 'boolean' ? (eligibilityValue ? 'Eligible' : 'Not Eligible') : 'Assessment received'),
+    isEligible,
+    isRejected,
+    eligibleAmount: numberValue(firstValue(
+      response,
+      'eligibleAmount',
+      'eligible_amount',
+      'maxEligibleAmount',
+      'max_eligible_amount',
+      'eligibleLoanAmount',
+      'eligible_loan_amount'
+    )),
+    eligibleEmi: numberValue(firstValue(response, 'eligibleEmi', 'eligible_emi', 'emi', 'monthlyEmi', 'monthly_emi')),
+    foir: numberValue(firstValue(response, 'foir', 'foirRatio') ?? firstValue(metrics, 'foir', 'foirRatio')),
+    foirStatus: firstValue(response, 'foirStatus', 'foir_status') ?? firstValue(metrics, 'foirStatus', 'foir_status') ?? ratioStatus(response.ratios, 'FOIR'),
+    dti: numberValue(firstValue(response, 'dti', 'dtiRatio') ?? firstValue(metrics, 'dti', 'dtiRatio')),
+    dtiStatus: firstValue(response, 'dtiStatus', 'dti_status') ?? firstValue(metrics, 'dtiStatus', 'dti_status') ?? ratioStatus(response.ratios, 'DTI'),
+    ltv: numberValue(firstValue(response, 'ltv', 'ltvRatio') ?? firstValue(metrics, 'ltv', 'ltvRatio')),
+    ltvStatus: firstValue(response, 'ltvStatus', 'ltv_status') ?? firstValue(metrics, 'ltvStatus', 'ltv_status') ?? ratioStatus(response.ratios, 'LTV'),
+    cibilScore: numberValue(firstValue(response, 'cibilScore', 'cibil_score')) ?? numberValue(form.cibilScore),
+    cibilStatus: firstValue(response, 'cibilStatus', 'cibil_status') ?? ratioStatus(response.ratios, 'CIBIL_SCORE'),
+    finalInterestRate: numberValue(firstValue(response, 'finalInterestRate', 'final_interest_rate')),
+    rateOffset: numberValue(firstValue(response, 'rateOffset', 'rate_offset')),
+    reasons,
+    validation,
+    validationMessages
   };
-}
-
-export function validate(form) {
-  const errors = {};
-
-  const requiredFields = [
-    ['leadId', 'Lead ID is required.'],
-    ['applicantName', 'Applicant name is required.'],
-    ['productName', 'Loan product is required.'],
-    ['requestedAmount', 'Loan amount is required.'],
-    ['annualInterestRate', 'Interest rate is required.'],
-    ['tenureMonths', 'Tenure is required.'],
-    ['cibilScore', 'CIBIL score is required.'],
-    ['existingMonthlyDebt', 'Enter existing monthly debt, or 0 if you have none.']
-  ];
-  requiredFields.forEach(([field, message]) => {
-    if (!String(form[field] ?? '').trim()) errors[field] = message;
-  });
-
-  const rows = Array.isArray(form.rows) ? form.rows : [];
-  if (!rows.some(row => row.type === 'Income')) errors.income = 'Add at least one income entry.';
-  rows.forEach(row => {
-    const source = String(row.source ?? '').trim();
-    const amount = String(row.amount ?? '').trim();
-    if (!String(row.type ?? '').trim()) errors[`row-${row.id}-type`] = 'Entry type is required.';
-    if (!source) errors[`row-${row.id}-source`] = 'Source is required.';
-    if (!amount) errors[`row-${row.id}-amount`] = 'Amount is required.';
-  });
-
-  return errors;
 }
 
 function approvalLetter(form, assessment) {
@@ -255,7 +707,7 @@ function approvalLetter(form, assessment) {
 
 With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.
 
-Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${form.annualInterestRate}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
+Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
 
 The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.
 
@@ -280,51 +732,108 @@ Yours sincerely,
 <Contact_Details>`;
 }
 
-function actionFor(value, goodLimit, reviewLimit) {
-  if (!Number.isFinite(value)) return 'Enter details';
-  if (value <= goodLimit) return 'Within limit';
-  if (value <= reviewLimit) return 'Review';
-  return 'Outside limit';
-}
-
 export default function LoanEligibilityPage() {
+  const [, setLoanProductNamesLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    loadLoanProductTypeNames()
+      .then(() => { if (active) setLoanProductNamesLoaded(true); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [assessment, setAssessment] = useState(null);
+  const [localEstimate, setLocalEstimate] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [continuing, setContinuing] = useState(false);
   const [formError, setFormError] = useState('');
+  const [apiValidationErrors, setApiValidationErrors] = useState([]);
   const [leadPickerOpen, setLeadPickerOpen] = useState(false);
   const [leads, setLeads] = useState([]);
   const [leadSearch, setLeadSearch] = useState('');
+  const [leadPage, setLeadPage] = useState(0);
+  const [leadHasNext, setLeadHasNext] = useState(false);
+  const [leadTotalPages, setLeadTotalPages] = useState(null);
+  const [leadLoading, setLeadLoading] = useState(false);
+  const [leadError, setLeadError] = useState('');
+  const [leadRetryCount, setLeadRetryCount] = useState(0);
+  const [verifiedLeadId, setVerifiedLeadId] = useState('');
+  const [leadVerificationWarning, setLeadVerificationWarning] = useState(null);
+  const [selectedLead, setSelectedLead] = useState(null);
+  const [leadStatusMessage, setLeadStatusMessage] = useState('');
 
   const securedProduct = isSecuredProduct(form.productName);
-  const hasLtvLimit = Number.isFinite(assessment?.ltvLimit);
-  const cibilAction = !assessment
-    ? 'Pending'
-    : assessment.cibilScore >= POLICY.cibilFloor ? 'Within limit' : 'Outside limit';
-  const ltvAction = !assessment
-    ? 'Pending'
-    : !Number.isFinite(assessment.ltv)
-      ? 'Optional'
-    : hasLtvLimit
-      ? actionFor(assessment.ltv, assessment.ltvLimit - 5, assessment.ltvLimit)
-      : 'Calculated';
+  const displayedCalculation = assessment || localEstimate;
   const decision = assessment
     ? assessment.decision
     : 'Assessment pending';
+  const normalizedLeadSearch = leadSearch.trim();
+
+  useEffect(() => {
+    if (!leadPickerOpen) return undefined;
+
+    const controller = new AbortController();
+    setLeadLoading(true);
+    setLeadError('');
+
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const result = await getEligibilityLeads({
+          page: leadPage,
+          size: LEADS_PER_PAGE,
+          status: '',
+          search: normalizedLeadSearch,
+          signal: controller.signal
+        });
+        if (controller.signal.aborted) return;
+        setLeads(result.items);
+        setLeadHasNext(result.hasNext);
+        setLeadTotalPages(result.totalPages);
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        setLeads([]);
+        setLeadHasNext(false);
+        setLeadTotalPages(null);
+        setLeadError(error instanceof Error ? error.message : 'Unable to load leads.');
+      } finally {
+        if (!controller.signal.aborted) setLeadLoading(false);
+      }
+    }, normalizedLeadSearch ? 300 : 0);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [leadPickerOpen, leadPage, normalizedLeadSearch, leadRetryCount]);
 
   function openLeadPicker() {
     setLeadPickerOpen(true);
     setLeadSearch('');
-    setLeads(getLeads());
+    setLeadPage(0);
+    setLeads([]);
+    setLeadHasNext(false);
+    setLeadTotalPages(null);
+    setLeadError('');
+    setLeadVerificationWarning(null);
   }
 
   function selectLead(lead) {
+    const leadId = getLeadId(lead);
+    const leadStatus = getLeadStatus(lead);
+    if (!isVerifiedLead(lead)) {
+      setLeadVerificationWarning({ leadId, status: leadStatus });
+      return;
+    }
+
+    setLeadVerificationWarning(null);
+    setVerifiedLeadId(leadId);
+    setSelectedLead(lead);
     const applicantName = getLeadName(lead).trim();
     const productName = getLeadProduct(lead);
     const nextValues = {
-      leadId: getLeadId(lead),
+      leadId,
       ...(applicantName ? { applicantName } : {}),
       ...(productName ? { productName } : {})
     };
@@ -397,11 +906,18 @@ export default function LoanEligibilityPage() {
       ])
     ));
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
     setLeadPickerOpen(false);
   }
 
   function update(field, value) {
+    if (field === 'leadId') {
+      setVerifiedLeadId('');
+      setSelectedLead(null);
+    }
     setForm(current => ({ ...current, [field]: value }));
     setErrors(current => ({
       ...current,
@@ -409,7 +925,10 @@ export default function LoanEligibilityPage() {
       ...(field === 'productName' ? { securityValue: '' } : {})
     }));
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function updateRow(id, field, value) {
@@ -431,7 +950,10 @@ export default function LoanEligibilityPage() {
       };
     });
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function addRow() {
@@ -444,7 +966,10 @@ export default function LoanEligibilityPage() {
     });
     setErrors(current => ({ ...current, rows: '' }));
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   function removeRow(id) {
@@ -461,166 +986,145 @@ export default function LoanEligibilityPage() {
       income: ''
     }));
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   async function submit(event) {
     event.preventDefault();
     if (saving) return;
-    const nextErrors = validate(form);
-    setErrors(nextErrors);
-    setFormError('');
-
-    if (Object.keys(nextErrors).length) {
-      setAssessment(null);
+    if (
+      !form.leadId.trim()
+      || verifiedLeadId !== form.leadId.trim()
+      || !selectedLead
+      || getLeadId(selectedLead) !== form.leadId.trim()
+      || !isVerifiedLead(selectedLead)
+    ) {
+      setLeadVerificationWarning({
+        leadId: form.leadId.trim(),
+        status: '',
+        selectionRequired: true
+      });
+      return;
+    }
+    const validationErrors = validateAssessmentForm(form);
+    if (Object.keys(validationErrors).length) {
+      setErrors(validationErrors);
+      setFormError('');
+      setApiValidationErrors([]);
       return;
     }
     if (!window.confirm('Submit this eligibility assessment for calculation?')) return;
 
-    const result = calculateAssessment(form);
-    const reasons = [];
-    if (result.cibilScore < POLICY.cibilFloor) {
-      reasons.push(`CIBIL score is below the indicative ${POLICY.cibilFloor} screening floor.`);
-    }
-    if (result.eligibleAmount <= 0) {
-      reasons.push('The entered income and expenses do not support an eligible loan amount.');
-    }
-
-    const reviewReasons = [];
-    if (result.foir > POLICY.reviewFoir && result.foir <= POLICY.maxFoir) {
-      reviewReasons.push(`FOIR is above ${POLICY.reviewFoir}% and requires a manual review.`);
-    }
-    if (result.dti > POLICY.reviewFoir && result.dti <= POLICY.maxFoir) {
-      reviewReasons.push(`DTI is above ${POLICY.reviewFoir}% and requires a manual review.`);
-    }
-    if (
-      result.ltv !== null &&
-      result.ltvLimit !== null &&
-      result.ltv > result.ltvLimit - 5 &&
-      result.ltv <= result.ltvLimit
-    ) {
-      reviewReasons.push('LTV is close to the indicative limit and requires a manual review.');
-    }
-    if (result.eligibleAmount > 0 && result.eligibleAmount < numberValue(form.requestedAmount)) {
-      reviewReasons.push('The requested amount is higher than the indicative eligible amount.');
-    }
-
+    const localAssessment = calculateAssessment(form);
+    setErrors({});
+    setAssessment(null);
+    setLocalEstimate(localAssessment);
+    setLeadStatusMessage('');
+    setFormError('');
+    setApiValidationErrors([]);
     setSaving(true);
     try {
       const apiResult = await assessLoanEligibility({
-        lead_id: form.leadId.trim(),
-        customer_name: form.applicantName.trim(),
-        product: form.productName,
-        requested_amount: numberValue(form.requestedAmount),
-        annual_interest_rate: numberValue(form.annualInterestRate),
-        tenure_months: numberValue(form.tenureMonths),
-        security_value: numberValue(form.securityValue),
-        income_expenses: form.rows
-          .filter(row => row.source.trim() || row.amount !== '')
-          .map(row => ({
-            type: row.type.toLowerCase(),
-            source: row.source.trim(),
-            amount: numberValue(row.amount) || 0
-          })),
-        cibil_score: result.cibilScore,
+        leadId: form.leadId.trim(),
+        applicantName: form.applicantName.trim(),
+        productName: form.productName,
+        requestedAmount: numberValue(form.requestedAmount),
+        annualInterestRate: numberValue(form.annualInterestRate),
+        tenureMonths: numberValue(form.tenureMonths),
+        securityValue: numberValue(form.securityValue),
+        existingMonthlyDebt: numberValue(form.existingMonthlyDebt),
+        cibilScore: numberValue(form.cibilScore),
         calculated_metrics: {
-          total_income: result.totalIncome,
-          total_expense: result.totalExpenses,
-          net_income: result.netIncome,
-          existing_monthly_debt: result.existingMonthlyDebt,
-          proposed_emi: result.requestedEmi,
-          foir: result.foir,
-          dti: result.dti,
-          ltv: result.ltv,
-          max_affordable_loan: result.eligibleAmount
-        }
+          foir: localAssessment.foir,
+          dti: localAssessment.dti,
+          ltv: localAssessment.ltv,
+          max_affordable_loan: localAssessment.eligibleAmount
+        },
+        rows: form.rows.map(row => ({
+          type: row.type,
+          source: row.source.trim(),
+          amount: numberValue(row.amount)
+        }))
       });
 
-      const remote = apiResult.configured
-        ? apiResult.result?.data || apiResult.result
-        : null;
-      const remoteDecision = remote?.decision ?? remote?.eligible;
-      const remoteEligibleAmount = numberValue(
-        remote?.eligible_amount ?? remote?.eligibleAmount ?? remote?.max_eligible_amount
-      );
-      let finalDecision = reasons.length
-        ? 'Not Eligible'
-        : reviewReasons.length
-          ? 'Refer for Review'
-          : 'Eligible';
-      let finalReasons = reasons;
-      let finalEligibleAmount = result.eligibleAmount;
+      const backendAssessment = normalizeAssessment(
+          apiResult.result,
+          apiResult.assessmentId,
+          form
+        );
+      const assessmentResult = {
+        ...combineAssessment(backendAssessment, localAssessment, form),
+        generatedAt: new Date().toISOString()
+      };
+      setAssessment(assessmentResult);
 
-      if (remoteEligibleAmount !== null && remoteEligibleAmount >= 0) {
-        finalEligibleAmount = remoteEligibleAmount;
-      }
+      const nextLeadStatus = backendAssessment.isEligible
+        ? 'Customer Approval Pending'
+        : backendAssessment.isRejected ? 'Rejected' : '';
+      if (nextLeadStatus) {
+        try {
+          let updatedLead = await updateRetailLead(form.leadId.trim(), { status: nextLeadStatus });
+          if (!getLeadStatus(updatedLead)) {
+            updatedLead = await getRetailLead(form.leadId.trim());
+          }
 
-      const reducedAmount = finalEligibleAmount > 0 &&
-        finalEligibleAmount < numberValue(form.requestedAmount);
-      if (remoteDecision === false) {
-        finalDecision = 'Not Eligible';
-        finalReasons = [remote?.message || 'The lender assessment did not approve this application.'];
-      } else if (remoteDecision === true) {
-        finalDecision = finalEligibleAmount <= 0
-          ? 'Not Eligible'
-          : reducedAmount || reviewReasons.length
-            ? 'Refer for Review'
-            : 'Eligible';
-        finalReasons = finalEligibleAmount <= 0
-          ? ['The lender assessment returned no eligible loan amount.']
-          : reviewReasons;
-      } else if (typeof remoteDecision === 'string') {
-        if (/not eligible|ineligible|reject|declin|outside/i.test(remoteDecision)) {
-          finalDecision = 'Not Eligible';
-          finalReasons = [remote?.message || 'The lender assessment did not approve this application.'];
-        } else if (/refer|review|pending/i.test(remoteDecision)) {
-          finalDecision = 'Refer for Review';
-          finalReasons = [remote?.message || 'The lender assessment requires a manual review.'];
-        } else if (/eligible|approve|accept/i.test(remoteDecision)) {
-          finalDecision = finalEligibleAmount <= 0
-            ? 'Not Eligible'
-            : reducedAmount || reviewReasons.length
-              ? 'Refer for Review'
-              : 'Eligible';
-          finalReasons = finalEligibleAmount <= 0
-            ? ['The lender assessment returned no eligible loan amount.']
-            : reviewReasons;
-        } else {
-          finalDecision = 'Refer for Review';
-          finalReasons = [remote?.message || 'The lender returned a result that requires manual review.'];
+          const updatedStatus = getLeadStatus(updatedLead);
+          if (!updatedStatus || leadStatusToken(updatedStatus) !== leadStatusToken(nextLeadStatus)) {
+            throw new Error(`The lead service did not confirm the ${nextLeadStatus} status.`);
+          }
+
+          setSelectedLead(current => current
+            ? { ...current, ...updatedLead, status: nextLeadStatus, leadStatus: nextLeadStatus }
+            : current);
+          setLeadStatusMessage(`Lead status updated to ${nextLeadStatus}.`);
+        } catch (error) {
+          const statusError = error instanceof Error ? error.message : 'Unable to update the lead status.';
+          setFormError(`Eligibility was assessed as ${assessmentResult.decision}, but the lead status could not be updated: ${statusError}`);
         }
-      } else if (!reasons.length) {
-        finalReasons = reviewReasons;
+      } else {
+        setLeadStatusMessage('Eligibility is pending or requires review; the lead status was not changed.');
       }
-
-      const finalEligibleEmi = finalEligibleAmount > 0
-        ? calculateEmi(
-          finalEligibleAmount,
-          numberValue(form.annualInterestRate),
-          numberValue(form.tenureMonths)
-        )
-        : 0;
-
-      setAssessment({
-        ...result,
-        eligibleAmount: finalEligibleAmount,
-        eligibleEmi: finalEligibleEmi,
-        decision: finalDecision,
-        reasons: finalReasons,
-        isEligible: finalDecision === 'Eligible' && finalEligibleAmount > 0
-      });
     } catch (error) {
-      setFormError(error instanceof Error ? error.message : 'Unable to assess eligibility.');
+      const errorMessage = error instanceof Error ? error.message : 'Unable to assess eligibility.';
+      setFormError(
+        `No backend eligibility decision was returned. ${errorMessage} The case remains pending; displayed figures are frontend estimates only.`
+      );
+      const validationErrors = error?.validationErrors || {};
+      setErrors(validationErrors);
+      setApiValidationErrors(Object.entries(validationErrors).map(([field, message]) => ({
+        field,
+        message: typeof message === 'string' ? message : JSON.stringify(message)
+      })));
       setAssessment(null);
     } finally {
       setSaving(false);
     }
   }
 
-  function saveAndContinue() {
-    if (!assessment?.isEligible || saving) return;
+  async function saveAndContinue() {
+    if (
+      !assessment?.isEligible
+      || assessment.eligibleAmountSource !== 'backend'
+      || !Number.isFinite(assessment.eligibleAmount)
+      || saving
+      || continuing
+    ) return;
 
+    setContinuing(true);
+    setFormError('');
     try {
+      const leadResponse = await getRetailLead(form.leadId.trim());
+      const lead = leadResponse?.lead ?? leadResponse;
+      if (!lead || typeof lead !== 'object' || getLeadId(lead) !== form.leadId.trim()) {
+        throw new Error('The lead service did not return the selected lead.');
+      }
+      if (leadStatusToken(getLeadStatus(lead)) !== leadStatusToken('Customer Approval Pending')) {
+        throw new Error('The lead must be in Customer Approval Pending status before continuing.');
+      }
+
       const fullName = form.applicantName.trim().split(/\s+/);
       const applicationId = `ELIG-${Date.now()}`;
       const application = {
@@ -637,7 +1141,7 @@ export default function LoanEligibilityPage() {
           decision: assessment.decision,
           requestedAmount: numberValue(form.requestedAmount),
           eligibleAmount: assessment.eligibleAmount,
-          interestRate: numberValue(form.annualInterestRate),
+          interestRate: assessedRate(assessment, form),
           tenureMonths: numberValue(form.tenureMonths),
           emi: assessment.eligibleEmi,
           foir: assessment.foir,
@@ -651,27 +1155,37 @@ export default function LoanEligibilityPage() {
           lastName: fullName.length > 1 ? fullName[fullName.length - 1] : '',
           productName: form.productName,
           loanAmount: String(assessment.eligibleAmount),
-          interestRate: String(numberValue(form.annualInterestRate)),
+          interestRate: String(assessedRate(assessment, form)),
           tenureMonths: String(numberValue(form.tenureMonths)),
           securityValue: securedProduct ? String(numberValue(form.securityValue)) : ''
         }
       };
 
       persistRetailLoanApplication(application);
-      router.push(`/loan_application?edit=${encodeURIComponent(applicationId)}`);
+      router.push(
+        `/customer_management/customer_onboarding?leadId=${encodeURIComponent(form.leadId.trim())}`
+      );
     } catch (error) {
       setFormError(error instanceof Error
-        ? `The eligibility was checked, but could not be saved: ${error.message}`
-        : 'The eligibility was checked, but could not be saved in this browser.');
+        ? `Unable to continue to Customer Onboarding: ${error.message}`
+        : 'Unable to continue to Customer Onboarding. The lead could not be loaded.');
+    } finally {
+      setContinuing(false);
     }
   }
 
   function reset() {
     if (!window.confirm('Cancel this eligibility assessment? All entered details and results will be cleared.')) return;
     setForm(initialForm());
+    setVerifiedLeadId('');
+    setLeadVerificationWarning(null);
+    setSelectedLead(null);
     setErrors({});
     setAssessment(null);
+    setLocalEstimate(null);
+    setLeadStatusMessage('');
     setFormError('');
+    setApiValidationErrors([]);
   }
 
   const totals = form.rows.reduce((result, row) => {
@@ -679,12 +1193,6 @@ export default function LoanEligibilityPage() {
     result[row.type] += amount;
     return result;
   }, { Income: 0, Expense: 0 });
-  const filteredLeads = leads.filter(lead => (
-    `${getLeadId(lead)} ${getLeadName(lead)} ${getLeadProduct(lead)}`
-      .toLowerCase()
-      .includes(leadSearch.trim().toLowerCase())
-  ));
-
   return (
     <AppShell title="Loan Eligibility">
       <style>{styles}</style>
@@ -696,7 +1204,7 @@ export default function LoanEligibilityPage() {
               ? 'pending'
               : assessment.isEligible
                 ? 'checked'
-                : assessment.decision === 'Refer for Review'
+                : /review|refer|pending|received/i.test(assessment.decision)
                   ? 'review'
                   : 'rejected'
           }`}>
@@ -705,7 +1213,7 @@ export default function LoanEligibilityPage() {
         </header>
 
         <form onSubmit={submit} noValidate>
-          <fieldset className="eligibility-form-fields" disabled={saving}>
+          <fieldset className="eligibility-form-fields" disabled={saving || continuing}>
             <div className="eligibility-layout">
               <div className="eligibility-main">
                 <section className="form-panel">
@@ -946,21 +1454,46 @@ export default function LoanEligibilityPage() {
 
               <aside className="assessment-panel">
                 <h2>Assessment</h2>
-                <div className={`eligibility-results ${assessment ? 'calculated' : 'pending'}`}>
+                <div className={`eligibility-results ${displayedCalculation ? 'calculated' : 'pending'}`}>
                   <ResultField
-                    label="Indicative eligible amount (Rs.)"
-                    value={assessment ? money(assessment.eligibleAmount) : 'Pending'}
+                    label={displayedCalculation?.eligibleAmountSource === 'frontend' || (!assessment && localEstimate)
+                      ? 'Frontend estimate (Rs.)'
+                      : 'Indicative eligible amount (Rs.)'}
+                    value={displayedCalculation
+                      ? Number.isFinite(displayedCalculation.eligibleAmount) ? money(displayedCalculation.eligibleAmount) : 'Not provided'
+                      : 'Pending'}
                   />
-                  <ResultField label="Interest (%)" value={assessment ? `${form.annualInterestRate}%` : 'Pending'} />
-                  <ResultField label="Tenure (mo)" value={assessment ? form.tenureMonths : 'Pending'} />
+                  <ResultField label="Interest (%)" value={displayedCalculation ? `${assessedRate(assessment, form)}%` : 'Pending'} />
+                  <ResultField label="Tenure (mo)" value={displayedCalculation ? form.tenureMonths : 'Pending'} />
                   <ResultField
-                    label="EMI (Rs.)"
-                    value={assessment ? money(assessment.eligibleEmi) : 'Pending'}
+                    label={displayedCalculation?.eligibleEmiSource === 'frontend' || (!assessment && localEstimate)
+                      ? 'Frontend EMI (Rs.)'
+                      : 'EMI (Rs.)'}
+                    value={displayedCalculation
+                      ? Number.isFinite(displayedCalculation.eligibleEmi) ? money(displayedCalculation.eligibleEmi) : 'Not provided'
+                      : 'Pending'}
                   />
                 </div>
-                <p className={`assessment-state ${assessment ? 'calculated' : ''}`} role="status">
-                  {assessment ? 'Values calculated from the submitted details.' : 'Results are pending assessment.'}
+                <p className={`assessment-state ${displayedCalculation ? 'calculated' : ''}`} role="status">
+                  {assessment
+                    ? assessment.eligibleAmountSource === 'frontend'
+                      || assessment.eligibleEmiSource === 'frontend'
+                      || assessment.foirSource === 'frontend'
+                      || assessment.dtiSource === 'frontend'
+                      || assessment.ltvSource === 'frontend'
+                      ? 'Backend decision received; missing values are shown as frontend formula estimates.'
+                      : 'Assessment and validation response received from the backend.'
+                    : localEstimate
+                      ? saving
+                        ? 'Frontend estimate shown while the backend assessment runs.'
+                        : 'Backend assessment unavailable; values below are frontend estimates only.'
+                      : 'Results are pending assessment.'}
                 </p>
+                {localEstimate && (
+                  <p className="assessment-estimate-note">
+                    Frontend formula values are indicative only; backend decisions and current institutional policy remain authoritative.
+                  </p>
+                )}
 
                 <div className="table-scroll ratio-scroll">
                   <table className="eligibility-table ratio-table">
@@ -972,26 +1505,26 @@ export default function LoanEligibilityPage() {
                         <th scope="row" title="Fixed Obligation to Income Ratio: existing monthly debt plus proposed EMI divided by monthly income after regular expenses.">
                           FOIR <span className="ratio-description">Debt + proposed EMI ÷ net income</span>
                         </th>
-                        <td>{assessment ? percent(assessment.foir) : 'Pending'}</td>
-                        <td>{assessment ? actionFor(assessment.foir, POLICY.reviewFoir, POLICY.maxFoir) : 'Pending'}</td>
+                        <td>{displayedCalculation ? percent(displayedCalculation.foir) : 'Pending'}</td>
+                        <td>{displayedCalculation ? displayedCalculation.foirStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Debt-to-Income Ratio: existing monthly debt plus proposed EMI divided by gross monthly income.">
                           DTI <span className="ratio-description">Debt + proposed EMI ÷ gross income</span>
                         </th>
-                        <td>{assessment ? percent(assessment.dti) : 'Pending'}</td>
-                        <td>{assessment ? actionFor(assessment.dti, POLICY.reviewFoir, POLICY.maxFoir) : 'Pending'}</td>
+                        <td>{displayedCalculation ? percent(displayedCalculation.dti) : 'Pending'}</td>
+                        <td>{displayedCalculation ? displayedCalculation.dtiStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Loan-to-Value Ratio: requested loan amount divided by the value of the security offered.">
                           LTV <span className="ratio-description">Requested loan ÷ security value</span>
                         </th>
-                        <td>{assessment ? percent(assessment.ltv) : 'Pending'}</td>
-                        <td>{assessment ? assessment.ltv === null ? 'Optional' : ltvAction : 'Pending'}</td>
+                        <td>{displayedCalculation ? percent(displayedCalculation.ltv) : 'Pending'}</td>
+                        <td>{displayedCalculation ? displayedCalculation.ltvStatus || '—' : 'Pending'}</td>
                       </tr>
                       <tr>
-                        <th scope="row" title={`CIBIL score used for screening; ${POLICY.cibilFloor} is the indicative screening floor.`}>
-                          CIBIL Score <span className="ratio-description">Screening floor {POLICY.cibilFloor}</span>
+                        <th scope="row" title="CIBIL score screening status. The threshold is an indicative legacy assumption, not a regulatory standard.">
+                          CIBIL Score <span className="ratio-description">Indicative screening</span>
                         </th>
                         <td>
                           <input
@@ -1007,7 +1540,7 @@ export default function LoanEligibilityPage() {
                             aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : undefined}
                           />
                         </td>
-                        <td>{cibilAction}</td>
+                        <td>{displayedCalculation ? displayedCalculation.cibilStatus || '—' : 'Pending'}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -1025,9 +1558,9 @@ export default function LoanEligibilityPage() {
                   <button className="secondary-button" type="button" onClick={reset}>
                     <RotateCcw size={15} /> Cancel
                   </button>
-                  {assessment?.isEligible && (
-                    <button className="continue-button" type="button" onClick={saveAndContinue}>
-                      Save &amp; Continue
+                  {assessment?.isEligible && assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount) && (
+                    <button className="continue-button" type="button" onClick={saveAndContinue} disabled={continuing}>
+                      {continuing ? 'Loading customer…' : 'Save & Continue'}
                     </button>
                   )}
                 </div>
@@ -1038,7 +1571,7 @@ export default function LoanEligibilityPage() {
               <div className={`assessment-result ${
                 assessment.isEligible
                   ? 'eligible'
-                  : assessment.decision === 'Refer for Review'
+                  : /review|refer|pending|received/i.test(assessment.decision)
                     ? 'review'
                     : 'not-eligible'
               }`} role="status">
@@ -1046,17 +1579,40 @@ export default function LoanEligibilityPage() {
                 {assessment.reasons.length > 0 && (
                   <ul>{assessment.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
                 )}
+                {assessment.validationMessages.length > 0 && (
+                  <div>
+                    <strong>Backend validation</strong>
+                    <ul>{assessment.validationMessages.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul>
+                  </div>
+                )}
+                {leadStatusMessage && <p className="assessment-note">{leadStatusMessage}</p>}
                 {!assessment.reasons.length && (
                   <p className="assessment-note">
-                    INDICATIVE ONLY — FINAL APPROVAL SUBJECT TO VERIFICATION.
+                    The eligibility result and rules are provided by the assessment service.
                   </p>
                 )}
               </div>
             )}
 
-            {formError && <p className="form-error" role="alert">{formError}</p>}
+            {assessment && selectedLead && (
+              <CamReport
+                lead={selectedLead}
+                form={form}
+                assessment={assessment}
+                totals={totals}
+              />
+            )}
 
-            {assessment?.isEligible && assessment.cibilScore >= POLICY.cibilFloor && (
+            {formError && <p className="form-error" role="alert">{formError}</p>}
+            {apiValidationErrors.length > 0 && (
+              <ul className="form-error-list" role="alert">
+                {apiValidationErrors.map(({ field, message }) => (
+                  <li key={`${field}-${message}`}>{field !== 'general' ? `${field}: ` : ''}{message}</li>
+                ))}
+              </ul>
+            )}
+
+            {assessment?.isEligible && assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount) && (
               <details className="approval-letter">
                 <summary>View in-principle approval letter</summary>
                 <p className="letter-disclaimer">Draft only: this indicative estimate is not a loan sanction or a bank-issued approval.</p>
@@ -1086,7 +1642,7 @@ export default function LoanEligibilityPage() {
               <header className="lead-picker-header">
                 <div>
                   <h2 id="lead-picker-title">Select a lead</h2>
-                  <p>Search backend leads by lead ID or applicant name.</p>
+                  <p>Only leads with backend status VERIFIED can be selected.</p>
                 </div>
                 <button
                   className="lead-picker-close"
@@ -1103,12 +1659,27 @@ export default function LoanEligibilityPage() {
                   id="lead-picker-search"
                   type="search"
                   value={leadSearch}
-                  onChange={event => setLeadSearch(event.target.value)}
+                  onChange={event => {
+                    setLeadSearch(event.target.value);
+                    setLeadPage(0);
+                  }}
                   placeholder="Search by lead ID or applicant name"
                   autoComplete="off"
                   autoFocus
                 />
               </label>
+              {leadError && (
+                <p className="lead-picker-error" role="alert">
+                  {leadError}
+                  <button
+                    className="lead-picker-retry"
+                    type="button"
+                    onClick={() => setLeadRetryCount(current => current + 1)}
+                  >
+                    Retry
+                  </button>
+                </p>
+              )}
               <div className="lead-picker-table-wrap">
                 <table className="lead-picker-table">
                   <thead>
@@ -1117,19 +1688,35 @@ export default function LoanEligibilityPage() {
                       <th scope="col">Applicant</th>
                       <th scope="col">Loan product</th>
                       <th scope="col">Loan amount (Rs.)</th>
+                      <th scope="col">Backend status</th>
                       <th scope="col" aria-label="Action" />
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredLeads.length ? (
-                      filteredLeads.map((lead, index) => {
+                    {leadLoading ? (
+                      <tr>
+                        <td className="lead-picker-empty" colSpan="6">Loading leads...</td>
+                      </tr>
+                    ) : leadError ? (
+                      <tr>
+                        <td className="lead-picker-empty" colSpan="6">Leads could not be loaded.</td>
+                      </tr>
+                    ) : leads.length ? (
+                      leads.map((lead, index) => {
                         const leadId = getLeadId(lead);
+                        const leadStatus = getLeadStatus(lead);
+                        const isVerified = isVerifiedLead(lead);
                         return (
                           <tr key={leadId || index}>
                             <td className="lead-picker-id">{leadId || '—'}</td>
                             <td>{getLeadName(lead) || '—'}</td>
-                            <td>{getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '—'}</td>
+                            <td>{getLeadProduct(lead) || getLeadProductLabel(lead) || '—'}</td>
                             <td>{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
+                            <td>
+                              <span className={`lead-picker-status ${isVerified ? 'verified' : 'unverified'}`}>
+                                {leadStatus || 'Unknown'}
+                              </span>
+                            </td>
                             <td>
                               <button
                                 className="lead-picker-select"
@@ -1145,14 +1732,89 @@ export default function LoanEligibilityPage() {
                       })
                     ) : (
                       <tr>
-                        <td className="lead-picker-empty" colSpan="5">
-                          {leads.length ? 'No leads match your search.' : 'No leads are available.'}
+                        <td className="lead-picker-empty" colSpan="6">
+                          {normalizedLeadSearch ? 'No leads match your search.' : 'No leads are available.'}
                         </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
               </div>
+              {(leadPage > 0 || leadHasNext || (leadTotalPages && leadTotalPages > 1)) && (
+                <nav className="lead-picker-pagination" aria-label="Lead search pages">
+                  <span>
+                    Page {leadPage + 1}{leadTotalPages ? ` of ${leadTotalPages}` : ''}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLeadPage(current => Math.max(0, current - 1))}
+                    disabled={leadLoading || leadPage === 0}
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLeadPage(current => current + 1)}
+                    disabled={leadLoading || !leadHasNext}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+              {leadVerificationWarning && (
+                <div
+                  className="lead-verification-overlay"
+                  role="presentation"
+                  onMouseDown={event => {
+                    if (event.target === event.currentTarget) setLeadVerificationWarning(null);
+                  }}
+                >
+                  <section
+                    className="lead-verification-dialog"
+                    role="alertdialog"
+                    aria-modal="true"
+                    aria-labelledby="lead-verification-title"
+                    aria-describedby="lead-verification-description"
+                    onKeyDown={event => {
+                      if (event.key === 'Escape') {
+                        event.stopPropagation();
+                        setLeadVerificationWarning(null);
+                      }
+                    }}
+                  >
+                    <div className="lead-verification-icon" aria-hidden="true">
+                      <AlertTriangle size={21} />
+                    </div>
+                    <h2 id="lead-verification-title">Lead verification required</h2>
+                    <p id="lead-verification-description">
+                      {leadVerificationWarning.selectionRequired
+                        ? 'Select a VERIFIED lead from the search list before checking loan eligibility.'
+                        : `Lead ${leadVerificationWarning.leadId || ''} is currently ${leadVerificationWarning.status || 'not verified'}. Verify this lead in Lead Management before checking loan eligibility.`}
+                    </p>
+                    <div className="lead-verification-actions">
+                      <button
+                        className="lead-verification-close"
+                        type="button"
+                        autoFocus
+                        onClick={() => setLeadVerificationWarning(null)}
+                      >
+                        Back to leads
+                      </button>
+                      <button
+                        className="lead-verification-go"
+                        type="button"
+                        onClick={() => {
+                          setLeadVerificationWarning(null);
+                          setLeadPickerOpen(false);
+                          router.push('/lead_management');
+                        }}
+                      >
+                        Go to Lead Management
+                      </button>
+                    </div>
+                  </section>
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -1209,67 +1871,84 @@ function ResultField({ label, value }) {
 
 const styles = `
 .los-page-wrap:has(> .eligibility-page){display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
-.eligibility-page{width:100%;max-width:1480px;min-width:0;margin:0 auto;padding:24px 32px 40px;border-radius:14px;background:#f3f8f6;color:#202b36}
+.eligibility-page{width:100%;max-width:1480px;min-width:0;margin:0 auto;padding:22px 32px 36px;border-radius:14px;background:#f2f4f7;color:#27364a}
 .eligibility-heading{display:flex;min-height:30px;align-items:center;justify-content:space-between;gap:16px;margin:0 0 10px}
-.eligibility-title{margin:0;color:#17212b;font-size:24px;font-weight:700;letter-spacing:-.02em}
-.eligibility-status{display:block;max-width:190px;overflow:hidden;padding:5px 11px;border:1px solid #e5e9ed;border-radius:999px;background:#f7f8fa;color:#606a73;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-.eligibility-status.checked{border-color:#aadbb1;background:#edf8ef;color:#26703a;font-weight:600}
+.eligibility-title{margin:0;color:#1f2f43;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.eligibility-status{display:block;max-width:190px;overflow:hidden;padding:5px 11px;border:1px solid #dfe5ec;border-radius:999px;background:#f8fafc;color:#607085;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
+.eligibility-status.checked{border-color:#c8d8e8;background:#edf3f9;color:#345a7e;font-weight:600}
 .eligibility-status.pending{border-color:#d6dde4;background:#f4f7fa;color:#576675}
 .eligibility-status.review{border-color:#e7d19c;background:#fff8e8;color:#805c12;font-weight:600}
 .eligibility-status.rejected{border-color:#efc4c4;background:#fff3f3;color:#9a3434;font-weight:600}
 .eligibility-form-fields{min-width:0;margin:0;padding:0;border:0}
 .eligibility-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(330px,.95fr);gap:18px;align-items:start}
 .eligibility-main{display:grid;gap:9px;min-width:0}
-.form-panel,.assessment-panel{min-width:0;padding:16px;border:1px solid #dce8e3;border-radius:12px;background:#fff;box-shadow:0 4px 16px #173a2d0b}
+.form-panel,.assessment-panel{min-width:0;padding:16px;border:1px solid #e0e5eb;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a}
 .assessment-panel{position:sticky;top:16px}
-.form-panel h2,.assessment-panel h2{margin:0;color:#173c36;font-size:16px;font-weight:700}
+.form-panel h2,.assessment-panel h2{margin:0;color:#263c56;font-size:15px;font-weight:700}
 .eligibility-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
 .applicant-fields{grid-template-columns:minmax(150px,.62fr) minmax(0,1.38fr)}
-.eligibility-field{display:grid;gap:5px;min-width:0;color:#53645f;font-size:12px;font-weight:500;line-height:1.35}
+.eligibility-field{display:grid;gap:5px;min-width:0;color:#5a6a7d;font-size:11px;font-weight:500;line-height:1.35}
 .form-panel h2+.eligibility-fields{margin-top:12px}
-.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:40px;min-width:0;padding:0 10px;border:1px solid #cbd9d4;border-radius:7px;background:#fff;color:#20262c;font:14px Arial,sans-serif}
-.eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid #168b6324;border-color:#168b63}
+.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:36px;min-width:0;padding:0 10px;border:1px solid #cbd4df;border-radius:6px;background:#fff;color:#263548;font:13px Arial,sans-serif}
+.eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid #426b9520;border-color:#52769c}
 .eligibility-field input[aria-invalid=true],.eligibility-field select[aria-invalid=true],.score-input[aria-invalid=true],.result-field input[aria-invalid=true]{border-color:#bd4d4d;background:#fffafa}
 .field-help{color:#747d84;font-size:10px;font-weight:400;line-height:1.35}
 .lead-id-field{max-width:270px}
 .lead-id-control{display:flex;align-items:center;gap:6px;min-width:0}
 .lead-id-control input{flex:1;width:0}
-.lead-search-button{display:grid;flex:0 0 40px;width:40px;height:40px;place-items:center;border:1px solid #b9d6cb;border-radius:7px;background:#f4faf7;color:#28705e;cursor:pointer}
-.lead-search-button:hover{border-color:#168b63;background:#eaf6ef;color:#11634e}
-.lead-picker-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:#102d35a6}
-.lead-picker-dialog{display:flex;flex-direction:column;width:min(820px,100%);max-height:88vh;overflow:hidden;border:1px solid #dce8e3;border-radius:10px;background:#fff;box-shadow:0 24px 70px #0d262d40}
-.lead-picker-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid #e5ecea;background:#f8fbfa}
-.lead-picker-header h2{margin:0;color:#1c4847;font-size:18px}
-.lead-picker-header p{margin:4px 0 0;color:#718486;font-size:12px}
-.lead-picker-close{display:grid;flex:0 0 34px;width:34px;height:34px;place-items:center;border:1px solid #dce6e3;border-radius:5px;background:#fff;color:#526a6c;cursor:pointer}
-.lead-picker-close:hover{background:#eef5f3}
-.lead-picker-search{display:flex;align-items:center;gap:9px;height:40px;margin:16px 18px 10px;padding:0 11px;border:1px solid #cbd9d7;border-radius:6px;color:#718486}
-.lead-picker-search:focus-within{border-color:#568e88;box-shadow:0 0 0 3px #177e7a19}
-.lead-picker-search input{width:100%;height:100%;border:0;outline:0;background:transparent;color:#203c42;font:12px Arial,sans-serif}
-.lead-picker-table-wrap{flex:1;min-height:0;max-width:100%;margin:0 18px 18px;overflow:auto;border:1px solid #e1e9e6;border-radius:5px}
-.lead-picker-table{width:100%;min-width:680px;border-collapse:collapse;table-layout:auto}
-.lead-picker-table th,.lead-picker-table td{height:45px;padding:8px 11px;border-bottom:1px solid #edf1f0;text-align:left;color:#354d4f;font-size:12px}
-.lead-picker-table th{position:sticky;top:0;background:#f5f8f7;color:#607577;font-size:10px;font-weight:700;text-transform:uppercase}
-.lead-picker-table tbody tr:hover{background:#fbfdfc}
+.lead-search-button{display:grid;flex:0 0 36px;width:36px;height:36px;place-items:center;border:1px solid #c7d4e1;border-radius:6px;background:#f5f8fb;color:#456789;cursor:pointer}
+.lead-search-button:hover{border-color:#829ab5;background:#edf2f7;color:#304e6c}
+.lead-picker-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:#17283da6}
+.lead-picker-dialog{display:flex;flex-direction:column;width:min(820px,100%);max-height:88vh;overflow:hidden;border:1px solid #dce3eb;border-radius:10px;background:#fff;box-shadow:0 24px 70px #0d262d40}
+.lead-picker-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid #e5eaf0;background:#f8fafc}
+.lead-picker-header h2{margin:0;color:#263c56;font-size:18px}
+.lead-picker-header p{margin:4px 0 0;color:#718096;font-size:12px}
+.lead-picker-close{display:grid;flex:0 0 34px;width:34px;height:34px;place-items:center;border:1px solid #dce3eb;border-radius:5px;background:#fff;color:#566b83;cursor:pointer}
+.lead-picker-close:hover{background:#f1f4f8}
+.lead-picker-search{display:flex;align-items:center;gap:9px;height:40px;margin:16px 18px 10px;padding:0 11px;border:1px solid #cbd4df;border-radius:6px;color:#718096}
+.lead-picker-search:focus-within{border-color:#7892ad;box-shadow:0 0 0 3px #45678919}
+.lead-picker-search input{width:100%;height:100%;border:0;outline:0;background:transparent;color:#263c56;font:12px Arial,sans-serif}
+.lead-picker-table-wrap{flex:1;min-height:0;max-width:100%;margin:0 18px 18px;overflow:auto;border:1px solid #e1e6ed;border-radius:5px}
+.lead-picker-table{width:100%;min-width:760px;border-collapse:collapse;table-layout:auto}
+.lead-picker-table th,.lead-picker-table td{height:45px;padding:8px 11px;border-bottom:1px solid #edf0f4;text-align:left;color:#3d5067;font-size:12px}
+.lead-picker-table th{position:sticky;top:0;background:#f4f6f9;color:#62748a;font-size:10px;font-weight:700;text-transform:uppercase}
+.lead-picker-table tbody tr:hover{background:#f8fafc}
 .lead-picker-table tbody tr:last-child td{border-bottom:0}
-.lead-picker-id{color:#176e67!important;font-weight:750}
-.lead-picker-select{min-height:30px;padding:0 11px;border:1px solid #177e7a;border-radius:5px;background:#177e7a;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
-.lead-picker-select:hover{background:#0c6662}
+.lead-picker-id{color:#456789!important;font-weight:750}
+.lead-picker-status{display:inline-flex;align-items:center;padding:4px 8px;border:1px solid;border-radius:999px;font-size:10px;font-weight:700;white-space:nowrap}
+.lead-picker-status.verified{border-color:#c8d8e8;background:#edf3f9;color:#345a7e}
+.lead-picker-status.unverified{border-color:#ead3a6;background:#fff8e9;color:#805d1b}
+.lead-picker-select{min-height:30px;padding:0 11px;border:1px solid #456789;border-radius:5px;background:#456789;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
+.lead-picker-select:hover{background:#345574}
 .lead-picker-select:disabled{opacity:.5;cursor:not-allowed}
 .lead-picker-empty{height:90px!important;text-align:center!important;color:#718284!important}
-.lead-picker-error{margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
+.lead-picker-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
+.lead-picker-retry,.lead-picker-pagination button{min-height:30px;padding:0 10px;border:1px solid #cbd4df;border-radius:5px;background:#fff;color:#3d5067;font-size:11px;cursor:pointer}
+.lead-picker-retry:hover,.lead-picker-pagination button:hover:not(:disabled){background:#f4f6f9}
+.lead-picker-pagination{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin:0 18px 14px;color:#718096;font-size:11px}
+.lead-picker-pagination button:disabled{opacity:.5;cursor:not-allowed}
+.lead-verification-overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:18px;background:#17283d70}
+.lead-verification-dialog{width:min(440px,100%);padding:24px;border:1px solid #e1e6ed;border-radius:12px;background:#fff;box-shadow:0 24px 70px #0d262d40}
+.lead-verification-icon{display:grid;width:42px;height:42px;place-items:center;border-radius:50%;background:#fff5df;color:#a66a08}
+.lead-verification-dialog h2{margin:15px 0 7px;color:#263c56;font-size:18px}
+.lead-verification-dialog p{margin:0;color:#5c6e83;font-size:13px;line-height:1.55}
+.lead-verification-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.lead-verification-actions button{min-height:36px;padding:0 12px;border:1px solid #cbd4df;border-radius:6px;background:#fff;color:#3d5067;font-size:12px;font-weight:600;cursor:pointer}
+.lead-verification-actions .lead-verification-go{border-color:#456789;background:#456789;color:#fff}
+.lead-verification-actions .lead-verification-go:hover{background:#345574}
+.lead-verification-actions .lead-verification-close:hover{background:#f5f8f7}
 .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
-.table-help{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#687a74;font-size:11px;line-height:1.45}
-.row-count{flex:none;color:#168b73;font-size:10px;font-weight:700}
-.add-row{display:inline-flex;min-height:34px;align-items:center;gap:6px;padding:5px 11px;border:1px solid #b9d6cb;border-radius:7px;background:#f6fbf8;color:#23604d;font-size:12px;font-weight:600;cursor:pointer}
-.add-row:hover{border-color:#168b63;background:#edf8f2}
+.table-help{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px;color:#6b7b8e;font-size:11px;line-height:1.45}
+.row-count{flex:none;color:#647c96;font-size:10px;font-weight:700}
+.add-row{display:inline-flex;min-height:34px;align-items:center;gap:6px;padding:5px 11px;border:1px solid #cbd5e0;border-radius:7px;background:#f8fafc;color:#425c78;font-size:12px;font-weight:600;cursor:pointer}
+.add-row:hover{border-color:#829ab5;background:#f0f4f8}
 .add-row:disabled{opacity:.5;cursor:not-allowed}
 .table-scroll{overflow-x:auto;border-radius:6px}
 .eligibility-table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px}
-.eligibility-table th,.eligibility-table td{height:40px;padding:5px 6px;border-bottom:1px solid #e5ece8;text-align:center;vertical-align:middle}
-.eligibility-table thead th{position:sticky;top:0;z-index:1;height:32px;background:#f5f9f7;color:#52675f;font-size:10px;font-weight:600}
+.eligibility-table th,.eligibility-table td{height:40px;padding:5px 6px;border-bottom:1px solid #e5e9ef;text-align:center;vertical-align:middle}
+.eligibility-table thead th{position:sticky;top:0;z-index:1;height:32px;background:#f4f6f9;color:#61738a;font-size:10px;font-weight:600}
 .eligibility-table tbody th{color:#414950}
-.eligibility-table td input,.eligibility-table td select{width:100%;height:34px;min-width:0;padding:0 7px;border:1px solid #d3dfda;border-radius:6px;background:#fff;color:#242b30;font-size:12px}
+.eligibility-table td input,.eligibility-table td select{width:100%;height:34px;min-width:0;padding:0 7px;border:1px solid #cfd8e2;border-radius:6px;background:#fff;color:#263548;font-size:12px}
 .table-field-error{display:block;margin-top:3px;color:#a52e2e;font-size:9px;font-weight:400;text-align:left}
 .income-table{min-width:600px}
 .income-table th:first-child{width:12%}.income-table th:nth-child(2){width:24%}.income-table th:nth-child(3),.income-table th:nth-child(4){width:26%}.income-table th:last-child{width:12%}
@@ -1279,34 +1958,35 @@ const styles = `
 .row-remove{display:inline-grid;width:23px;height:25px;place-items:center;border:0;border-radius:5px;background:transparent;color:#a34a4a;cursor:pointer}
 .row-remove:hover{background:#fff0f0}
 .assessment-panel h2{margin-bottom:8px}
-.eligibility-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 5px;padding:12px;border-radius:10px}
-.eligibility-results.pending{background:#f1f4f7}
-.eligibility-results.calculated{background:#dff2e1;box-shadow:inset 0 0 0 1px #b5dcb8}
-.result-field{display:grid;gap:3px;min-width:0;color:#4f6251;font-size:10px;font-weight:500}
-.result-field output,.result-field input{display:flex;align-items:center;justify-content:center;min-width:0;height:25px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:#243b29;font:600 12px Arial,sans-serif;text-align:center}
-.eligibility-results .result-field:first-child{grid-column:1/-1;padding-bottom:5px;border-bottom:1px solid #a9d8a8}
+.eligibility-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px;padding:13px;border:1px solid #405872;border-radius:9px;background:#344a62;color:#fff}
+.eligibility-results.pending{background:#344a62}
+.eligibility-results.calculated{background:#344a62;box-shadow:inset 0 0 0 1px #526983}
+.result-field{display:grid;gap:3px;min-width:0;color:#dce5ef;font-size:10px;font-weight:500}
+.result-field output,.result-field input{display:flex;align-items:center;justify-content:center;min-width:0;height:25px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:#fff;font:600 12px Arial,sans-serif;text-align:center}
+.eligibility-results .result-field:first-child{grid-column:1/-1;padding-bottom:6px;border-bottom:1px solid #5b7087}
 .eligibility-results .result-field:first-child output{justify-content:flex-start;font-size:14px}
-.eligibility-results .result-field input{height:25px;border:1px solid #b5d8b3;background:#fff}
+.eligibility-results .result-field input{height:25px;border:1px solid #72859a;background:#405872}
 .ratio-scroll{margin-top:2px}
 .ratio-table th:first-child{width:46%}.ratio-table th:nth-child(2){width:28%}.ratio-table th:last-child{width:26%}
 .ratio-table thead th{height:24px}
-.ratio-table th[scope=row]{text-align:left;font-weight:500}
-.ratio-table td:last-child{color:#697178;font-size:9px}
+.ratio-table th[scope=row]{color:#415670;text-align:left;font-weight:600}
+.ratio-table td:last-child{color:#64748a;font-size:9px}
 .ratio-description{display:block;margin-top:2px;color:#737b81;font-size:8px;font-weight:400;line-height:1.25}
-.assessment-state{margin:0 0 4px;color:#717b84;font-size:9px;line-height:1.3}
-.assessment-state.calculated{color:#26703a;font-weight:600}
+.assessment-state{margin:0 0 6px;color:#718096;font-size:9px;line-height:1.3}
+.assessment-state.calculated{color:#456789;font-weight:600}
+.assessment-estimate-note{margin:0 0 8px;color:#737b81;font-size:9px;line-height:1.35}
 .score-input{text-align:center}
 .assessment-panel>.field-error{margin:2px 0 4px}
 .eligibility-actions{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:10px}
 .primary-button,.secondary-button,.continue-button{display:inline-flex;min-width:0;min-height:38px;align-items:center;justify-content:center;gap:6px;padding:6px 8px;border:1px solid #d2d5d7;border-radius:7px;background:#fff;color:#30383e;font-size:11px;font-weight:600;line-height:1.25;text-align:center;cursor:pointer}
-.primary-button{border-color:#168b63;background:#168b63;color:#fff}
-.primary-button:hover{background:#117451}
-.continue-button{grid-column:1/-1;border-color:#287344;background:#287344;color:#fff}
-.continue-button:hover{background:#1e5d36}
+.primary-button{border-color:#177E7A;background:#177E7A;color:#fff}
+.primary-button:hover{border-color:#126965;background:#126965}
+.continue-button{grid-column:1/-1;border-color:#177E7A;background:#177E7A;color:#fff}
+.continue-button:hover{border-color:#126965;background:#126965}
 .secondary-button:hover{border-color:#aeb5ba;background:#f7f8f8}
 .primary-button:disabled{opacity:.65;cursor:wait}
-.assessment-result{margin:10px 0;padding:12px 14px;border:1px solid #add5b2;border-radius:8px;background:#f2faf2;color:#315b2d;font-size:13px;line-height:1.5}
-.assessment-result.eligible{border-color:#add5b2;background:#f2faf2;color:#315b2d}
+.assessment-result{margin:10px 0;padding:12px 14px;border:1px solid #cbd9e7;border-radius:8px;background:#f1f5f9;color:#344f6d;font-size:13px;line-height:1.5}
+.assessment-result.eligible{border-color:#cbd9e7;background:#f1f5f9;color:#344f6d}
 .assessment-result.review{border-color:#e7d19c;background:#fff9ed;color:#79570f}
 .assessment-result p{margin:6px 0 0}
 .assessment-note{font-size:11px;font-weight:700;letter-spacing:.025em}
@@ -1318,7 +1998,59 @@ const styles = `
 .approval-letter pre{overflow:auto;white-space:pre-wrap;font:12px/1.6 Arial,sans-serif}
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
-@media(max-width:960px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
+.cam-report-print{margin:14px 0 0;padding:0 22px 22px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a;color:#27364a;font-family:Arial,sans-serif}
+.cam-report-brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -22px 28px;padding:12px 22px;background:#177E7A;color:#fff}
+.cam-report-brandbar strong{font-size:11px;letter-spacing:.04em}
+.cam-report-brandbar span{font-size:9px;letter-spacing:.03em}
+.cam-report-header{position:relative;display:flex;align-items:flex-end;justify-content:center;gap:20px;padding-bottom:15px;text-align:center}
+.cam-report-header>div:first-child{width:100%}
+.cam-report-header h2{margin:0;color:#1f2f43;font-size:25px;letter-spacing:-.02em;text-transform:uppercase}
+.cam-report-header p{margin:5px 0 0;color:#718096;font-size:11px}
+.cam-report-generated{position:absolute;right:0;bottom:15px;display:grid;gap:4px;min-width:130px;text-align:right}
+.cam-report-generated span,.cam-report-reference span{color:#718096;font-size:9px}
+.cam-report-generated strong,.cam-report-reference strong{color:#334a64;font-size:11px;overflow-wrap:anywhere}
+.cam-report-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}
+.cam-report-toolbar p{margin:0;color:#66788e;font-size:10px;line-height:1.4}
+.cam-report-print-button{display:inline-flex;flex:0 0 auto;min-height:34px;align-items:center;justify-content:center;gap:7px;padding:0 11px;border:1px solid #177E7A;border-radius:6px;background:#177E7A;color:#fff;font-size:11px;font-weight:600;cursor:pointer}
+.cam-report-print-button:hover{background:#126965}
+.cam-report-reference{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin-bottom:16px;border:1px solid #dce3eb;background:#f1f5f9}
+.cam-report-reference>div{display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1.5fr);align-items:center;gap:10px;min-width:0;padding:11px 12px;border-bottom:1px solid #dce3eb}
+.cam-report-reference>div:nth-child(odd){border-right:1px solid #dce3eb}
+.cam-report-reference>div:nth-last-child(-n+2){border-bottom:0}
+.cam-report-section{margin-top:14px;break-inside:avoid}
+.cam-report-section-heading{display:flex;align-items:center;gap:12px;margin-bottom:3px;padding-bottom:7px;border-bottom:1px solid #dce3eb}
+.cam-report-section-heading>span{display:grid;width:24px;height:24px;flex:0 0 24px;place-items:center;border-radius:4px;background:#177E7A;color:#fff;font-size:10px;font-weight:700}
+.cam-report-section-heading h3{margin:0;color:#1f334c;font-size:15px;font-weight:700}
+.cam-report-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;margin:0}
+.cam-report-facts>div{display:grid;grid-template-columns:minmax(115px,.9fr) minmax(0,1.1fr);align-items:start;gap:10px;padding:8px 7px;border-bottom:1px solid #e1e6ec}
+.cam-report-facts dt{color:#718096;font-size:10px}
+.cam-report-facts dd{margin:0;color:#293746;font-size:11px;font-weight:700;overflow-wrap:anywhere}
+.cam-report-table-wrap{margin-top:8px;overflow-x:auto}
+.cam-report-table{width:100%;border-collapse:collapse;font-size:10px}
+.cam-report-table th,.cam-report-table td{padding:7px 8px;border:1px solid #e2e7ed;text-align:left}
+.cam-report-table th{background:#177E7A;color:#fff;font-size:9px;text-transform:uppercase}
+.cam-report-table td:last-child{text-align:right}
+.cam-report-notes{margin:8px 0;padding-left:19px;color:#43566d;font-size:10px;line-height:1.5}
+.cam-report-empty{margin:8px 0;color:#718096;font-size:10px}
+.cam-report-section h4{margin:12px 0 0;color:#52677f;font-size:10px}
+.cam-report-recommendation{margin:11px 0 0;padding:10px 12px;border-left:3px solid #177E7A;background:#f1f5f9;color:#344f6d;font-size:10px;line-height:1.5}
+.cam-report-disclaimer{margin-top:16px;padding:11px 13px;border:1px solid #e4e9ef;border-radius:6px;background:#f8fafc;color:#5a6c81}
+.cam-report-disclaimer strong{color:#344b65;font-size:10px}
+.cam-report-disclaimer p{margin:4px 0 0;font-size:9px;line-height:1.5}
+@media(max-width:980px) and (min-width:761px){.eligibility-page{padding:20px}.eligibility-layout{grid-template-columns:minmax(0,1.9fr) minmax(270px,.9fr);gap:14px}.form-panel,.assessment-panel{padding:14px}.eligibility-fields{gap:10px}}
+@media(max-width:760px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.eligibility-page{padding:14px;border-radius:0}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.eligibility-heading{margin-bottom:10px}.eligibility-title{font-size:20px}.form-panel,.assessment-panel{padding:12px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-id-field{max-width:none}.table-help{align-items:flex-start;flex-direction:column;gap:4px}.lead-picker-overlay{padding:10px}.lead-picker-header{padding:14px}.lead-picker-table-wrap{margin:0 12px 12px}.lead-picker-search{margin:12px 12px 8px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:1fr}}
+@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}}
+@page{size:A4 portrait;margin:14mm}
+@media print{
+  body *{visibility:hidden!important}
+  .cam-report-print,.cam-report-print *{visibility:visible!important}
+  .cam-report-print{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
+  .cam-report-brandbar,.cam-report-section-heading>span,.cam-report-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .cam-report-toolbar{display:none!important}
+  .cam-report-section,.cam-report-table tr{break-inside:avoid}
+  .cam-report-table-wrap{overflow:visible}
+}
 `;

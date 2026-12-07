@@ -10,10 +10,11 @@ function getUsersApiUrl(request, create = false) {
   }
 
   const baseUrl = apiBaseUrl.replace(/\/+$/, '');
-  const versionedBaseUrl = /\/api\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api/v1`;
-  const endpoint = create ? '/administration/users/users' : '/administration/users';
   const query = new URL(request.url).search;
-  return `${versionedBaseUrl}${endpoint}${query}`;
+  if (create) return `${baseUrl}/api/users${query}`;
+
+  const versionedBaseUrl = /\/api\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api/v1`;
+  return `${versionedBaseUrl}/administration/users${query}`;
 }
 
 async function proxyUsersRequest(request, method) {
@@ -31,6 +32,7 @@ async function proxyUsersRequest(request, method) {
 
   let body;
   if (method === 'POST') body = await request.text();
+  const bankCode = request.headers.get('x-bank-code');
 
   let upstream;
   try {
@@ -39,6 +41,7 @@ async function proxyUsersRequest(request, method) {
       headers: {
         Authorization: authorization,
         Accept: 'application/json',
+        ...(bankCode ? { 'X-Bank-Code': bankCode } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       ...(body ? { body } : {}),

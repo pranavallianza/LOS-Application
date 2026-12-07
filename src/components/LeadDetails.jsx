@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { getLoanProductTypeLabel } from '../services/retail_lead_management';
 import { Pencil, X } from 'lucide-react';
 
 import { Copy, Check } from "lucide-react";
@@ -116,7 +117,7 @@ const [copied, setCopied] = useState(false);
     {
       title: 'Loan Details',
       fields: [
-        ['Loan Product Type', lead.loanProductType || lead.product],
+        ['Loan Product Type', getLoanProductTypeLabel(lead.loanProductType || lead.product)],
         ['Loan Amount', lead.loanAmount || lead.amount],
         ['Purpose of Loan', lead.loanPurpose || lead.purposeOfLoan],
         ['Down Payment / Collateral', lead.collateral ?? lead.downPaymentCollateral],

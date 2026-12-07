@@ -1,25 +1,89 @@
+import axios from "axios";
+
+function getBankCode() {
+  const envBankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim();
+  if (envBankCode) return envBankCode;
+
+  if (typeof window !== "undefined") {
+    try {
+      const authData = JSON.parse(window.localStorage.getItem("authData") || "{}");
+      const bankCode =
+        authData?.bankCode ||
+        authData?.bank_code ||
+        authData?.user?.bankCode ||
+        authData?.user?.bank_code;
+      if (typeof bankCode === "string" && bankCode.trim()) return bankCode.trim();
+    } catch {
+      // Ignore invalid session data.
+    }
+  }
+
+  return "";
+}
+
+function getAccessToken(providedToken) {
+  if (typeof providedToken === "string" && providedToken.trim()) {
+    return providedToken.trim();
+  }
+
+  const storedAuthData = window.localStorage.getItem("authData");
+  if (!storedAuthData) {
+    throw new Error("Your session is unavailable. Please sign in again.");
+  }
+
+  let authData;
+  try {
+    authData = JSON.parse(storedAuthData);
+  } catch {
+    throw new Error("Your sign-in session is invalid. Please sign in again.");
+  }
+
+  if (typeof authData?.accessToken !== "string" || !authData.accessToken.trim()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  return authData.accessToken.trim();
+}
+
 const getProductRows = (result) => [
   result?.data,
   result?.data?.items,
   result?.data?.products,
   result?.data?.records,
+  result?.data?.content,
   result?.items,
   result?.products,
   result?.records,
+  result?.content,
 ].find(Array.isArray);
 
-export async function getLoanProducts(signal, accessToken) {
-  const response = await fetch('/api/loan-products', {
-    method: 'GET',
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-    signal,
-  });
+export async function getLoanProducts(signal, providedAccessToken) {
+  const headers = {
+    Accept: "application/json",
+    Authorization: `Bearer ${getAccessToken(providedAccessToken)}`,
+  };
+  const bankCode = getBankCode();
+  if (bankCode) headers["X-Bank-Code"] = bankCode;
 
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(result?.message || 'Unable to load loan products from the backend.');
+  let response;
+  try {
+    response = await axios.get("/api/loan-products", {
+      headers,
+      signal,
+      params: { page: 0, size: 10 },
+    });
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      const message =
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        (error.response ? "Unable to load loan products from the backend." : "Unable to reach the loan product service.");
+      throw new Error(message);
+    }
+    throw error;
   }
 
+  const result = response.data;
   const rows = getProductRows(result);
   if (!rows) throw new Error('The backend returned an unsupported loan product response.');
 

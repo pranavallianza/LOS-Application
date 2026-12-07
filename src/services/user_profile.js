@@ -1,16 +1,15 @@
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL;
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
 export async function getUserProfile() {
   const authData = getAuthData();
   const userId = getUserId(authData);
-  const organizationId = authData.organizationId ?? authData.organization_id;
+  const bankCode = getBankCode(authData);
 
-  if (organizationId === undefined || organizationId === null || organizationId === "") {
-    throw new Error("Organization ID is missing from the verified session.");
+  if (!API_BASE_URL) {
+    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
-  const query = new URLSearchParams({ organizationId: String(organizationId) });
+  const query = new URLSearchParams({ bankCode });
   const headers = { "Content-Type": "application/json" };
 
   if (authData.accessToken) {
@@ -18,7 +17,7 @@ export async function getUserProfile() {
   }
 
   const response = await fetch(
-    `${API_BASE_URL}/api/v1/administration/users/${userId}?${query.toString()}`,
+    `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}?${query.toString()}`,
     {
       method: "GET",
       headers,
@@ -98,11 +97,38 @@ function getAuthData() {
 }
 
 function getUserId(authData) {
-  const userId = authData.user?.id;
+  const userId =
+    authData.userId ??
+    authData.user_id ??
+    authData.id ??
+    authData.data?.userId ??
+    authData.data?.user_id ??
+    authData.data?.id ??
+    authData.user?.id ??
+    authData.user?.userId ??
+    authData.user?.user_id;
 
   if (userId === undefined || userId === null || userId === "") {
     throw new Error("User ID is missing from the verified session.");
   }
 
   return userId;
+}
+
+function getBankCode(authData) {
+  const bankCode =
+    authData.bankCode ??
+    authData.bank_code ??
+    authData.data?.bankCode ??
+    authData.data?.bank_code ??
+    authData.data?.user?.bankCode ??
+    authData.data?.user?.bank_code ??
+    authData.user?.bankCode ??
+    authData.user?.bank_code;
+
+  if (typeof bankCode !== "string" || !bankCode.trim()) {
+    throw new Error("Bank code is missing from the verified session.");
+  }
+
+  return bankCode.trim();
 }

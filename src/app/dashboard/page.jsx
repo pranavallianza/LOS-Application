@@ -2,18 +2,48 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import {
+  ArrowDown,
+  ArrowUp,
+  BarChart3,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Clock3,
+  FileText,
+  FilePlus2,
+  IndianRupee,
+  Settings,
+  ShieldCheck,
+  TrendingUp,
+  UsersRound,
+  Wallet,
+  Zap,
+  X,
+} from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { api } from '../../services/api';
 import { getCustomerName } from '../../components/GoldLoanApplication';
 
-const pipeline = [
-  { label: 'Approved', value: 96, percent: 39, color: 'approved' },
-  { label: 'In review', value: 72, percent: 29, color: 'review' },
-  { label: 'Awaiting KYC', value: 38, percent: 15, color: 'kyc' },
-  { label: 'Returned', value: 24, percent: 10, color: 'returned' },
-  { label: 'Draft', value: 18, percent: 7, color: 'draft' },
+const leadStatuses = [
+  'Entered',
+  'Verified',
+  'Customer Approval Pending',
+  'Customer Onboard Pending',
+  'Under Sanction',
+  'Loan Application Pending',
+  'Disbursal Pending',
+  'Disbursed',
 ];
 
+const monthlyApplications = [
+  { month: 'Jul', value: 120 },
+  { month: 'Aug', value: 145 },
+  { month: 'Sep', value: 170 },
+  { month: 'Oct', value: 155 },
+  { month: 'Nov', value: 210 },
+  { month: 'Dec', value: 190 },
+];
 const products = [
   { name: 'Gold loan', share: 34, color: 'gold' },
   { name: 'Home loan', share: 12, color: 'home' },
@@ -24,10 +54,69 @@ const products = [
 ];
 
 const metrics = [
-  { label: 'Total applications', value: '248', change: '12.8%' },
-  { label: 'Total leads', value: '1,248', change: '9.4%' },
-  { label: 'Total customers', value: '856', change: '14.2%' },
-  { label: 'Amount disbursed', value: '₹14.8 Cr', change: '18.6%' },
+  {
+    label: 'Total Applications',
+    value: '1,250',
+    change: '12%',
+    direction: 'up',
+    color: 'blue',
+    action: 'View Loan Applications',
+    Icon: FileText,
+  },
+  {
+    label: 'Pending Applications',
+    value: '245',
+    change: '8%',
+    direction: 'up',
+    color: 'orange',
+    action: 'View Pending Cases',
+    Icon: Clock3,
+  },
+  {
+    label: 'Approved Loans',
+    value: '680',
+    change: '15%',
+    direction: 'up',
+    color: 'green',
+    action: 'View Approved Loans',
+    Icon: Check,
+  },
+  {
+    label: 'Rejected Loans',
+    value: '125',
+    change: '5%',
+    direction: 'down',
+    color: 'red',
+    action: 'View Rejected Loans',
+    Icon: X,
+  },
+  {
+    label: 'Total Loan Amount',
+    value: '₹ 45.50 Cr',
+    change: '14%',
+    direction: 'up',
+    color: 'purple',
+    action: 'View Details',
+    Icon: IndianRupee,
+  },
+  {
+    label: 'Total Disbursed Amount',
+    value: '₹ 38.20 Cr',
+    change: '16%',
+    direction: 'up',
+    color: 'teal',
+    action: 'View Disbursement',
+    Icon: Wallet,
+  },
+];
+
+const quickActions = [
+  { label: 'New Loan Application', href: '/loan_application', Icon: FilePlus2, color: 'blue' },
+  { label: 'Check Eligibility', href: '/loan_eligibility', Icon: ShieldCheck, color: 'green' },
+  { label: 'Manage Rules', href: '/rule_engine', Icon: Settings, color: 'purple' },
+  { label: 'View Reports', href: '/reports', Icon: BarChart3, color: 'blue' },
+  { label: 'Manage Leads', href: '/lead_management', Icon: UsersRound, color: 'orange' },
+  { label: 'User Management', href: '/user_management', Icon: UsersRound, color: 'teal' },
 ];
 
 function getGreeting(date) {
@@ -83,9 +172,6 @@ export default function DashboardPage() {
   }, []);
 
   const recentApplications = api.applications.slice(0, 4);
-  const topBranches = [...api.branches]
-    .sort((first, second) => second.applications - first.applications)
-    .slice(0, 5);
 
   return (
     <AppShell title="Overview">
@@ -108,56 +194,108 @@ export default function DashboardPage() {
         </header>
 
         <section className="dashboard-metrics" aria-label="Portfolio overview">
-          {metrics.map((metric) => (
-            <article className="dashboard-metric" key={metric.label}>
-              <p>{metric.label}</p>
-              <strong>{metric.value}</strong>
-              <span>▲ {metric.change} vs last month</span>
+          {metrics.map(({ label, value, change, direction, color, action, Icon }) => (
+            <article className={`dashboard-metric ${color}`} key={label}>
+              <div className="metric-icon-row">
+                <span className="metric-icon">
+                  <Icon size={16} strokeWidth={2.2} aria-hidden="true" />
+                </span>
+                <ChevronRight className="metric-chevron" size={14} aria-hidden="true" />
+              </div>
+              <p>{label}</p>
+              <strong>{value}</strong>
+              <span className={`metric-change ${direction}`}>
+                {direction === 'up' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+                {change} <span>vs last month</span>
+              </span>
+              <Link className="metric-action" href="/loan_application">
+                {action}
+                <ArrowUp className="metric-action-arrow" size={15} aria-hidden="true" />
+              </Link>
             </article>
           ))}
         </section>
 
         <section className="dashboard-overview">
-          <article className="dashboard-card branch-card">
+          <article className="dashboard-card status-card">
             <div className="card-heading">
-              <h2>Top branches</h2>
-              <span className="sample-label">Sample data</span>
+              <h2 className="chart-title">
+                <UsersRound size={17} aria-hidden="true" />
+                Lead Status Workflow
+              </h2>
+              <span className="chart-period">
+                {leadStatuses.length} stages
+              </span>
             </div>
-            <ol className="branch-list">
-              {topBranches.map((branch) => (
-                <li key={branch.code}>
-                  <span>{branch.name}</span>
-                  <strong>{branch.applications} applications</strong>
+            <ol className="lead-status-stages" aria-label="Lead status workflow">
+              {leadStatuses.map((status, index) => (
+                <li className="lead-status-stage" key={status}>
+                  <span className="lead-stage-number">{index + 1}</span>
+                  <span>{status}</span>
                 </li>
               ))}
             </ol>
           </article>
 
-          <article className="dashboard-card pipeline-card">
+          <article className="dashboard-card monthly-card">
             <div className="card-heading">
-              <h2>Application pipeline</h2>
+              <h2 className="chart-title">
+                <TrendingUp size={17} aria-hidden="true" />
+                Monthly Loan Applications
+              </h2>
+              <span className="chart-period">
+                Last 6 Months
+                <ChevronDown size={13} aria-hidden="true" />
+              </span>
             </div>
-            <div className="pipeline-stack" aria-label="Application status distribution">
-              {pipeline.map((item) => (
-                <span
-                  className={`pipeline-segment ${item.color}`}
-                  key={item.label}
-                  style={{ width: `${item.percent}%` }}
-                  title={`${item.label}: ${item.value} (${item.percent}%)`}
-                />
-              ))}
-            </div>
-            <ul className="pipeline-list">
-              {pipeline.map((item) => (
-                <li key={item.label}>
-                  <span className="pipeline-label">
-                    <i className={`status-dot ${item.color}`} />
-                    {item.label}
-                  </span>
-                  <strong>{item.value} · {item.percent}%</strong>
-                </li>
-              ))}
-            </ul>
+            <svg
+              className="monthly-chart"
+              viewBox="0 0 600 170"
+              role="img"
+              aria-label="Monthly loan applications for the last six months"
+            >
+              <defs>
+                <linearGradient id="monthlyApplicationsGradient" x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor="#4598ff" />
+                  <stop offset="100%" stopColor="#1762cf" />
+                </linearGradient>
+              </defs>
+              {[0, 50, 100, 150, 200, 250].map((tick) => {
+                const y = 132 - (tick / 250) * 112;
+                return (
+                  <g key={tick}>
+                    <line className="chart-gridline" x1="45" y1={y} x2="590" y2={y} />
+                    <text className="chart-axis-label" x="37" y={y + 3} textAnchor="end">
+                      {tick}
+                    </text>
+                  </g>
+                );
+              })}
+              {monthlyApplications.map((item, index) => {
+                const barHeight = (item.value / 250) * 112;
+                const x = 46 + index * 90 + 28;
+                const y = 132 - barHeight;
+
+                return (
+                  <g key={item.month}>
+                    <text className="chart-bar-value" x={x + 17} y={y - 5} textAnchor="middle">
+                      {item.value}
+                    </text>
+                    <rect
+                      x={x}
+                      y={y}
+                      width="34"
+                      height={barHeight}
+                      rx="4"
+                      fill="url(#monthlyApplicationsGradient)"
+                    />
+                    <text className="chart-month-label" x={x + 17} y="153" textAnchor="middle">
+                      {item.month}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
           </article>
         </section>
 
@@ -184,47 +322,66 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        <section className="dashboard-card recent-card">
-          <div className="card-heading">
-            <h2>Recent applications</h2>
-            <Link
-              href="/customer_management"
-              className="view-all"
-              style={{ color: '#0c5d5d' }}
-            >
-              View all
-            </Link>
-          </div>
-          <div className="recent-table-wrap">
-            <table className="recent-table">
-              <thead>
-                <tr>
-                  <th>Application</th>
-                  <th>Customer</th>
-                  <th>Product</th>
-                  <th>Amount</th>
-                  <th>Updated</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentApplications.map((application) => (
-                  <tr key={application.id}>
-                    <td><strong className="application-id">{application.id}</strong></td>
-                    <td>{getCustomerName(application)}</td>
-                    <td>{application.product}</td>
-                    <td className="application-amount">{formatAmount(application.amount)}</td>
-                    <td className="updated-time">{application.updated}</td>
-                    <td>
-                      <span className={`application-status ${application.status.toLowerCase().replace(/ /g, '-')}`}>
-                        {application.status}
-                      </span>
-                    </td>
+        <section className="dashboard-bottom-grid">
+          <article className="dashboard-card recent-card">
+            <div className="card-heading">
+              <h2>Recent Loan Applications</h2>
+              <Link href="/loan_application" className="view-all">
+                View All <ChevronRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+            <div className="recent-table-wrap">
+              <table className="recent-table">
+                <thead>
+                  <tr>
+                    <th>Application ID</th>
+                    <th>Applicant Name</th>
+                    <th>Loan Type</th>
+                    <th>Amount</th>
+                    <th>Status</th>
+                    <th>Applied On</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {recentApplications.map((application) => (
+                    <tr key={application.id}>
+                      <td><strong className="application-id">{application.id}</strong></td>
+                      <td>{getCustomerName(application)}</td>
+                      <td>{application.product}</td>
+                      <td className="application-amount">{formatAmount(application.amount)}</td>
+                      <td>
+                        <span className={`application-status ${application.status.toLowerCase().replace(/ /g, '-')}`}>
+                          {application.status}
+                        </span>
+                      </td>
+                      <td className="updated-time">
+                        {application.applicationDate || application.updated}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <article className="dashboard-card quick-actions-card">
+            <div className="card-heading">
+              <h2 className="chart-title">
+                <Zap size={17} aria-hidden="true" />
+                Quick Actions
+              </h2>
+            </div>
+            <nav className="quick-action-grid" aria-label="Quick actions">
+              {quickActions.map(({ label, href, Icon, color }) => (
+                <Link className={`quick-action ${color}`} href={href} key={label}>
+                  <span className="quick-action-icon">
+                    <Icon size={16} aria-hidden="true" />
+                  </span>
+                  <span>{label}</span>
+                </Link>
+              ))}
+            </nav>
+          </article>
         </section>
       </main>
 
@@ -275,7 +432,7 @@ export default function DashboardPage() {
 
         .dashboard-metrics {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(6, minmax(0, 1fr));
           gap: 12px;
           margin-bottom: 13px;
         }
@@ -283,37 +440,126 @@ export default function DashboardPage() {
         .dashboard-metric,
         .dashboard-card {
           border: 1px solid #dfe8e8;
-          border-radius: 10px;
+          border-radius: 12px;
           background: #fff;
         }
 
         .dashboard-metric {
-          min-height: 82px;
-          padding: 14px 13px 11px;
+          display: flex;
+          min-width: 0;
+          width: 80%;
+          min-height: 166px;
+          flex-direction: column;
+          justify-self: center;
+          padding: 12px 11px 10px;
+          box-shadow: 0 3px 12px rgb(22 53 89 / 8%);
         }
 
+        .dashboard-metric.blue { background: linear-gradient(135deg, #f8fbff, #eaf2ff); }
+        .dashboard-metric.orange { background: linear-gradient(135deg, #fffdfa, #fff0dd); }
+        .dashboard-metric.green { background: linear-gradient(135deg, #f7fffb, #e4f7ef); }
+        .dashboard-metric.red { background: linear-gradient(135deg, #fffafb, #ffeaee); }
+        .dashboard-metric.purple { background: linear-gradient(135deg, #fdfaff, #f1eaff); }
+        .dashboard-metric.teal { background: linear-gradient(135deg, #f7ffff, #def6f4); }
+
+        .metric-icon-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 6px;
+        }
+
+        .metric-icon {
+          display: inline-flex;
+          width: 35px;
+          height: 35px;
+          align-items: center;
+          justify-content: center;
+          border-radius: 50%;
+          background: #2878eb;
+          color: #fff;
+        }
+
+        .orange .metric-icon { background: #ff9f27; }
+        .green .metric-icon { background: #18b879; }
+        .red .metric-icon { background: #ef4e59; }
+        .purple .metric-icon { background: #8653e8; }
+        .teal .metric-icon { background: #0ab9b6; }
+
+        .metric-chevron {
+          color: #7da8ef;
+        }
+
+        .orange .metric-chevron { color: #efa43c; }
+        .green .metric-chevron { color: #39b985; }
+        .red .metric-chevron { color: #e87983; }
+        .purple .metric-chevron { color: #a48bdf; }
+        .teal .metric-chevron { color: #4abfbc; }
+
         .dashboard-metric p {
-          margin: 0 0 4px;
-          color: #738984;
-          font-size: 12px;
-          font-weight: 600;
+          min-height: 16px;
+          margin: 0 0 3px;
+          color: #172d4c;
+          font-size: 10px;
+          font-weight: 700;
+          line-height: 1.3;
         }
 
         .dashboard-metric strong {
           display: block;
-          color: #173f49;
-          font-size: 24px;
+          color: #142c50;
+          font-size: clamp(16px, 1.32vw, 23px);
           font-weight: 700;
           letter-spacing: -0.6px;
-          line-height: 1.1;
+          line-height: 1.2;
+          white-space: nowrap;
         }
 
-        .dashboard-metric span {
-          display: block;
-          margin-top: 5px;
-          color: #0c5d5d;
-          font-size: 11px;
-          font-weight: 600;
+        .metric-change {
+          display: flex;
+          align-items: center;
+          gap: 3px;
+          margin-top: 6px;
+          color: #10aa6b;
+          font-size: 9px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .metric-change.down {
+          color: #ec4b56;
+        }
+
+        .metric-change span {
+          color: #62738c;
+          font-weight: 500;
+        }
+
+        .metric-action {
+          display: flex;
+          min-height: 25px;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 4px;
+          margin-top: auto;
+          padding-top: 6px;
+          border-top: 1px solid rgb(79 111 150 / 12%);
+          color: #172d4c;
+          font-size: 9px;
+          font-weight: 700;
+          line-height: 1.25;
+          text-decoration: none;
+        }
+
+        .metric-action:hover,
+        .metric-action:focus-visible {
+          color: #1769d2;
+        }
+
+        .metric-action-arrow {
+          flex: 0 0 auto;
+          color: #2878eb;
+          transform: rotate(45deg);
         }
 
         .dashboard-overview {
@@ -328,9 +574,9 @@ export default function DashboardPage() {
           padding: 15px;
         }
 
-        .branch-card,
-        .pipeline-card {
-          min-height: 183px;
+        .status-card,
+        .monthly-card {
+          min-height: 190px;
         }
 
         .card-heading {
@@ -349,105 +595,98 @@ export default function DashboardPage() {
           letter-spacing: -0.2px;
         }
 
+        .chart-title {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+
+        .chart-title svg {
+          flex: 0 0 auto;
+          color: #2878eb;
+        }
+
+        .chart-period {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          border: 1px solid #dce5f1;
+          border-radius: 6px;
+          padding: 5px 8px;
+          color: #263d5e;
+          font-size: 10px;
+          font-weight: 500;
+          white-space: nowrap;
+        }
+
         .sample-label {
           color: #899b97;
           font-size: 10px;
           font-weight: 500;
         }
 
-        .branch-list,
-        .pipeline-list {
-          margin: 0;
+        .lead-status-stages {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+          margin: 8px 0 0;
           padding: 0;
           list-style: none;
         }
 
-        .branch-list {
-          counter-reset: branch;
-        }
-
-        .branch-list li {
+        .lead-status-stage {
           display: flex;
+          min-width: 0;
+          min-height: 34px;
           align-items: center;
-          justify-content: space-between;
-          min-height: 28px;
-          border-bottom: 1px solid #edf2f0;
-          color: #405b57;
-          font-size: 12px;
-          font-weight: 500;
-          counter-increment: branch;
+          gap: 8px;
+          padding: 5px 8px;
+          border: 1px solid #e3eaf2;
+          border-radius: 6px;
+          background: #f8fafc;
+          color: #344e6a;
+          font-size: 10px;
+          font-weight: 600;
+          line-height: 1.25;
         }
 
-        .branch-list li:last-child {
-          border-bottom: 0;
+        .lead-stage-number {
+          display: grid;
+          width: 19px;
+          height: 19px;
+          flex: none;
+          place-items: center;
+          border-radius: 50%;
+          background: #e8f0fc;
+          color: #326ed0;
+          font-size: 9px;
+          font-weight: 800;
         }
 
-        .branch-list li > span::before {
-          content: counter(branch) ' · ';
-        }
-
-        .branch-list strong {
-          color: #243f3e;
-          font-size: 12px;
-          font-weight: 700;
-        }
-
-        .pipeline-card .card-heading {
-          margin-bottom: 9px;
-        }
-
-        .pipeline-stack {
-          display: flex;
-          width: 100%;
-          height: 11px;
-          gap: 2px;
-          overflow: hidden;
-          border-radius: 8px;
-          margin: 0 0 9px;
-        }
-
-        .pipeline-segment {
+        .monthly-chart {
           display: block;
-          height: 100%;
+          width: 100%;
+          height: 145px;
+          overflow: visible;
         }
 
-        .pipeline-segment.approved,
-        .status-dot.approved { background: #177e7a; }
-        .pipeline-segment.review,
-        .status-dot.review { background: #4da9a0; }
-        .pipeline-segment.kyc,
-        .status-dot.kyc { background: #8bc9bd; }
-        .pipeline-segment.returned,
-        .status-dot.returned { background: #f5a337; }
-        .pipeline-segment.draft,
-        .status-dot.draft { background: #b7c9c7; }
-
-        .pipeline-list li {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          min-height: 20px;
-          color: #415b56;
-          font-size: 12px;
-          font-weight: 500;
+        .chart-gridline {
+          stroke: #e6edf5;
+          stroke-width: 1;
         }
 
-        .pipeline-label {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
+        .chart-axis-label,
+        .chart-month-label {
+          fill: #526782;
+          font-family: inherit;
+          font-size: 10px;
         }
 
-        .pipeline-list strong {
-          color: #243f3e;
-          font-size: 12px;
+        .chart-bar-value {
+          fill: #142c50;
+          font-family: inherit;
+          font-size: 10px;
           font-weight: 700;
-        }
-
-        .status-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 2px;
         }
 
         .portfolio-card {
@@ -477,13 +716,13 @@ export default function DashboardPage() {
           justify-content: space-between;
           gap: 10px;
           margin-bottom: 3px;
-          color: #405b57;
+          color: #263d5e;
           font-size: 12px;
           font-weight: 500;
         }
 
         .product-label strong {
-          color: #243f3e;
+          color: #142c50;
           font-weight: 700;
         }
 
@@ -491,7 +730,7 @@ export default function DashboardPage() {
           height: 6px;
           overflow: hidden;
           border-radius: 5px;
-          background: #e2eeea;
+          background: #e8eef5;
         }
 
         .product-fill {
@@ -500,18 +739,28 @@ export default function DashboardPage() {
           border-radius: inherit;
         }
 
-        .product-fill.gold { background: #177e7a; }
-        .product-fill.home { background: #80b8a7; }
-        .product-fill.personal { background: #408e80; }
-        .product-fill.vehicle { background: #9ac8b9; }
-        .product-fill.business { background: #5b9c8d; }
-        .product-fill.education { background: #b5d9cd; }
+        .product-fill.gold { background: #2878eb; }
+        .product-fill.home { background: #6ea6f2; }
+        .product-fill.personal { background: #1762cf; }
+        .product-fill.vehicle { background: #8dbaf4; }
+        .product-fill.business { background: #4c8be6; }
+        .product-fill.education { background: #b2d0f7; }
 
-        .recent-card {
+        .dashboard-bottom-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+          gap: 12px;
+          align-items: stretch;
+          margin-bottom: 13px;
+        }
+
+        .recent-card,
+        .quick-actions-card {
           padding: 15px 15px 10px;
         }
 
-        .recent-card .card-heading {
+        .recent-card .card-heading,
+        .quick-actions-card .card-heading {
           margin-bottom: 8px;
         }
 
@@ -520,9 +769,10 @@ export default function DashboardPage() {
           display: inline-flex;
           align-items: center;
           border-radius: 6px;
-          padding: 5px 8px;
-          color: #0c5d5d;
-          font-size: 12px;
+          gap: 3px;
+          padding: 5px 6px;
+          color: #2878eb;
+          font-size: 11px;
           font-weight: 700;
           text-decoration: none;
         }
@@ -530,7 +780,106 @@ export default function DashboardPage() {
         .view-all:hover,
         .view-all:active,
         .view-all:focus-visible {
-          background: #e2eeea;
+          background: #eaf2ff;
+        }
+
+        .quick-actions-card .chart-title svg {
+          color: #f59e0b;
+        }
+
+        .quick-action-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+        }
+
+        :global(a.quick-action),
+        :global(a.quick-action:link),
+        :global(a.quick-action:visited) {
+          display: flex;
+          min-width: 0;
+          min-height: 46px;
+          align-items: center;
+          gap: 7px;
+          border: 1px solid transparent;
+          border-radius: 9px;
+          padding: 6px 7px;
+          background: #f1f6ff;
+          color: #17365e;
+          font-size: 10px;
+          font-weight: 600;
+          line-height: 1.2;
+          text-decoration: none;
+          transition: background-color 140ms ease, border-color 140ms ease;
+        }
+
+        :global(a.quick-action:hover),
+        :global(a.quick-action:focus-visible) {
+          border-color: #c9dcfb;
+          background: #e8f1ff;
+          color: #17365e;
+          text-decoration: none;
+        }
+
+        :global(a.quick-action:focus-visible) {
+          outline: 2px solid #2878eb;
+          outline-offset: 2px;
+        }
+
+        .quick-action-icon {
+          display: inline-flex;
+          width: 29px;
+          height: 29px;
+          flex: 0 0 29px;
+          align-items: center;
+          justify-content: center;
+          border-radius: 8px;
+          background: #dceaff;
+          color: #2878eb;
+        }
+
+        :global(a.quick-action.green) {
+          background: #effaf5;
+          color: #17365e;
+          text-decoration: none;
+        }
+
+        :global(a.quick-action.green .quick-action-icon) {
+          background: #d7f5e8;
+          color: #13a66b;
+        }
+
+        :global(a.quick-action.purple) {
+          background: #f6f1ff;
+          color: #17365e;
+          text-decoration: none;
+        }
+
+        :global(a.quick-action.purple .quick-action-icon) {
+          background: #eadfff;
+          color: #8852df;
+        }
+
+        :global(a.quick-action.orange) {
+          background: #fff7ec;
+          color: #17365e;
+          text-decoration: none;
+        }
+
+        :global(a.quick-action.orange .quick-action-icon) {
+          background: #ffebcf;
+          color: #e88a13;
+        }
+
+        :global(a.quick-action.teal) {
+          background: #eefafa;
+          color: #17365e;
+          text-decoration: none;
+        }
+
+        :global(a.quick-action.teal .quick-action-icon) {
+          background: #d5f3f2;
+          color: #0b9f9e;
         }
 
         .recent-table-wrap {
@@ -539,18 +888,18 @@ export default function DashboardPage() {
 
         .recent-table {
           width: 100%;
-          min-width: 650px;
+          min-width: 560px;
           border-collapse: collapse;
-          color: #405b57;
-          font-size: 12px;
+          color: #263d5e;
+          font-size: 11px;
           font-weight: 500;
           text-align: left;
         }
 
         .recent-table th {
-          padding: 8px 9px;
-          background: #f2f6f4;
-          color: #738984;
+          padding: 7px 8px;
+          background: #f1f5fc;
+          color: #526782;
           font-size: 10px;
           font-weight: 700;
           text-transform: uppercase;
@@ -565,8 +914,8 @@ export default function DashboardPage() {
         }
 
         .recent-table td {
-          padding: 8px 9px;
-          border-bottom: 1px solid #edf2f0;
+          padding: 7px 8px;
+          border-bottom: 1px solid #e8eef5;
           white-space: nowrap;
         }
 
@@ -575,18 +924,18 @@ export default function DashboardPage() {
         }
 
         .application-id {
-          color: #177e7a;
-          font-size: 12px;
+          color: #1762cf;
+          font-size: 11px;
           font-weight: 700;
         }
 
         .application-amount {
-          color: #243f3e;
+          color: #142c50;
           font-weight: 700;
         }
 
         .updated-time {
-          color: #738984;
+          color: #526782;
         }
 
         .application-status {
@@ -595,25 +944,38 @@ export default function DashboardPage() {
           min-height: 17px;
           padding: 2px 8px;
           border-radius: 10px;
-          background: #dff1ec;
-          color: #146c62;
+          background: #eaf2ff;
+          color: #1762cf;
           font-size: 10px;
           font-weight: 700;
         }
 
         .application-status.approved {
-          background: #177e7a;
-          color: #fff;
+          background: #dcfce7;
+          color: #15803d;
         }
 
-        .application-status.awaiting-kyc {
-          background: #edf4f2;
-          color: #526962;
-        }
-
+        .application-status.pending,
         .application-status.returned {
-          background: #ffebc9;
-          color: #95611b;
+          background: #fff1df;
+          color: #b45309;
+        }
+
+        .application-status.rejected {
+          background: #fee2e2;
+          color: #b91c1c;
+        }
+
+        .application-status.awaiting-kyc,
+        .application-status.draft {
+          background: #f3e8ff;
+          color: #7e22ce;
+        }
+
+        .application-status.in-review,
+        .application-status.under-review {
+          background: #dbeafe;
+          color: #1d4ed8;
         }
 
         @media (max-width: 1100px) {
@@ -623,6 +985,14 @@ export default function DashboardPage() {
             margin-right: -26px;
             margin-left: -26px;
             padding: 24px;
+          }
+
+          .dashboard-metrics {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+
+          .dashboard-bottom-grid {
+            grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
           }
         }
 
@@ -648,8 +1018,12 @@ export default function DashboardPage() {
           }
 
           .dashboard-metric {
-            min-height: 80px;
-            padding: 12px 10px;
+            min-height: 152px;
+            padding: 10px 8px;
+          }
+
+          .dashboard-metric strong {
+            font-size: clamp(16px, 4vw, 20px);
           }
 
           .dashboard-overview {
@@ -657,19 +1031,26 @@ export default function DashboardPage() {
             gap: 9px;
           }
 
-          .branch-card,
-          .pipeline-card {
-            min-height: auto;
+          .dashboard-bottom-grid {
+            grid-template-columns: 1fr;
+          }
+
+          .quick-action-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
           .product-grid {
             column-gap: 18px;
           }
+
+          .lead-status-stages {
+            gap: 6px;
+          }
         }
 
         @media (max-width: 420px) {
           .dashboard-metric strong {
-            font-size: 21px;
+            font-size: 17px;
           }
 
           .product-grid {

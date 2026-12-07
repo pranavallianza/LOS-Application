@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { CirclePlus, Eye, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
-import { getLoanProducts } from '../../services/loanProducts';
+import { createGoldRateMaster, getGoldRateMasterById, getGoldRateMasters, getGoldRateProducts } from '../../services/gold_rate_master';
+import { fetchLookups } from '../../services/lookups';
 
-const STORAGE_KEY = 'los_gold_rate_master_records';
 const emptyRate = (id) => ({ id, purityCarat: '', netWeight: '', rate: '', marginPercent: '' });
 const initialForm = () => ({
   productCode: '',
@@ -13,29 +13,13 @@ const initialForm = () => ({
   rates: [emptyRate(1)]
 });
 
-function isGoldMaster(value) {
-  return value
-    && typeof value.id === 'string'
-    && typeof value.productCode === 'string'
-    && typeof value.effectiveDate === 'string'
-    && Array.isArray(value.rates)
-    && value.rates.every((rate) => (
-      rate
-      && typeof rate.id === 'number'
-      && typeof rate.purityCarat === 'string'
-      && typeof rate.netWeight === 'string'
-      && typeof rate.rate === 'string'
-      && typeof rate.marginPercent === 'string'
-    ));
-}
-
 function todayString() {
   const today = new Date();
   const offset = today.getTimezoneOffset();
   return new Date(today.getTime() - offset * 60_000).toISOString().slice(0, 10);
 }
 
-function validate(form, products) {
+function validate(form, products, purityOptions) {
   const errors = {};
   const productCode = form.productCode.trim();
 
@@ -65,8 +49,8 @@ function validate(form, products) {
     const rateError = `rate-${rate.id}-rate`;
     const marginError = `rate-${rate.id}-marginPercent`;
 
-    if (!/^(?:[1-9]|1\d|2[0-4])K$/.test(purity)) {
-      errors[purityError] = 'Enter a carat value from 1K to 24K (for example, 22K).';
+    if (!purityOptions.some((option) => option.toUpperCase() === purity)) {
+      errors[purityError] = 'Select an assessed purity carat from the lookup list.';
     } else if (purityValues.has(purity)) {
       errors[purityError] = 'Each purity carat must be unique.';
     } else {
@@ -126,9 +110,9 @@ const styles = `
 .grm-form{overflow:auto;padding:22px}
 .grm-fields{display:grid;grid-template-columns:minmax(220px,1fr) minmax(220px,1fr);gap:18px 26px;align-items:start;margin:0 auto 22px}
 .grm-field{display:grid;gap:7px;min-width:0;color:#344d4f;font-size:12px;font-weight:700}
-.grm-field input{width:100%;height:40px;padding:0 10px;border:1px solid #b9cbca;border-radius:4px;background:#fbfdfc;color:#263d3f;font:400 13px Arial,sans-serif;outline:none}
-.grm-field input:focus,.grm-cell input:focus{border-color:#177e7a;box-shadow:0 0 0 3px #177e7a19}
-.grm-field input[aria-invalid=true],.grm-cell input[aria-invalid=true]{border-color:#b83b3b;background:#fffafa}
+.grm-field input,.grm-field select{width:100%;height:40px;padding:0 10px;border:1px solid #b9cbca;border-radius:4px;background:#fbfdfc;color:#263d3f;font:400 13px Arial,sans-serif;outline:none}
+.grm-field input:focus,.grm-field select:focus,.grm-cell input:focus,.grm-cell select:focus{border-color:#177e7a;box-shadow:0 0 0 3px #177e7a19}
+.grm-field input[aria-invalid=true],.grm-cell input[aria-invalid=true],.grm-cell select[aria-invalid=true]{border-color:#b83b3b;background:#fffafa}
 .grm-product-control{display:flex;gap:8px;min-width:0}
 .grm-product-control input{min-width:0;flex:1;background:#f2f6f5;cursor:pointer}
 .grm-product-search{display:grid;place-items:center;flex:0 0 40px;height:40px;border:1px solid #b9cbca;border-radius:4px;background:#fff;color:#176e67}
@@ -158,7 +142,7 @@ const styles = `
 .grm-table tbody tr:last-child td{border-bottom:0}
 .grm-table th:last-child,.grm-table td:last-child{width:48px;border-right:0}
 .grm-table th:first-child,.grm-table td:first-child{width:55px}
-.grm-cell input{width:100%;height:34px;padding:0 8px;border:1px solid #c6d3d1;border-radius:3px;background:#fff;color:#2d4648;font-size:12px;text-align:center;outline:none}
+.grm-cell input,.grm-cell select{width:100%;height:34px;padding:0 8px;border:1px solid #c6d3d1;border-radius:3px;background:#fff;color:#2d4648;font-size:12px;text-align:center;outline:none}
 .grm-cell .grm-error{display:block;margin-top:4px}
 .grm-remove{display:grid;place-items:center;width:30px;height:30px;margin:auto;border-radius:4px;color:#865959}
 .grm-remove:hover{background:#fbefef;color:#a02e2e}
@@ -189,30 +173,34 @@ export default function GoldRateMasterPage() {
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState('');
+  const [purityOptions, setPurityOptions] = useState([]);
+  const [purityLoading, setPurityLoading] = useState(true);
+  const [purityError, setPurityError] = useState('');
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [productSearch, setProductSearch] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const viewingMasterId = dialog?.type === 'view' ? dialog.master.id : null;
 
   useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (!Array.isArray(parsed) || !parsed.every(isGoldMaster)) {
-          throw new Error('Saved gold rate records have an invalid format.');
+    const controller = new AbortController();
+
+    async function loadMasters() {
+      try {
+        setMasters(await getGoldRateMasters(controller.signal));
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setMessage({
+            type: 'error',
+            text: error instanceof Error ? error.message : 'Unable to load gold rate masters.'
+          });
         }
-        setMasters(parsed);
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
       }
-    } catch (error) {
-      console.error('Unable to load saved gold rate masters.', error);
-      setMessage({
-        type: 'error',
-        text: error instanceof SyntaxError
-          ? 'Saved gold rate records could not be read. Clear the invalid browser data to continue.'
-          : error instanceof Error ? error.message : 'Unable to load saved gold rate masters.'
-      });
-    } finally {
-      setLoading(false);
     }
+
+    loadMasters();
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
@@ -220,10 +208,9 @@ export default function GoldRateMasterPage() {
 
     async function loadProducts() {
       try {
-        const authData = JSON.parse(window.localStorage.getItem('authData') || '{}');
-        const rows = await getLoanProducts(controller.signal, authData.accessToken);
+        const rows = await getGoldRateProducts(controller.signal);
         if (!controller.signal.aborted) {
-          setProducts(rows.filter((product) => product.code && product.name));
+          setProducts(rows);
         }
       } catch (error) {
         if (!controller.signal.aborted) {
@@ -237,6 +224,68 @@ export default function GoldRateMasterPage() {
     loadProducts();
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadPurityOptions() {
+      try {
+        const rows = await fetchLookups({ search: '', status: 'ALL' }, controller.signal);
+        const lookup = rows.find((row) => row.name?.trim().toLowerCase() === 'assessed purity carat');
+        if (!lookup) {
+          throw new Error('The Assessed Purity Carat lookup was not found.');
+        }
+        const options = Array.isArray(lookup.subLookups)
+          ? lookup.subLookups.map((option) => option.name).filter((name) => typeof name === 'string' && name.trim())
+          : [];
+        setPurityOptions(options);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setPurityError(error instanceof Error ? error.message : 'Unable to load assessed purity carat options.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setPurityLoading(false);
+      }
+    }
+
+    loadPurityOptions();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!viewingMasterId) return undefined;
+
+    const controller = new AbortController();
+    const masterId = viewingMasterId;
+
+    async function loadMasterDetails() {
+      try {
+        const master = await getGoldRateMasterById(masterId, controller.signal);
+        if (!controller.signal.aborted) {
+          setDialog((current) => (
+            current?.type === 'view' && current.master.id === masterId
+              ? { ...current, master, loading: false, error: '' }
+              : current
+          ));
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setDialog((current) => (
+            current?.type === 'view' && current.master.id === masterId
+              ? {
+                ...current,
+                loading: false,
+                error: error instanceof Error ? error.message : 'Unable to load gold rate details.'
+              }
+              : current
+          ));
+        }
+      }
+    }
+
+    loadMasterDetails();
+    return () => controller.abort();
+  }, [viewingMasterId]);
 
   function openCreate() {
     setForm(initialForm());
@@ -285,7 +334,7 @@ export default function GoldRateMasterPage() {
   function updateRate(id, field, value) {
     setForm((current) => ({
       ...current,
-      rates: current.rates.map((rate) => rate.id === id ? { ...rate, [field]: field === 'purityCarat' ? value.toUpperCase() : value } : rate)
+      rates: current.rates.map((rate) => rate.id === id ? { ...rate, [field]: value } : rate)
     }));
     setErrors((current) => ({ ...current, [`rate-${id}-${field}`]: '', rates: '' }));
   }
@@ -302,9 +351,9 @@ export default function GoldRateMasterPage() {
     ));
   }
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
-    const nextErrors = validate(form, products);
+    const nextErrors = validate(form, products, purityOptions);
     setErrors(nextErrors);
     const firstError = Object.keys(nextErrors)[0];
     if (firstError) {
@@ -324,32 +373,42 @@ export default function GoldRateMasterPage() {
     }
 
     const master = {
-      id: globalThis.crypto?.randomUUID?.() || `gold-rate-${Date.now()}`,
       productCode,
       effectiveDate: form.effectiveDate,
       rates: form.rates
         .filter((rate) => [rate.purityCarat, rate.netWeight, rate.rate, rate.marginPercent].some((value) => value.trim()))
-        .map((rate, index) => ({
-          id: index + 1,
+        .map((rate) => ({
           purityCarat: rate.purityCarat.trim().toUpperCase(),
           netWeight: rate.netWeight.trim(),
           rate: rate.rate.trim(),
           marginPercent: rate.marginPercent.trim()
         }))
     };
-    const updatedMasters = [master, ...masters];
 
+    setSubmitting(true);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedMasters));
-      setMasters(updatedMasters);
-      closeDialog();
-      setMessage({ type: 'success', text: 'Gold rate master saved in this browser.' });
+      await createGoldRateMaster(master);
     } catch (error) {
-      console.error('Unable to save gold rate master.', error);
       setMessage({
         type: 'error',
-        text: error instanceof Error ? `Unable to save gold rate master: ${error.message}` : 'Unable to save gold rate master.'
+        text: error instanceof Error ? error.message : 'Unable to save gold rate master.'
       });
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      setMasters(await getGoldRateMasters());
+      closeDialog();
+      setMessage({ type: 'success', text: 'Gold rate master saved.' });
+    } catch (error) {
+      closeDialog();
+      setMessage({
+        type: 'error',
+        text: `Gold rate master was saved, but the list could not be refreshed: ${error instanceof Error ? error.message : 'Unable to load gold rate masters.'}`
+      });
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -398,7 +457,7 @@ export default function GoldRateMasterPage() {
                         <button
                           className="grm-icon"
                           type="button"
-                          onClick={() => setDialog({ type: 'view', master })}
+                          onClick={() => setDialog({ type: 'view', master, loading: true, error: '' })}
                           aria-label={`View ${master.productCode}`}
                           title="View"
                         >
@@ -479,7 +538,7 @@ export default function GoldRateMasterPage() {
                       <tr key={rate.id}>
                         <td>{index + 1}</td>
                         {[
-                          ['purityCarat', 'Purity carat', 'text', '22K'],
+                          ['purityCarat', 'Purity carat', 'select', 'Select purity'],
                           ['netWeight', 'Net weight in grams', 'number', '0.001'],
                           ['rate', 'Rate', 'number', '0.01'],
                           ['marginPercent', 'Margin percentage', 'number', '0.01']
@@ -487,21 +546,38 @@ export default function GoldRateMasterPage() {
                           const errorKey = `rate-${rate.id}-${field}`;
                           return (
                             <td className="grm-cell" key={field}>
-                              <input
-                                id={`gr-${errorKey}`}
-                                aria-label={`${label}, row ${index + 1}`}
-                                type={type}
-                                min={type === 'number' ? '0' : undefined}
-                                max={field === 'marginPercent' ? '100' : undefined}
-                                step={field === 'netWeight' ? '0.001' : field === 'purityCarat' ? undefined : '0.01'}
-                                inputMode={type === 'number' ? 'decimal' : undefined}
-                                placeholder={placeholder}
-                                value={rate[field]}
-                                onChange={(event) => updateRate(rate.id, field, event.target.value)}
-                                aria-invalid={Boolean(errors[errorKey])}
-                                aria-describedby={errors[errorKey] ? `gr-${errorKey}-error` : undefined}
-                              />
+                              {type === 'select' ? (
+                                <select
+                                  id={`gr-${errorKey}`}
+                                  aria-label={`${label}, row ${index + 1}`}
+                                  value={rate[field]}
+                                  onChange={(event) => updateRate(rate.id, field, event.target.value)}
+                                  disabled={purityLoading || purityOptions.length === 0}
+                                  aria-required="true"
+                                  aria-invalid={Boolean(errors[errorKey])}
+                                  aria-describedby={errors[errorKey] ? `gr-${errorKey}-error` : undefined}
+                                >
+                                  <option value="">{purityLoading ? 'Loading purity options…' : placeholder}</option>
+                                  {purityOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+                                </select>
+                              ) : (
+                                <input
+                                  id={`gr-${errorKey}`}
+                                  aria-label={`${label}, row ${index + 1}`}
+                                  type={type}
+                                  min={type === 'number' ? '0' : undefined}
+                                  max={field === 'marginPercent' ? '100' : undefined}
+                                  step={field === 'netWeight' ? '0.001' : '0.01'}
+                                  inputMode="decimal"
+                                  placeholder={placeholder}
+                                  value={rate[field]}
+                                  onChange={(event) => updateRate(rate.id, field, event.target.value)}
+                                  aria-invalid={Boolean(errors[errorKey])}
+                                  aria-describedby={errors[errorKey] ? `gr-${errorKey}-error` : undefined}
+                                />
+                              )}
                               {errors[errorKey] && <small className="grm-error" id={`gr-${errorKey}-error`}>{errors[errorKey]}</small>}
+                              {field === 'purityCarat' && purityError && <small className="grm-error" role="alert">{purityError}</small>}
                             </td>
                           );
                         })}
@@ -521,7 +597,7 @@ export default function GoldRateMasterPage() {
               <div className="grm-tools"><button className="grm-add" type="button" onClick={addRate}><CirclePlus size={15} /> Add purity rate</button></div>
               <div className="grm-actions-footer">
                 <button className="grm-btn" type="button" onClick={closeDialog}>Cancel</button>
-                <button className="grm-btn grm-submit" type="submit"><Save size={15} /> Create master</button>
+                <button className="grm-btn grm-submit" type="submit" disabled={submitting}><Save size={15} /> {submitting ? 'Saving…' : 'Create master'}</button>
               </div>
             </form>
           </section>
@@ -573,17 +649,25 @@ export default function GoldRateMasterPage() {
               <button className="grm-close" type="button" onClick={() => setDialog(null)} aria-label="Close details"><X size={18} /></button>
             </header>
             <div className="grm-tier-view">
-              <h3>Gold rates by purity</h3>
-              <table className="grm-view-table">
-                <thead><tr><th>Purity carat</th><th>Net weight (g)</th><th>Rate</th><th>Margin %</th></tr></thead>
-                <tbody>
-                  {dialog.master.rates.map((rate) => (
-                    <tr key={rate.id}>
-                      <td>{rate.purityCarat}</td><td>{rate.netWeight}</td><td>{rate.rate}</td><td>{rate.marginPercent}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              {dialog.loading ? (
+                <p role="status">Loading gold rate details…</p>
+              ) : dialog.error ? (
+                <div className="grm-message error" role="alert">{dialog.error}</div>
+              ) : (
+                <>
+                  <h3>Gold rates by purity</h3>
+                  <table className="grm-view-table">
+                    <thead><tr><th>Purity carat</th><th>Net weight (g)</th><th>Rate</th><th>Margin %</th></tr></thead>
+                    <tbody>
+                      {dialog.master.rates.map((rate) => (
+                        <tr key={rate.id}>
+                          <td>{rate.purityCarat}</td><td>{rate.netWeight}</td><td>{rate.rate}</td><td>{rate.marginPercent}%</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </>
+              )}
             </div>
             <footer className="grm-dialog-footer"><button className="grm-btn" type="button" onClick={() => setDialog(null)}>Close</button></footer>
           </section>
