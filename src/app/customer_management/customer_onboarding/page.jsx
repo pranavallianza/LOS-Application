@@ -699,6 +699,10 @@ const getDobMinimumDate = () => {
 const isNonNegativeNumber = (value) =>
   value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 
+const isSpouseFieldVisible = (values) =>
+  values.maritalStatus === 'Married'
+  && String(values.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr';
+
 const getFileError = (file) => {
   if (!file) return '';
 
@@ -761,9 +765,11 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       ['motherFirstName', values.motherFirstName, "Mother's first name"],
       ['motherMiddleName', values.motherMiddleName, "Mother's middle name"],
       ['motherLastName', values.motherLastName, "Mother's last name"],
-      ['spouseFirstName', values.spouseFirstName, "Spouse's first name"],
-      ['spouseMiddleName', values.spouseMiddleName, "Spouse's middle name"],
-      ['spouseLastName', values.spouseLastName, "Spouse's last name"]
+      ...(isSpouseFieldVisible(values) ? [
+        ['spouseFirstName', values.spouseFirstName, "Spouse's first name"],
+        ['spouseMiddleName', values.spouseMiddleName, "Spouse's middle name"],
+        ['spouseLastName', values.spouseLastName, "Spouse's last name"]
+      ] : [])
     ].forEach(([key, value, label]) => {
       if (value) {
         const trimmed = value.trim();
@@ -795,7 +801,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
     required('motherFirstName', values.motherFirstName, "Mother's first name is required.");
     required('motherLastName', values.motherLastName, "Mother's last name is required.");
 
-    ['fatherTitle', 'motherTitle', 'spouseTitle'].forEach((key) => {
+    ['fatherTitle', 'motherTitle', ...(isSpouseFieldVisible(values) ? ['spouseTitle'] : [])].forEach((key) => {
       if (
         values[key]
         && lookupTypes.length
@@ -812,9 +818,9 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       errors.title = 'Select a valid title.';
     }
 
-    required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
-    required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
-    if (values.maritalStatus === 'Married') {
+    if (isSpouseFieldVisible(values)) {
+      required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
+      required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
       required('spouseTitle', values.spouseTitle, "Spouse's title is required.");
     }
     required('mobileNo', values.mobileNo, 'Mobile number is required.');
@@ -1743,8 +1749,11 @@ export default function LoanApplicationPage() {
       if (liveError) errors[field] = liveError;
       else delete errors[field];
       if (field === 'title' && mappedGender) delete errors.gender;
-      if (field === 'maritalStatus' && sanitizedValue !== 'Married') {
+      if (!isSpouseFieldVisible(nextForm)) {
         delete errors.spouseTitle;
+        delete errors.spouseFirstName;
+        delete errors.spouseMiddleName;
+        delete errors.spouseLastName;
       }
       return { ...previous, [currentStep]: errors };
     });
@@ -2382,37 +2391,39 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col customer-title-row">
-                <SelectField
-                  label={form.maritalStatus === 'Married' ? 'Title *' : 'Title'}
-                  value={form.spouseTitle}
-                  onChange={(value) => updateField('spouseTitle', value)}
-                  options={getLookupOptions(lookupTypes, 'Title')}
-                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
-                  error={currentStepErrors.spouseTitle}
-                />
-                <Field
-                  label="Spouse First Name *"
-                  value={form.spouseFirstName}
-                  onChange={(value) => updateField('spouseFirstName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseFirstName}
-                />
-                <Field
-                  label="Spouse Middle Name"
-                  value={form.spouseMiddleName}
-                  onChange={(value) => updateField('spouseMiddleName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseMiddleName}
-                />
-                <Field
-                  label="Spouse Last Name *"
-                  value={form.spouseLastName}
-                  onChange={(value) => updateField('spouseLastName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseLastName}
-                />
-              </div>
+              {isSpouseFieldVisible(form) && (
+                <div className="field-grid name-four-col customer-title-row">
+                  <SelectField
+                    label="Title *"
+                    value={form.spouseTitle}
+                    onChange={(value) => updateField('spouseTitle', value)}
+                    options={getLookupOptions(lookupTypes, 'Title')}
+                    placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
+                    error={currentStepErrors.spouseTitle}
+                  />
+                  <Field
+                    label="Spouse First Name *"
+                    value={form.spouseFirstName}
+                    onChange={(value) => updateField('spouseFirstName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseFirstName}
+                  />
+                  <Field
+                    label="Spouse Middle Name"
+                    value={form.spouseMiddleName}
+                    onChange={(value) => updateField('spouseMiddleName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseMiddleName}
+                  />
+                  <Field
+                    label="Spouse Last Name *"
+                    value={form.spouseLastName}
+                    onChange={(value) => updateField('spouseLastName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseLastName}
+                  />
+                </div>
+              )}
 
               <div className="field-grid name-four-col customer-identity-row">
                 <Field
