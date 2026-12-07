@@ -2,12 +2,18 @@
 
 import { useRef, useState } from "react";
 import {
-  LockKeyhole,
-  UserRound,
+  ArrowRight,
   Eye,
   EyeOff,
+  Headset,
+  House,
+  Landmark,
+  LockKeyhole,
+  LogIn,
+  ShieldCheck,
+  UserRound,
 } from "lucide-react";
-import loginImage from "../public/asset/login page12.png";
+import loginBackground from "../public/asset/nexlos-login-background.png";
 import { login, verifyOtp, LOGOUT_PENDING_KEY } from "../services/login";
 import ForgotPasswordRequest from "./ForgotPasswordRequest";
 
@@ -124,125 +130,67 @@ export default function LoginForm() {
     }
   }
 
+  const heading = showForgotPassword
+    ? "Forgot Password?"
+    : otpStep
+      ? "Verify your identity"
+      : "Welcome Back";
+  const description = showForgotPassword
+    ? "Enter your email address and we will send you a password reset link."
+    : otpStep
+      ? <>Enter the 6-digit OTP sent to <strong className="nexlos-login-email">{email}</strong></>
+      : "Login to your account to continue with Loan Origination.";
+
   return (
-    <div
-      className="login-page"
-      style={{
-        width: "100%",
-        height: "100vh",
-        boxSizing: "border-box",
-        display: "flex",
-        overflow: "hidden",
-        background: "#f5f7fa",
-      }}
-    >
-      {/* LEFT SIDE - IMAGE ONLY */}
-      <div
-        className="login-image-panel"
-        style={{
-          width: "calc(50% - 40px)",
-          height: "calc(100vh - 40px)",
-          margin: "20px",
-          position: "relative",
-          overflow: "hidden",
-        }}
-      >
-     <img
-  src={loginImage.src}
-  alt="Login"
-  style={{
-    width: "100%",
-    height: "100%",
-    display: "block",
-    objectFit: "contain",
-    objectPosition: "center",
-  
-  }}
-/>
+    <main className="nexlos-login-page">
+      <div className="nexlos-login-background" aria-hidden="true">
+        <img src={loginBackground.src} alt="" />
+        <div className="nexlos-login-wash" />
       </div>
 
-      {/* RIGHT SIDE */}
-      <div
-        className="login-form-panel"
-        style={{
-          width: "50%",
-          height: "100vh",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          background: "#f8fafc",
-          overflow: "auto",
-        }}
-      >
-        <form
-          onSubmit={handleSubmit}
-          className="login-form-content"
-          style={{
-            width: "min(468px, calc(100% - 80px))",
-          }}
-        >
-          {/* HEADING */}
-          <div
-            style={{
-              marginBottom: "38px",
-            }}
-          >
-            <h2
-              style={{
-               margin: "12px 0 0",
-                color: "#202938",
-                fontSize: "30px",
-                fontWeight: "700",
-                lineHeight: "1.2",
-              }}
-            >
-                {showForgotPassword
-                  ? "Forgot Password?"
-                  : otpStep
-                    ? "Verify your identity"
-                    : "Welcome Back"}
-            </h2>
+      <header className="nexlos-login-header">
+        <div className="nexlos-login-brand" aria-label="Allianza Bank, Progress Together">
+          <span className="nexlos-login-brandmark" aria-hidden="true"><Landmark size={32} strokeWidth={2.4} /></span>
+          <span className="nexlos-login-brandcopy">
+            <strong>Allianza Bank</strong>
+            <small>Progress Together</small>
+          </span>
+        </div>
+        <div className="nexlos-login-trust">
+          <ShieldCheck size={19} strokeWidth={2.1} />
+          <span>Secure <i /> Trusted <i /> Reliable</span>
+        </div>
+      </header>
 
-            <p
-              style={{
-                margin: "2px 0 0",
-                color: "#263244",
-                fontSize: "15px",
-                lineHeight: "1.5",
-              }}
-            >
-              {showForgotPassword
-                ? "Enter your email address and we will send you a password reset link."
-                  : otpStep
-                   ? (
-  <>
-    Enter the 6-digit OTP sent to{" "}
-    <span
-      style={{
-        color: "#2563EB",
-        fontWeight: "400",
-      }}
-    >
-      {email}
-    </span>
-  </>
-)
-                    : "Login to your account to continue with your loan application."}
-            </p>
+      <div className="nexlos-login-layout">
+        <section className="nexlos-login-story" aria-label="Loan origination">
+          <h1>Bank Loan<br /><span>Origination System</span></h1>
+          <p className="nexlos-login-tagline">Faster · Smarter · Customer Focused</p>
+          <span className="nexlos-login-story-accent" aria-hidden="true" />
+        </section>
+
+        <section className="nexlos-login-card" aria-label="Sign in to Allianza Bank">
+          <div className="nexlos-login-card-brand" aria-label="NexLOS">
+            <span className="nexlos-login-card-mark" aria-hidden="true">
+              <House size={39} strokeWidth={2.5} />
+              <span className="nexlos-login-card-windows">
+                <i /><i /><i /><i />
+              </span>
+            </span>
+            <strong>Nex<span>LOS</span></strong>
           </div>
+          <h2>{heading}</h2>
+          <p className="nexlos-login-description">{description}</p>
+          <span className="nexlos-login-card-accent" aria-hidden="true" />
 
-          {showForgotPassword ? (
-            <ForgotPasswordRequest onBack={() => setShowForgotPassword(false)} />
+          <form onSubmit={handleSubmit} className="nexlos-login-form">
+            {showForgotPassword ? (
+              <div className="nexlos-forgot-content">
+                <ForgotPasswordRequest onBack={() => setShowForgotPassword(false)} />
+              </div>
             ) : otpStep ? (
               <>
-                <div
-                  style={{
-                    marginBottom: "24px",
-                    color: "#111827",
-                    fontSize: "14px",
-                    fontWeight: "600",
-                  }}
-                >
+                <div className="nexlos-otp-field">
                   <span id="otp-label">One-time password</span>
                   <div className="otp-inputs" role="group" aria-labelledby="otp-label">
                     {Array.from({ length: 6 }, (_, index) => (
@@ -273,53 +221,19 @@ export default function LoginForm() {
                 </div>
 
                 {devOtp && (
-                  <p
-                    style={{
-                      margin: "0 0 20px",
-                      padding: "12px 14px",
-                      borderRadius: "8px",
-                      background: "#eef4ff",
-                      color: "#202938",
-                      fontSize: "14px",
-                    }}
-                  >
-                    OTP: <strong>{devOtp}</strong>
+                  <p className="nexlos-login-dev-otp">
+                    Development OTP: <strong>{devOtp}</strong>
                   </p>
                 )}
+                {error && <p className="nexlos-login-error" role="alert">{error}</p>}
 
-                {error && (
-                  <p
-                    role="alert"
-                    style={{
-                      margin: "0 0 20px",
-                      color: "#c62828",
-                      fontSize: "14px",
-                    }}
-                  >
-                    {error}
-                  </p>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  style={{
-                    width: "100%",
-                    height: "63px",
-                    border: "none",
-                    borderRadius: "9px",
-                    background: "#2864e6",
-                    color: "#ffffff",
-                    fontSize: "16px",
-                    fontWeight: "600",
-                    cursor: isSubmitting ? "wait" : "pointer",
-                    opacity: isSubmitting ? 0.7 : 1,
-                  }}
-                >
+                <button className="nexlos-login-submit" type="submit" disabled={isSubmitting}>
+                  <LogIn size={17} />
                   {isSubmitting ? "Verifying..." : "Verify OTP"}
+                  {!isSubmitting && <ArrowRight size={17} />}
                 </button>
-
                 <button
+                  className="nexlos-login-back"
                   type="button"
                   onClick={() => {
                     setOtpStep(false);
@@ -328,284 +242,97 @@ export default function LoginForm() {
                     setOtp("");
                     setError("");
                   }}
-                  style={{
-                    display: "block",
-                    margin: "18px auto 0",
-                    border: "none",
-                    background: "transparent",
-                    color: "#2864e6",
-                    fontSize: "14px",
-                    cursor: "pointer",
-                  }}
                 >
                   Back to login
                 </button>
               </>
-          ) : (
-            <>
-          {/* USERNAME / EMAIL */}
-          <label
-            style={{
-              display: "block",
-              marginBottom: "38px",
-              color: "#111827",
-              fontSize: "14px",
-              fontWeight: "600",
-            }}
-          >
-            Username / Email
+            ) : (
+              <>
+                <label className="nexlos-login-field">
+                  <span>Username / Email</span>
+                  <span className="nexlos-login-input">
+                    <UserRound size={18} aria-hidden="true" />
+                    <input
+                      type="text"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="Enter your username or email"
+                      required
+                    />
+                  </span>
+                </label>
 
-            <div
-              style={{
-                height: "59px",
-                marginTop: "9px",
-                display: "flex",
-                alignItems: "center",
-                padding: "0 15px",
-                boxSizing: "border-box",
-                border: "1px solid #ccd3dd",
-                borderRadius: "10px",
-                background: "#ffffff",
-              }}
-            >
-              <UserRound
-                size={19}
-                color="#727d8f"
-              />
+                <label className="nexlos-login-field nexlos-login-password-label">
+                  <span>Password</span>
+                  <span className="nexlos-login-input">
+                    <LockKeyhole size={18} aria-hidden="true" />
+                    <input
+                      type={showPassword ? "text" : "password"}
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder="Enter your password"
+                      required
+                    />
+                    <button
+                      className="nexlos-login-password-toggle"
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
+                    >
+                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </span>
+                </label>
 
-              <input
-                type="text"
-                autoComplete="username"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Enter your username or email"
-                required
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  border: "none",
-                  outline: "none",
-                  padding: "0 13px",
-                  background: "transparent",
-                  fontSize: "14px",
-                  color: "#202938",
-                  boxSizing: "border-box",
-                }}
-              />
-            </div>
-          </label>
+                <div className="nexlos-login-options">
+                  <label>
+                    <input type="checkbox" />
+                    <span>Remember me</span>
+                  </label>
+                  <button type="button" onClick={() => setShowForgotPassword(true)}>
+                    Forgot Password?
+                  </button>
+                </div>
 
-          {/* PASSWORD */}
-          <label
-            style={{
-              display: "block",
-              marginBottom: "27px",
-              color: "#111827",
-              fontSize: "14px",
-              fontWeight: "600",
-            }}
-          >
-            Password
+                {error && <p className="nexlos-login-error" role="alert">{error}</p>}
 
-            <div
-              style={{
-                height: "59px",
-                marginTop: "9px",
-                display: "flex",
-                alignItems: "center",
-                padding: "0 15px",
-                boxSizing: "border-box",
-                border: "1px solid #ccd3dd",
-                borderRadius: "10px",
-                background: "#ffffff",
-              }}
-            >
-              <LockKeyhole
-                size={19}
-                color="#727d8f"
-              />
+                <button className="nexlos-login-submit" type="submit" disabled={isSubmitting}>
+                  <LogIn size={17} />
+                  {isSubmitting ? "Logging in..." : "Login"}
+                  {!isSubmitting && <ArrowRight size={17} />}
+                </button>
+              </>
+            )}
+          </form>
 
-              <input
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                required
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  border: "none",
-                  outline: "none",
-                  padding: "0 13px",
-                  background: "transparent",
-                  fontSize: "14px",
-                  color: "#202938",
-                  boxSizing: "border-box",
-                }}
-              />
-
-              <button
-                type="button"
-                onClick={() =>
-                  setShowPassword(!showPassword)
-                }
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  padding: "5px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  color: "#707b8d",
-                }}
-              >
-                {showPassword ? (
-                  <EyeOff size={19} />
-                ) : (
-                  <Eye size={19} />
-                )}
-              </button>
-            </div>
-          </label>
-
-          {/* REMEMBER + FORGOT */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "35px",
-            }}
-          >
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                fontSize: "14px",
-                fontWeight: "400",
-                color: "#151b26",
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="checkbox"
-                style={{
-                  width: "19px",
-                  height: "19px",
-                  margin: "0",
-                  accentColor: "#2864e6",
-                }}
-              />
-
-              <span>Remember me</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setShowForgotPassword(true)}
-              style={{
-                border: "none",
-                background: "transparent",
-                color: "#2864e6",
-                fontSize: "14px",
-                cursor: "pointer",
-              }}
-            >
-              Forgot Password?
-            </button>
-          </div>
-
-          {error && (
-            <p
-              role="alert"
-              style={{
-                margin: "-10px 0 20px",
-                color: "#c62828",
-                fontSize: "14px",
-              }}
-            >
-              {error}
-            </p>
-          )}
-
-          {/* LOGIN BUTTON */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            style={{
-              width: "100%",
-              height: "63px",
-              border: "none",
-              borderRadius: "9px",
-              background: "#2864e6",
-              color: "#ffffff",
-              fontSize: "16px",
-              fontWeight: "600",
-              cursor: isSubmitting ? "wait" : "pointer",
-              opacity: isSubmitting ? 0.7 : 1,
-            }}
-          >
-            {isSubmitting ? "Logging in..." : "Login"}
+          <div className="nexlos-login-divider"><span>OR</span></div>
+          <button className="nexlos-login-contact" type="button">
+            <Headset size={16} /> Contact Us
           </button>
-            </>
-          )}
-
-          {/* OR */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "14px",
-              marginTop: "34px",
-            }}
-          >
-            <span
-              style={{
-                height: "1px",
-                flex: "1",
-                background: "#d2d7df",
-              }}
-            />
-
-            <p
-              style={{
-                margin: "0",
-                color: "#687386",
-                fontSize: "14px",
-              }}
-            >
-              OR
-            </p>
-
-            <span
-              style={{
-                height: "1px",
-                flex: "1",
-                background: "#d2d7df",
-              }}
-            />
-          </div>
-
-          {/* CONTACT */}
-          <button
-            type="button"
-            style={{
-              display: "block",
-              margin: "23px auto 0",
-              border: "none",
-              background: "transparent",
-              color: "#2864e6",
-              fontSize: "14px",
-              cursor: "pointer",
-            }}
-          >
-            Contact Us
-          </button>
-        </form>
+        </section>
       </div>
 
-    </div>
+      <footer className="nexlos-login-footer">
+        <div className="nexlos-login-footer-content">
+          <nav className="nexlos-login-footer-links" aria-label="Footer">
+            <strong>NexLOS</strong>
+            <span aria-hidden="true" />
+            <span>Privacy Policy</span>
+            <span aria-hidden="true" />
+            <span>Terms &amp; Conditions</span>
+            <span aria-hidden="true" />
+            <span>Help</span>
+          </nav>
+          <span className="nexlos-login-copyright">© 2026 NexLOS. All rights reserved.</span>
+          <div className="nexlos-login-socials" aria-label="Social media">
+            <span className="nexlos-login-linkedin" role="img" aria-label="LinkedIn">in</span>
+            <span className="nexlos-login-youtube" role="img" aria-label="YouTube"><i /></span>
+            <span className="nexlos-login-x" role="img" aria-label="X">X</span>
+          </div>
+        </div>
+      </footer>
+    </main>
   );
 }

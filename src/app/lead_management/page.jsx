@@ -16,6 +16,7 @@ import {
   getRetailLeads,
   updateRetailLead,
 } from '../../services/retail_lead_management';
+import { getLookupTypes } from '../../services/lookups';
 
 const leadStatuses = [
   'Entered',
@@ -62,6 +63,7 @@ const leadFieldValue = (lead, field) => {
 };
 
 const statusToken = (status) => String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const normalizeLookupToken = (value) => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 const statusByToken = Object.fromEntries(leadStatuses.map((status) => [statusToken(status), status]));
 statusByToken.new = 'Entered';
 statusByToken.pending = 'Entered';
@@ -77,6 +79,56 @@ const normalizeLeadStatus = (status) => {
 };
 
 const getLeadStatusKey = (status) => statusKeys[statusToken(normalizeLeadStatus(status))] || 'unknown';
+
+const getStatusLookupOptions = (lookups) => {
+  const lookupTypes = Array.isArray(lookups) ? lookups : [];
+  const statusLookup = lookupTypes.find((lookup) => String(lookup.code || '') === '301001')
+    || lookupTypes.find((lookup) => normalizeLookupToken(lookup.name) === 'status');
+  return (statusLookup?.subLookups || statusLookup?.sub_lookups || [])
+    .filter((option) => String(option.status || '').toUpperCase() !== 'INACTIVE')
+    .slice()
+    .sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0));
+};
+
+const findStatusLookupOption = (value, options) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return undefined;
+  const exactMatch = options.find((option) =>
+    String(option.code || option.sub_lookup_code || option.subLookupCode || '') === rawValue
+    || normalizeLookupToken(option.name) === normalizeLookupToken(rawValue)
+    || normalizeLookupToken(option.description) === normalizeLookupToken(rawValue));
+  if (exactMatch) return exactMatch;
+
+  const canonicalStatus = normalizeLookupToken(normalizeLeadStatus(rawValue));
+  const canonicalMatches = options.filter((option) => {
+    const optionName = normalizeLookupToken(option.name);
+    const optionDescription = normalizeLookupToken(option.description);
+    return optionName === canonicalStatus
+      || optionDescription === canonicalStatus
+      || (canonicalStatus === 'entered' && optionName.length >= 3 && canonicalStatus.startsWith(optionName));
+  });
+  return canonicalMatches.length === 1 ? canonicalMatches[0] : undefined;
+};
+
+const resolveStatusName = (value, options) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return '';
+  const matched = findStatusLookupOption(rawValue, options);
+  return matched?.name || matched?.description || normalizeLeadStatus(rawValue);
+};
+
+const getCanonicalLeadStatus = (value, options) => {
+  const matched = findStatusLookupOption(value, options);
+  const enteredOption = findStatusLookupOption('Entered', options);
+  if (matched && matched === enteredOption) return 'Entered';
+  return normalizeLeadStatus(matched?.description || matched?.name || value);
+};
+
+const resolveStatusCode = (value, options) => {
+  const rawValue = String(value || '').trim();
+  const matched = findStatusLookupOption(value, options);
+  return matched?.code || matched?.sub_lookup_code || matched?.subLookupCode || rawValue;
+};
 
 const LEADS_PER_PAGE = 10;
 
@@ -247,28 +299,29 @@ const leadManagementStyles = `
 .lm-table th,.lm-table td{height:48px;padding:9px 12px;border-bottom:1px solid #edf1f0;text-align:left;white-space:nowrap;font-size:11px}
 .lm-table th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase}
 .lm-table tbody tr:hover{background:#fafcfb}
-.lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover{background:#f3f9fe}
-.lm-table tbody tr.lm-status-row-rejected,.lm-table tbody tr.lm-status-row-rejected:hover{background:#fff5f5}
-.lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover,.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover{background:#f3faf4}
-.lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover{background:#fff8f0}
-.lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover{background:#f8f4fd}
-.lm-table tbody tr.lm-status-row-under-sanction,.lm-table tbody tr.lm-status-row-under-sanction:hover{background:#f4f5ff}
-.lm-table tbody tr.lm-status-row-loan-application-pending,.lm-table tbody tr.lm-status-row-loan-application-pending:hover{background:#fffcf0}
-.lm-table tbody tr.lm-status-row-disbursal-pending,.lm-table tbody tr.lm-status-row-disbursal-pending:hover{background:#f2fbfc}
+.lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover{background:#eff6ff}
+.lm-table tbody tr.lm-status-row-rejected,.lm-table tbody tr.lm-status-row-rejected:hover{background:#fff1f2}
+.lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover{background:#ecfdf3}
+.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover{background:#e9f8ee}
+.lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover{background:#fffbeb}
+.lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover{background:#f5f3ff}
+.lm-table tbody tr.lm-status-row-under-sanction,.lm-table tbody tr.lm-status-row-under-sanction:hover{background:#eef2ff}
+.lm-table tbody tr.lm-status-row-loan-application-pending,.lm-table tbody tr.lm-status-row-loan-application-pending:hover{background:#fff7ed}
+.lm-table tbody tr.lm-status-row-disbursal-pending,.lm-table tbody tr.lm-status-row-disbursal-pending:hover{background:#ecfeff}
 .lm-table tbody tr:last-child td{border-bottom:0}
 .lm-table td{color:#354d4f}
 .lm-table .lm-id{color:#176e67;font-weight:750}
 .lm-status{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #e1e9e7;border-radius:4px;background:#f6f8f7;color:#536a6c;font-size:10px;font-weight:700}
 .lm-status:before{width:6px;height:6px;border-radius:50%;background:#9bacaa;content:''}
-.lm-status.status-entered{border-color:#c9e2f5;background:#edf7ff;color:#28618b}.lm-status.status-entered:before{background:#65a9d8}
-.lm-status.status-verified{border-color:#cce8d2;background:#eff9f1;color:#32744d}.lm-status.status-verified:before{background:#59a76c}
-.lm-status.status-customer-approval-pending{border-color:#f1d8b8;background:#fff5e9;color:#91602d}.lm-status.status-customer-approval-pending:before{background:#d99a4e}
-.lm-status.status-rejected{border-color:#edcaca;background:#fff1f1;color:#9b3e3e}.lm-status.status-rejected:before{background:#cf6666}
-.lm-status.status-customer-onboard-pending{border-color:#dfd2f3;background:#f6f0ff;color:#694b91}.lm-status.status-customer-onboard-pending:before{background:#9b7ac4}
-.lm-status.status-under-sanction{border-color:#d3d9f5;background:#f0f2ff;color:#4b568f}.lm-status.status-under-sanction:before{background:#7380c5}
-.lm-status.status-loan-application-pending{border-color:#f1e0a9;background:#fff9e6;color:#8a6c1e}.lm-status.status-loan-application-pending:before{background:#d2ae45}
-.lm-status.status-disbursal-pending{border-color:#c6e8ed;background:#edfafc;color:#26717d}.lm-status.status-disbursal-pending:before{background:#56aebc}
-.lm-status.status-disbursed{border-color:#cce8d2;background:#eff9f1;color:#32744d}
+.lm-status.status-entered{border-color:#bfdbfe;background:#eff6ff;color:#1e3a8a}.lm-status.status-entered:before{background:#2563eb}
+.lm-status.status-verified{border-color:#bbf7d0;background:#ecfdf3;color:#166534}.lm-status.status-verified:before{background:#16a34a}
+.lm-status.status-customer-approval-pending{border-color:#fde68a;background:#fffbeb;color:#854d0e}.lm-status.status-customer-approval-pending:before{background:#d97706}
+.lm-status.status-rejected{border-color:#fecdd3;background:#fff1f2;color:#9f1239}.lm-status.status-rejected:before{background:#e11d48}
+.lm-status.status-customer-onboard-pending{border-color:#ddd6fe;background:#f5f3ff;color:#5b21b6}.lm-status.status-customer-onboard-pending:before{background:#7c3aed}
+.lm-status.status-under-sanction{border-color:#c7d2fe;background:#eef2ff;color:#3730a3}.lm-status.status-under-sanction:before{background:#4f46e5}
+.lm-status.status-loan-application-pending{border-color:#fed7aa;background:#fff7ed;color:#9a3412}.lm-status.status-loan-application-pending:before{background:#ea580c}
+.lm-status.status-disbursal-pending{border-color:#a5f3fc;background:#ecfeff;color:#155e75}.lm-status.status-disbursal-pending:before{background:#0891b2}
+.lm-status.status-disbursed{border-color:#86efac;background:#e9f8ee;color:#14532d}
 .lm-status.status-disbursed:before{display:none}
 .lm-status.status-unknown{color:#536a6c}
 .lm-actions{display:flex;align-items:center;gap:5px}
@@ -359,6 +412,16 @@ export function LeadManagementPage({ corporate = false }) {
   const [selectedLead, setSelectedLead] = useState(null);
   const [editingLead, setEditingLead] = useState(null);
   const [updatingLeadId, setUpdatingLeadId] = useState('');
+  const [lookups, setLookups] = useState([]);
+  const [lookupError, setLookupError] = useState('');
+  const [lookupVersion, setLookupVersion] = useState(0);
+  const statusOptions = corporate ? [] : getStatusLookupOptions(lookups);
+  const fallbackStatusOptions = leadStatuses.map((name, index) => ({
+    code: '',
+    name,
+    displayOrder: index + 1,
+  }));
+  const visibleStatusOptions = !corporate && statusOptions.length ? statusOptions : fallbackStatusOptions;
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('All');
@@ -398,6 +461,31 @@ export function LeadManagementPage({ corporate = false }) {
   }, []);
 
   useEffect(() => {
+    if (corporate) {
+      setLookups([]);
+      setLookupError('');
+      return undefined;
+    }
+    let isCurrent = true;
+    const controller = new AbortController();
+    setLookupError('');
+    getLookupTypes(controller.signal)
+      .then((result) => {
+        if (isCurrent) setLookups(result);
+      })
+      .catch((error) => {
+        if (isCurrent && !(error instanceof Error && error.name === 'AbortError')) {
+          setLookups([]);
+          setLookupError(error instanceof Error ? error.message : 'Unable to load Status lookup values.');
+        }
+      });
+    return () => {
+      isCurrent = false;
+      controller.abort();
+    };
+  }, [corporate, lookupVersion]);
+
+  useEffect(() => {
     let isCurrent = true;
     setIsLoadingLeads(true);
     setLoadError('');
@@ -405,9 +493,9 @@ export function LeadManagementPage({ corporate = false }) {
     const request = corporate
       ? Promise.resolve(getLeads())
         .then((records) => ({ items: records, totalElements: records.length }))
-      : (fromDate || toDate
+      : (fromDate || toDate || statusFilter !== 'All'
         ? getAllRetailLeads({
-          status: statusFilter === 'All' ? '' : statusFilter,
+          status: '',
           search: searchQuery,
         })
         : getRetailLeads({
@@ -475,15 +563,23 @@ export function LeadManagementPage({ corporate = false }) {
   };
 
   const handleVerifyLead = async (lead) => {
-    if (corporate || normalizeLeadStatus(lead.status || lead.leadStatus) !== 'Entered' || updatingLeadId) return;
+    const currentStatusName = getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions);
+    if (corporate || normalizeLeadStatus(currentStatusName) !== 'Entered' || updatingLeadId) return;
 
     setUpdatingLeadId(lead.id);
     try {
-      let updatedLead = await updateRetailLead(lead.id, { status: 'Verified' });
+      const verifiedOption = statusOptions.find((option) =>
+        normalizeLookupToken(option.name) === 'verified');
+      const verifiedStatusCode = verifiedOption
+        ? resolveStatusCode(verifiedOption.code || verifiedOption.name, statusOptions)
+        : 'Verified';
+      let updatedLead = await updateRetailLead(lead.id, { status: verifiedStatusCode });
       if (!updatedLead?.leadStatus && !updatedLead?.status) {
         updatedLead = await getRetailLead(lead.id);
       }
-      const updatedStatus = normalizeLeadStatus(updatedLead?.leadStatus || updatedLead?.status);
+      const updatedStatus = normalizeLeadStatus(
+        resolveStatusName(updatedLead?.leadStatus || updatedLead?.status, statusOptions),
+      );
       if (!updatedStatus) {
         throw new Error('The lead service did not return the updated lead status.');
       }
@@ -678,10 +774,12 @@ export function LeadManagementPage({ corporate = false }) {
   const fromDateMax = selectedToDate && selectedToDate < todayDate ? selectedToDate : todayDate;
   const activeLeads = corporate ? leads.filter((lead) => isCorporateLead(lead)) : leads;
   const filteredLeads = activeLeads.filter((lead) => {
-    const leadStatus = normalizeLeadStatus(lead.status || lead.leadStatus);
+    const leadStatus = resolveStatusName(lead.status || lead.leadStatus, statusOptions);
+    const normalizedLeadStatus = normalizeLeadStatus(leadStatus);
+    const selectedStatusName = statusFilter === 'All' ? 'All' : resolveStatusName(statusFilter, statusOptions);
     const statusMatches = statusFilter === 'All'
-      || leadStatus === statusFilter
-      || normalizeLeadStatus(lead.leadStatus) === statusFilter;
+      || normalizedLeadStatus === normalizeLeadStatus(selectedStatusName)
+      || normalizeLeadStatus(resolveStatusName(lead.leadStatus, statusOptions)) === normalizeLeadStatus(selectedStatusName);
     const leadDate = toIsoDate(leadFieldValue(lead, 'date'));
     const fromMatches = !fromDate || Boolean(leadDate && leadDate >= fromDate);
     const toMatches = !toDate || Boolean(leadDate && leadDate <= toDate);
@@ -691,11 +789,13 @@ export function LeadManagementPage({ corporate = false }) {
     const searchMatches = !searchQuery || fieldValues.some((value) => String(value ?? '').toLowerCase().includes(searchQuery));
     return statusMatches && fromMatches && toMatches && searchMatches;
   });
-  const displayedLeadCount = !corporate && !fromDate && !toDate ? totalLeadCount : filteredLeads.length;
+  const displayedLeadCount = !corporate && !fromDate && !toDate && statusFilter === 'All'
+    ? totalLeadCount
+    : filteredLeads.length;
   const pageCount = Math.max(1, Math.ceil(displayedLeadCount / LEADS_PER_PAGE));
   const visiblePage = Math.min(currentPage, pageCount);
   const pageStart = displayedLeadCount ? (visiblePage - 1) * LEADS_PER_PAGE : 0;
-  const paginatedLeads = corporate || fromDate || toDate
+  const paginatedLeads = corporate || fromDate || toDate || statusFilter !== 'All'
     ? filteredLeads.slice(pageStart, pageStart + LEADS_PER_PAGE)
     : filteredLeads;
   const pageEnd = Math.min(pageStart + paginatedLeads.length, displayedLeadCount);
@@ -746,6 +846,12 @@ export function LeadManagementPage({ corporate = false }) {
               <button type="button" onClick={handleRetryLoad}>Retry</button>
             </div>
           ) : null}
+          {!corporate && lookupError ? (
+            <div className="lm-load-error" role="alert">
+              <span>Unable to load Status lookup values: {lookupError}</span>
+              <button type="button" onClick={() => setLookupVersion((version) => version + 1)}>Retry</button>
+            </div>
+          ) : null}
 
           <section className="lm-toolbar" aria-label="Lead filters">
             <label className="lm-filter lm-filter-search" htmlFor="lead-search-text">Search leads
@@ -754,7 +860,11 @@ export function LeadManagementPage({ corporate = false }) {
             <label className="lm-filter" htmlFor="lead-status-filter">Status
               <select id="lead-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                 <option value="All">All Status</option>
-                {leadStatuses.map((status) => <option key={status} value={status}>{status}</option>)}
+                {visibleStatusOptions.map((option) => {
+                  const name = option.name || option.description || '';
+                  const code = option.code || option.sub_lookup_code || option.subLookupCode || name;
+                  return <option key={code} value={code}>{name}</option>;
+                })}
               </select>
             </label>
             <label className="lm-filter" htmlFor="lead-from-date">Lead date from
@@ -829,15 +939,15 @@ export function LeadManagementPage({ corporate = false }) {
                 <tbody>
                   {isLoadingLeads ? <tr><td className="lm-empty" colSpan={tableColumns.length + 1}>Loading leads...</td></tr>
                   : paginatedLeads.length ? paginatedLeads.map((lead, rowIndex) => (
-                    <tr key={lead.id} className={`lm-status-row-${getLeadStatusKey(lead.status || lead.leadStatus)}`}>
+                    <tr key={lead.id} className={`lm-status-row-${getLeadStatusKey(getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions))}`}>
                       {tableColumns.map(([field]) => (
                         <td key={field} className={field === 'id' ? 'lm-id' : undefined}>
                           {field === 'srNo'
                             ? pageStart + rowIndex + 1
                             : field === 'status'
-                            ? <span className={`lm-status status-${getLeadStatusKey(lead.status || lead.leadStatus)}`}>
-                              {normalizeLeadStatus(lead.status || lead.leadStatus) || '—'}
-                              {normalizeLeadStatus(lead.status || lead.leadStatus) === 'Disbursed' ? <CheckCircle2 size={12} aria-label="Completed" /> : null}
+                            ? <span className={`lm-status status-${getLeadStatusKey(getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions))}`}>
+                              {resolveStatusName(lead.status || lead.leadStatus, statusOptions) || '—'}
+                              {getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions) === 'Disbursed' ? <CheckCircle2 size={12} aria-label="Completed" /> : null}
                             </span>
                             : String(leadFieldValue(lead, field) ?? '—')}
                         </td>
@@ -845,7 +955,7 @@ export function LeadManagementPage({ corporate = false }) {
                       <td><div className="lm-actions">
                         <button type="button" className="lm-action" onClick={() => loadLeadDetails(lead)} aria-label={`View lead ${lead.id}`} title="View lead"><Eye size={14} /></button>
                         <button type="button" className="lm-action" onClick={() => corporate ? setEditingCorporateLead(lead) : openLeadEditor(lead)} aria-label={`Edit lead ${lead.id}`} title="Edit lead"><Pencil size={14} /></button>
-                        {!corporate && normalizeLeadStatus(lead.status || lead.leadStatus) === 'Entered' ? (
+                        {!corporate && getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions) === 'Entered' ? (
                           <button
                             type="button"
                             className="lm-action lm-verify-action"

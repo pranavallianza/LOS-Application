@@ -90,6 +90,36 @@ const getTodayInputDate = () => {
 };
 
 const normalizeLookupValue = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const getStatusLookupOptions = (lookups) => {
+  const statusLookup = (lookups || []).find((lookup) =>
+    normalizeLookupValue(lookup.name) === 'status' || String(lookup.code || '') === '301001');
+  return (statusLookup?.subLookups || [])
+    .filter((option) => String(option.status || '').toUpperCase() !== 'INACTIVE')
+    .slice()
+    .sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0));
+};
+const resolveStatusCode = (value, options) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return '';
+  const exactMatch = options.find((option) =>
+    String(option.code || option.sub_lookup_code || option.subLookupCode || '') === rawValue
+    || normalizeLookupValue(option.name) === normalizeLookupValue(rawValue)
+    || normalizeLookupValue(option.description) === normalizeLookupValue(rawValue));
+  if (exactMatch) {
+    return exactMatch.code || exactMatch.sub_lookup_code || exactMatch.subLookupCode || rawValue;
+  }
+  const valueToken = normalizeLookupValue(rawValue);
+  const canonicalStatus = ['new', 'pending'].includes(valueToken) ? 'entered' : valueToken;
+  const matches = options.filter((option) => {
+    const optionName = normalizeLookupValue(option.name);
+    const optionDescription = normalizeLookupValue(option.description);
+    return optionName === canonicalStatus
+      || optionDescription === canonicalStatus
+      || (canonicalStatus === 'entered' && optionName.length >= 3 && canonicalStatus.startsWith(optionName));
+  });
+  const matched = matches.length === 1 ? matches[0] : undefined;
+  return matched?.code || matched?.sub_lookup_code || matched?.subLookupCode || rawValue;
+};
 const lookupNamesByField = {
   namePrefix: ['Title', 'Name Prefix', 'Salutation'],
   residentialStatus: ['Residential Status'],
@@ -286,7 +316,7 @@ const initialForm = {
   partnerName: '',
   employeeId: '',
   employeeName: '',
-  status: 'Pending',
+  status: 'Entered',
 };
 
 const getLeadFormValues = (lead) => {
@@ -346,7 +376,7 @@ const getLeadFormValues = (lead) => {
     referralDate: lead.referralDate || lead.date || '',
     partnerId: lead.partnerId || lead.sourcingAgentPartnerId || '',
     partnerName: lead.partnerName || lead.agentPartnerName || '',
-    status: lead.status || 'Pending',
+    status: lead.status || lead.leadStatus || 'Entered',
   };
 };
 
@@ -505,7 +535,7 @@ const newLeadInlineStyles = `
 .lead-full-page .lead-step-panel .lead-otp-field .lead-field input{width:160px;max-width:100%;background:#fff}
 @media(max-width:900px){.lead-full-page .loan-application-card.lead-onboarding-card{padding:20px 52px 22px}.lead-full-page .lead-step-panel{padding:0 6px}}
 @media(max-width:560px){.lead-full-page{padding-left:24px;padding-right:24px}.lead-full-page .loan-application-card.lead-onboarding-card{padding:18px 36px 20px}.lead-full-page .lead-step-panel{padding:0}.lead-full-page .lead-personal-grid,.lead-full-page .lead-income-grid,.lead-full-page .lead-referral-grid,.lead-full-page .lead-address-row{row-gap:16px;column-gap:14px}.lead-full-page .lead-personal-demographics{gap:16px}.lead-full-page .lead-personal-actions{grid-column:1/-1;grid-row:auto}.lead-full-page .lead-step-panel .lead-otp-field .lead-field input{width:100%}}
-.lead-full-page{display:flex;width:100%;box-sizing:border-box;flex-direction:column;align-items:center;padding:24px clamp(24px,8vw,104px) 36px;background:#f2f7f6}
+.lead-full-page{display:flex;width:100%;box-sizing:border-box;flex-direction:column;align-items:center;padding:24px clamp(24px,8vw,104px) 36px;background:#fff}
 .los-page-wrap:has(.lead-full-page){max-width:none}
 .lead-full-page>.loan-onboarding-heading,.lead-full-page .lead-page-content{width:100%;max-width:1200px;margin-left:auto;margin-right:auto}
 .lead-full-page .lead-page-content,.lead-full-page .lead-form{width:100%}
@@ -520,7 +550,7 @@ const newLeadInlineStyles = `
 .lead-full-page .loan-step-bubble::before{content:none}
 .lead-full-page .loan-step.active .loan-step-bubble{border-color:#128b7f;background:#128b7f;color:#fff}
 .lead-full-page .loan-step-text{font-size:11px;font-weight:600;white-space:nowrap}
-.lead-full-page .lead-step-panel{min-width:0;padding:24px 18px;border:1px solid #e5eeeb;border-radius:14px;background:#f5f9f7;box-shadow:0 10px 28px rgba(31,72,65,.07)}
+.lead-full-page .lead-step-panel{min-width:0;padding:24px 18px;border:1px solid #e5eeeb;border-radius:14px;background:#f3f7fb;box-shadow:0 10px 28px rgba(31,72,65,.07)}
 .lead-full-page .lead-step-panel>h2{margin:0 0 20px;padding:0 0 14px;border-bottom:1px solid #edf2f0;color:#173b39;font-size:18px;font-weight:700;line-height:1.35}
 .lead-full-page .lead-field{gap:6px;color:#294642;font-size:11px;font-weight:600}
 .lead-full-page .lead-step-panel input,.lead-full-page .lead-step-panel select,.lead-full-page .lead-personal-demographics .lead-calendar-picker .lead-date-picker-trigger{height:42px;min-height:42px;padding:0 12px;border:1px solid #899793;border-radius:7px;background:#f8faf9;color:#233c3a;font-size:12px;box-shadow:none}
@@ -617,6 +647,8 @@ const newLeadInlineStyles = `
 @media(max-width:760px){.lead-full-page .lead-personal-name-row{grid-template-columns:repeat(3,minmax(0,1fr));max-width:none}.lead-full-page .lead-personal-grid>.lead-personal-actions{max-width:none;margin-top:-8px}}
 @media(max-width:560px){.lead-full-page .lead-personal-grid{grid-template-columns:1fr}.lead-full-page .lead-personal-name-row{grid-template-columns:1fr;max-width:none}.lead-full-page .lead-name-first-group{grid-template-columns:52px minmax(0,1fr)}.lead-full-page .lead-personal-grid>.lead-personal-actions{max-width:none;margin-top:-8px;justify-content:stretch}.lead-full-page .lead-personal-demographics{grid-template-columns:1fr!important;gap:16px;width:100%}.lead-full-page .lead-personal-contact-row,.lead-full-page .lead-personal-status-row,.lead-full-page .lead-personal-passport-row,.lead-full-page .lead-personal-identity-row,.lead-full-page .lead-pan-identity-row{grid-template-columns:1fr!important}.lead-full-page .lead-identity-validation,.lead-full-page .lead-otp-combo{grid-column:1}}
 .lead-full-page .lead-step-panel input[aria-label*="landmark"],.lead-full-page .lead-step-panel input[aria-label*="city"],.lead-full-page .lead-step-panel input[aria-label*="state"]{padding-left:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='2.5'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
+.lead-full-page .lead-step-panel select[aria-label*="type"]{background-image:var(--lead-icon-tag)!important}
+.lead-full-page .lead-step-panel input[aria-label*="street or road"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3 3 21M19 3l2 18M12 3v3m0 4v3m0 4v4'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
 .lead-full-page .lead-step-panel input[name="partnerId"],.lead-full-page .lead-step-panel input[name="employeeId"]{padding-left:34px!important;background-image:var(--lead-icon-card)!important;background-position:11px center!important;background-size:14px 14px!important}
 .lead-full-page .lead-step-panel input[name="interestRate"]{padding-left:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m19 5-14 14'/%3E%3Ccircle cx='7.5' cy='7.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='16.5' r='2.5'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
 `;
@@ -1669,6 +1701,9 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!validateStep()) return;
 
     const customerName = [form.namePrefix, form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ').trim();
+    const statusLookupOptions = getStatusLookupOptions(lookups);
+    const statusValue = initialData ? form.status : 'Entered';
+    const statusCode = resolveStatusCode(statusValue, statusLookupOptions);
     const leadData = {
       ...form,
       customerName,
@@ -1679,7 +1714,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       monthlyEmi: computedMonthlyEmi,
       totalInterest: computedTotalInterest,
       securityAmount: computedTotalAmount,
-      status: initialData ? form.status : 'Pending',
+      status: statusCode,
     };
     delete leadData.otpNumber;
     delete leadData.panOtpNumber;

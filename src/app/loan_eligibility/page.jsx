@@ -6,7 +6,7 @@ import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
 import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
-import { getRetailLead, updateRetailLead } from '../../services/retail_lead_management';
+import { getRetailLead, getRetailLookups, updateRetailLead } from '../../services/retail_lead_management';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -266,19 +266,62 @@ function getLeadId(lead) {
   return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id')).trim();
 }
 
-function getLeadStatus(lead) {
-  return String(leadValue(
-    lead,
+const statusToken = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+
+function getLeadStatusOptions(lookups) {
+  const lookupTypes = Array.isArray(lookups) ? lookups : [];
+  const statusLookup = lookupTypes.find(lookup => String(lookup.code || '') === '301001')
+    || lookupTypes.find(lookup => statusToken(lookup.name) === 'status');
+  if (Array.isArray(statusLookup?.subLookups) && statusLookup.subLookups.length) {
+    return statusLookup.subLookups;
+  }
+  return Array.isArray(statusLookup?.sub_lookups)
+    ? statusLookup.sub_lookups
+    : statusLookup?.subLookups || [];
+}
+
+function getLeadStatus(lead, statusOptions = []) {
+  const statusValues = [
+    'status',
     'leadStatus',
     'lead_status',
     'lead_status_name',
-    'status',
+    'leadStatusName',
     'statusName',
-  ) || '').trim();
+    'lead_status_code',
+    'leadStatusCode',
+    'statusCode',
+    'status_code',
+    'backendStatus',
+    'backend_status'
+  ].map(field => leadValue(lead, field)).filter(Boolean);
+
+  for (const value of statusValues) {
+    const rawValue = String(value).trim();
+    const matchedOption = statusOptions.find(option => {
+      const optionCode = String(
+        option.code || option.sub_lookup_code || option.subLookupCode || ''
+      ).trim();
+      return optionCode === rawValue
+        || String(option.id || '').trim() === rawValue
+        || statusToken(option.name) === statusToken(rawValue)
+        || statusToken(option.description) === statusToken(rawValue);
+    });
+    if (matchedOption) {
+      return String(matchedOption.name || matchedOption.description || rawValue).trim();
+    }
+  }
+
+  const namedStatus = statusValues.find(value =>
+    ['entered', 'verified', 'customerapprovalpending', 'rejected', 'customeronboardpending',
+      'undersanction', 'loanapplicationpending', 'disbursalpending', 'disbursed']
+      .includes(statusToken(value))
+  );
+  return String(namedStatus || statusValues[0] || '').trim();
 }
 
-function isVerifiedLead(lead) {
-  return getLeadStatus(lead).toUpperCase() === 'VERIFIED';
+function isVerifiedLead(lead, statusOptions) {
+  return statusToken(getLeadStatus(lead, statusOptions)) === 'verified';
 }
 
 function leadStatusToken(status) {
@@ -381,7 +424,7 @@ function CamReportSection({ number, title, fields, children }) {
   );
 }
 
-function CamReport({ lead, form, assessment, totals }) {
+function CamReport({ lead, form, assessment, totals, statusOptions }) {
   const generatedAt = new Date(assessment.generatedAt);
   const formattedGeneratedAt = Number.isNaN(generatedAt.getTime())
     ? 'Not available'
@@ -439,7 +482,7 @@ function CamReport({ lead, form, assessment, totals }) {
         fields={[
           ['Applicant', getLeadName(lead) || form.applicantName],
           ['Customer / lead type', leadValue(lead, 'customerType', 'customer_type', 'leadType', 'lead_type')],
-          ['Lead status', getLeadStatus(lead)],
+          ['Lead status', getLeadStatus(lead, statusOptions)],
           ['Loan product from lead API', getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name')],
           ['Requested amount from lead API', reportCurrency(leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount'))],
           ['Requested amount', reportCurrency(numberValue(form.requestedAmount))],
@@ -661,34 +704,199 @@ function normalizeAssessment(result, assessmentId, form) {
   };
 }
 
-function approvalLetter(form, assessment) {
-  return `Dear ${form.applicantName},
+function formatLetterDate(value) {
+  if (!value) return 'Not available';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : new Intl.DateTimeFormat('en-IN', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric'
+      }).format(date);
+}
 
-With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.
+function InPrincipleApprovalLetter({ lead, form, assessment }) {
+  const bankName = leadValue(lead, 'bankName', 'bank_name', 'institutionName', 'institution_name')
+    || 'Bank / Financial Institution';
+  const branchName = leadValue(lead, 'branchName', 'branch_name', 'branch')
+    || 'Branch details not provided';
+  const branchAddress = leadValue(
+    lead,
+    'branchAddress',
+    'branch_address',
+    'bankAddress',
+    'bank_address'
+  ) || 'Branch address not provided';
+  const customerAddress = [
+    leadValue(lead, 'addressLine1', 'address_line1', 'address', 'residentialAddress', 'residential_address'),
+    leadValue(lead, 'addressLine2', 'address_line2'),
+    leadValue(lead, 'city', 'district'),
+    leadValue(lead, 'state', 'stateName', 'state_name'),
+    leadValue(lead, 'pinCode', 'pin_code', 'postalCode', 'postal_code')
+  ].filter(Boolean).join(', ') || 'Address not provided';
+  const approvalDate = formatLetterDate(assessment.generatedAt);
+  const approvalReference = assessment.assessmentId || `IPA-${getLeadId(lead)}`;
+  const applicationId = leadValue(
+    lead,
+    'applicationId',
+    'application_id',
+    'loanApplicationId',
+    'loan_application_id'
+  ) || getLeadId(lead) || 'Not available';
+  const applicationDate = formatLetterDate(leadValue(
+    lead,
+    'applicationDate',
+    'application_date',
+    'date',
+    'leadDate',
+    'lead_date',
+    'createdAt',
+    'created_at'
+  ));
+  const interestRateType = leadValue(lead, 'interestRateType', 'interest_rate_type')
+    || 'Not specified';
+  const approvalValidity = leadValue(lead, 'approvalValidity', 'approval_validity', 'validity')
+    || 'Subject to Bank confirmation';
+  const signatoryName = leadValue(lead, 'authorizedSignatoryName', 'authorized_signatory_name')
+    || 'Authorized Signatory';
+  const designation = leadValue(lead, 'authorizedSignatoryDesignation', 'designation')
+    || 'Credit / Lending Officer';
+  const contactDetails = leadValue(
+    lead,
+    'branchContactDetails',
+    'branch_contact_details',
+    'contactDetails',
+    'contact_details',
+    'contactNumber',
+    'contact_number'
+  ) || 'Please contact your branch representative';
+  const requestedAmount = numberValue(form.requestedAmount);
+  const eligibleAmount = assessment.eligibleAmount;
+  const emiAmount = assessment.eligibleEmi;
+  const interestRate = form.annualInterestRate
+    ? `${form.annualInterestRate}% p.a.`
+    : 'Not available';
 
-Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${form.annualInterestRate}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
+  return (
+    <article className="approval-letter-document" aria-label="In-principle approval letter">
+      <header className="approval-letter-head">
+        <div>
+          <p className="approval-letter-eyebrow">Retail lending</p>
+          <h2>{bankName}</h2>
+          <p>{branchName}</p>
+          <p>{branchAddress}</p>
+        </div>
+        <span className="approval-letter-seal">In-Principle<br />Approval</span>
+      </header>
 
-The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.
+      <div className="approval-letter-references">
+        <div><span>Date</span><strong>{approvalDate}</strong></div>
+        <div><span>Approval reference</span><strong>{approvalReference}</strong></div>
+        <div><span>Loan application no.</span><strong>{applicationId}</strong></div>
+      </div>
 
-Please note that this communication is an intimation of in-principle approval only and does not constitute a final loan sanction or an unconditional commitment to disburse the loan.
+      <div className="approval-letter-recipient">
+        <div>
+          <span>To</span>
+          <strong>{form.applicantName || 'Applicant'}</strong>
+          <p>{customerAddress}</p>
+        </div>
+        <p className="approval-letter-subject">
+          Subject: In-principle approval for {form.productName || 'loan'}
+        </p>
+      </div>
 
-Acceptance to Proceed
+      <div className="approval-letter-body">
+        <p>Dear {form.applicantName || 'Applicant'},</p>
+        <p>
+          With reference to your application dated <strong>{applicationDate}</strong> for a
+          {` ${form.productName || 'loan'} `}from {bankName}, and based on the information and
+          documents furnished by you, we are pleased to inform you that your application has
+          been assessed for preliminary eligibility.
+        </p>
+        <p>
+          We are, in principle, agreeable to consider sanctioning a {form.productName || 'loan'}
+          {' '}up to a maximum indicative eligible amount of{' '}
+          <strong>Rs. {money(eligibleAmount)}</strong>, subject to the Bank&apos;s eligibility
+          criteria and the terms and conditions set out below.
+        </p>
 
-If you wish to proceed with the loan application and the subsequent disbursement process for the above-mentioned eligible loan amount of Rs. ${money(assessment.eligibleAmount)}, kindly confirm your acceptance by replying to this email.
+        <h3>Indicative loan details</h3>
+        <div className="approval-letter-table-wrap">
+          <table className="approval-letter-table">
+            <tbody>
+              <tr><th scope="row">Loan product</th><td>{form.productName || 'Not available'}</td></tr>
+              <tr><th scope="row">Requested loan amount</th><td>Rs. {money(requestedAmount)}</td></tr>
+              <tr className="approval-letter-highlight"><th scope="row">Maximum indicative eligible amount</th><td>Rs. {money(eligibleAmount)}</td></tr>
+              <tr><th scope="row">Interest rate</th><td>{interestRate}</td></tr>
+              <tr><th scope="row">Interest rate type</th><td>{interestRateType}</td></tr>
+              <tr><th scope="row">Repayment tenure</th><td>{form.tenureMonths || 'Not available'} months</td></tr>
+              <tr><th scope="row">Indicative monthly EMI</th><td>Rs. {money(emiAmount)}</td></tr>
+              <tr><th scope="row">Approval validity</th><td>{approvalValidity}</td></tr>
+            </tbody>
+          </table>
+        </div>
 
-Upon receipt of your acceptance, the application will proceed to the next stage, subject to the applicable verification and approval requirements.
+        <p>
+          The above loan amount, interest rate, repayment tenure, and EMI are indicative and
+          have been determined based on the preliminary information available with the Bank.
+          Final eligibility and applicable terms will be determined after detailed assessment
+          and completion of the required verification formalities.
+        </p>
 
-The Key Facts Statement (KFS), containing the applicable details of the loan, including the loan terms, charges and fees, EMI amount, and other relevant disclosures, along with the loan sanction terms and loan agreement, as applicable, will be provided to you before final disbursement.
+        <h3>Terms and conditions</h3>
+        <ol className="approval-letter-terms">
+          <li>The applicant shall submit all required KYC, income, employment or business, and other supporting documents requested by the Bank.</li>
+          <li>The loan is subject to satisfactory verification of the applicant&apos;s credentials, income, repayment capacity, credit history, and other relevant information.</li>
+          <li>For a property-linked loan, the property is subject to satisfactory legal and technical evaluation and acceptance by the Bank.</li>
+          <li>The applicant shall comply with applicable lending policies, eligibility norms, regulatory requirements, and the Bank&apos;s terms and conditions.</li>
+          <li>The final loan amount, interest rate, EMI, repayment tenure, applicable charges, and other terms may be revised following detailed assessment.</li>
+          <li>The formal loan sanction shall be issued separately after completion of the required verification and approval formalities.</li>
+        </ol>
 
-Should you require any further clarification or assistance, please feel free to contact us.
+        <h3>Acceptance of in-principle approval</h3>
+        <p>
+          If you wish to proceed with your loan application, please confirm your acceptance
+          of these indicative terms through the secure customer approval link provided by the
+          Bank or by replying to the Bank. Your application will then proceed to the next
+          processing stage, subject to applicable verification and approval requirements.
+        </p>
+        <p>
+          The Key Facts Statement (KFS), including applicable loan terms, APR, charges, fees,
+          repayment details, and other required disclosures, will be provided in accordance
+          with applicable regulatory requirements. The final sanction letter and loan
+          agreement, as applicable, will be issued before the relevant execution and
+          disbursement formalities.
+        </p>
 
-Thank you for your interest in our loan services. We look forward to assisting you.
+        <aside className="approval-letter-disclaimer">
+          <strong>Important disclaimer</strong>
+          <p>
+            This letter is an intimation of in-principle approval based on a preliminary
+            assessment only. It is not a final loan sanction, a binding commitment to lend, or
+            an unconditional commitment to disburse. Sanction and disbursement are subject to
+            satisfactory completion of all required verification, due diligence,
+            documentation, approval formalities, and the Bank&apos;s applicable policies.
+          </p>
+        </aside>
 
-Yours sincerely,
-<Authorized_Signatory>
-<Designation>
-<Bank/Financial_Institution_Name>
-<Contact_Details>`;
+        <p>
+          Should you require clarification or assistance, please contact {contactDetails}.
+        </p>
+        <p>Thank you for choosing {bankName}. We look forward to assisting you.</p>
+
+        <footer className="approval-letter-signoff">
+          <p>Yours faithfully,</p>
+          <strong>{signatoryName}</strong>
+          <span>{designation}</span>
+          <span>{bankName}</span>
+          <span>{branchName}</span>
+          <span>{contactDetails}</span>
+        </footer>
+      </div>
+    </article>
+  );
 }
 
 export default function LoanEligibilityPage() {
@@ -707,6 +915,7 @@ export default function LoanEligibilityPage() {
   const [leadPage, setLeadPage] = useState(0);
   const [leadHasNext, setLeadHasNext] = useState(false);
   const [leadTotalPages, setLeadTotalPages] = useState(null);
+  const [leadStatusOptions, setLeadStatusOptions] = useState([]);
   const [leadLoading, setLeadLoading] = useState(false);
   const [leadError, setLeadError] = useState('');
   const [leadRetryCount, setLeadRetryCount] = useState(0);
@@ -731,20 +940,37 @@ export default function LoanEligibilityPage() {
 
     const timeoutId = window.setTimeout(async () => {
       try {
+        const lookups = await getRetailLookups();
+        if (controller.signal.aborted) return;
+        const statusOptions = getLeadStatusOptions(lookups);
+        const verifiedStatus = statusOptions.find(option =>
+          statusToken(option.name || option.description) === 'verified'
+        );
+        const statusFilter = normalizedLeadSearch
+          ? ''
+          : String(
+              verifiedStatus?.code
+              || verifiedStatus?.sub_lookup_code
+              || verifiedStatus?.subLookupCode
+              || verifiedStatus?.name
+              || 'Verified'
+            );
         const result = await getEligibilityLeads({
           page: leadPage,
           size: LEADS_PER_PAGE,
-          status: '',
+          status: statusFilter,
           search: normalizedLeadSearch,
           signal: controller.signal
         });
         if (controller.signal.aborted) return;
+        setLeadStatusOptions(statusOptions);
         setLeads(result.items);
         setLeadHasNext(result.hasNext);
         setLeadTotalPages(result.totalPages);
       } catch (error) {
         if (controller.signal.aborted) return;
         setLeads([]);
+        setLeadStatusOptions([]);
         setLeadHasNext(false);
         setLeadTotalPages(null);
         setLeadError(error instanceof Error ? error.message : 'Unable to load leads.');
@@ -772,8 +998,8 @@ export default function LoanEligibilityPage() {
 
   function selectLead(lead) {
     const leadId = getLeadId(lead);
-    const leadStatus = getLeadStatus(lead);
-    if (!isVerifiedLead(lead)) {
+    const leadStatus = getLeadStatus(lead, leadStatusOptions);
+    if (!isVerifiedLead(lead, leadStatusOptions)) {
       setLeadVerificationWarning({ leadId, status: leadStatus });
       return;
     }
@@ -907,6 +1133,14 @@ export default function LoanEligibilityPage() {
     setApiValidationErrors([]);
   }
 
+  function printApprovalLetter() {
+    const clearPrintTarget = () => document.body.classList.remove('print-approval-letter');
+    document.body.classList.add('print-approval-letter');
+    window.addEventListener('afterprint', clearPrintTarget, { once: true });
+    window.print();
+    window.setTimeout(clearPrintTarget, 0);
+  }
+
   function addRow() {
     setForm(current => {
       if (current.rows.length >= MAX_FINANCIAL_ROWS) return current;
@@ -951,7 +1185,7 @@ export default function LoanEligibilityPage() {
       || verifiedLeadId !== form.leadId.trim()
       || !selectedLead
       || getLeadId(selectedLead) !== form.leadId.trim()
-      || !isVerifiedLead(selectedLead)
+      || !isVerifiedLead(selectedLead, leadStatusOptions)
     ) {
       setLeadVerificationWarning({
         leadId: form.leadId.trim(),
@@ -1018,11 +1252,11 @@ export default function LoanEligibilityPage() {
       if (nextLeadStatus) {
         try {
           let updatedLead = await updateRetailLead(form.leadId.trim(), { status: nextLeadStatus });
-          if (!getLeadStatus(updatedLead)) {
+          if (!getLeadStatus(updatedLead, leadStatusOptions)) {
             updatedLead = await getRetailLead(form.leadId.trim());
           }
 
-          const updatedStatus = getLeadStatus(updatedLead);
+          const updatedStatus = getLeadStatus(updatedLead, leadStatusOptions);
           if (!updatedStatus || leadStatusToken(updatedStatus) !== leadStatusToken(nextLeadStatus)) {
             throw new Error(`The lead service did not confirm the ${nextLeadStatus} status.`);
           }
@@ -1072,7 +1306,7 @@ export default function LoanEligibilityPage() {
       if (!lead || typeof lead !== 'object' || getLeadId(lead) !== form.leadId.trim()) {
         throw new Error('The lead service did not return the selected lead.');
       }
-      if (leadStatusToken(getLeadStatus(lead)) !== leadStatusToken('Customer Approval Pending')) {
+      if (leadStatusToken(getLeadStatus(lead, leadStatusOptions)) !== leadStatusToken('Customer Approval Pending')) {
         throw new Error('The lead must be in Customer Approval Pending status before continuing.');
       }
 
@@ -1144,6 +1378,9 @@ export default function LoanEligibilityPage() {
     result[row.type] += amount;
     return result;
   }, { Income: 0, Expense: 0 });
+  const displayedLeads = normalizedLeadSearch
+    ? leads
+    : leads.filter(lead => isVerifiedLead(lead, leadStatusOptions));
   return (
     <AppShell title="Loan Eligibility">
       <style>{styles}</style>
@@ -1551,6 +1788,7 @@ export default function LoanEligibilityPage() {
                 form={form}
                 assessment={assessment}
                 totals={totals}
+                statusOptions={leadStatusOptions}
               />
             )}
 
@@ -1566,8 +1804,17 @@ export default function LoanEligibilityPage() {
             {assessment?.isEligible && assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount) && (
               <details className="approval-letter">
                 <summary>View in-principle approval letter</summary>
-                <p className="letter-disclaimer">Draft only: this indicative estimate is not a loan sanction or a bank-issued approval.</p>
-                <pre>{approvalLetter(form, assessment)}</pre>
+                <div className="approval-letter-toolbar">
+                  <p>Preliminary approval document · For customer communication</p>
+                  <button className="approval-letter-print-button" type="button" onClick={printApprovalLetter}>
+                    <Printer size={15} /> Print letter
+                  </button>
+                </div>
+                <InPrincipleApprovalLetter
+                  lead={selectedLead}
+                  form={form}
+                  assessment={assessment}
+                />
               </details>
             )}
           </fieldset>
@@ -1593,7 +1840,7 @@ export default function LoanEligibilityPage() {
               <header className="lead-picker-header">
                 <div>
                   <h2 id="lead-picker-title">Select a lead</h2>
-                  <p>Only leads with backend status VERIFIED can be selected.</p>
+                  <p>Verified leads are shown by default. Search to view other statuses.</p>
                 </div>
                 <button
                   className="lead-picker-close"
@@ -1652,23 +1899,23 @@ export default function LoanEligibilityPage() {
                       <tr>
                         <td className="lead-picker-empty" colSpan="6">Leads could not be loaded.</td>
                       </tr>
-                    ) : leads.length ? (
-                      leads.map((lead, index) => {
+                    ) : displayedLeads.length ? (
+                      displayedLeads.map((lead, index) => {
                         const leadId = getLeadId(lead);
-                        const leadStatus = getLeadStatus(lead);
-                        const isVerified = isVerifiedLead(lead);
+                        const leadStatus = getLeadStatus(lead, leadStatusOptions);
+                        const isVerified = isVerifiedLead(lead, leadStatusOptions);
                         return (
                           <tr key={leadId || index}>
-                            <td className="lead-picker-id">{leadId || '—'}</td>
-                            <td>{getLeadName(lead) || '—'}</td>
-                            <td>{getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '—'}</td>
-                            <td>{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
-                            <td>
+                            <td className="lead-picker-id" data-label="Lead ID">{leadId || '—'}</td>
+                            <td data-label="Applicant">{getLeadName(lead) || '—'}</td>
+                            <td data-label="Loan product">{getLeadProduct(lead) || leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name') || '—'}</td>
+                            <td data-label="Loan amount (Rs.)">{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
+                            <td data-label="Backend status">
                               <span className={`lead-picker-status ${isVerified ? 'verified' : 'unverified'}`}>
                                 {leadStatus || 'Unknown'}
                               </span>
                             </td>
-                            <td>
+                            <td data-label="Action">
                               <button
                                 className="lead-picker-select"
                                 type="button"
@@ -1684,7 +1931,9 @@ export default function LoanEligibilityPage() {
                     ) : (
                       <tr>
                         <td className="lead-picker-empty" colSpan="6">
-                          {normalizedLeadSearch ? 'No leads match your search.' : 'No leads are available.'}
+                          {normalizedLeadSearch
+                            ? 'No leads match your search.'
+                            : 'No verified leads are available. Search to view other statuses.'}
                         </td>
                       </tr>
                     )}
@@ -1822,25 +2071,26 @@ function ResultField({ label, value }) {
 
 const styles = `
 .los-page-wrap:has(> .eligibility-page){display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
-.eligibility-page{width:100%;max-width:1480px;min-width:0;margin:0 auto;padding:22px 32px 36px;border-radius:14px;background:#f2f4f7;color:#27364a}
+.eligibility-page{width:100%;max-width:1360px;min-width:0;margin:0 auto;padding:28px 32px 40px;border-radius:14px;background:#f5f8fb;color:#263548}
 .eligibility-heading{display:flex;min-height:30px;align-items:center;justify-content:space-between;gap:16px;margin:0 0 10px}
-.eligibility-title{margin:0;color:#1f2f43;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.eligibility-title{margin:0;color:#183748;font-size:26px;font-weight:700;letter-spacing:-.03em}
 .eligibility-status{display:block;max-width:190px;overflow:hidden;padding:5px 11px;border:1px solid #dfe5ec;border-radius:999px;background:#f8fafc;color:#607085;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
 .eligibility-status.checked{border-color:#c8d8e8;background:#edf3f9;color:#345a7e;font-weight:600}
 .eligibility-status.pending{border-color:#d6dde4;background:#f4f7fa;color:#576675}
 .eligibility-status.review{border-color:#e7d19c;background:#fff8e8;color:#805c12;font-weight:600}
 .eligibility-status.rejected{border-color:#efc4c4;background:#fff3f3;color:#9a3434;font-weight:600}
 .eligibility-form-fields{min-width:0;margin:0;padding:0;border:0}
-.eligibility-layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(330px,.95fr);gap:18px;align-items:start}
-.eligibility-main{display:grid;gap:9px;min-width:0}
-.form-panel,.assessment-panel{min-width:0;padding:16px;border:1px solid #e0e5eb;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a}
-.assessment-panel{position:sticky;top:16px}
-.form-panel h2,.assessment-panel h2{margin:0;color:#263c56;font-size:15px;font-weight:700}
-.eligibility-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.eligibility-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.eligibility-main{display:grid;gap:14px;min-width:0}
+.form-panel,.assessment-panel{min-width:0;padding:20px;border:1px solid #e1e9f0;border-radius:14px;background:#fff;box-shadow:0 6px 22px #1a30470b}
+.assessment-panel{position:static;top:auto}
+.form-panel h2,.assessment-panel h2{margin:0;color:#203e51;font-size:16px;font-weight:700}
+.form-panel h2{padding-bottom:11px;border-bottom:1px solid #edf1f5}
+.eligibility-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 18px;align-items:start}
 .applicant-fields{grid-template-columns:minmax(150px,.62fr) minmax(0,1.38fr)}
 .eligibility-field{display:grid;gap:5px;min-width:0;color:#5a6a7d;font-size:11px;font-weight:500;line-height:1.35}
 .form-panel h2+.eligibility-fields{margin-top:12px}
-.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:36px;min-width:0;padding:0 10px;border:1px solid #cbd4df;border-radius:6px;background:#fff;color:#263548;font:13px Arial,sans-serif}
+.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:40px;min-width:0;padding:0 12px;border:1px solid #c9d5e0;border-radius:8px;background:#fff;color:#263548;font:13px Arial,sans-serif;transition:border-color .15s,box-shadow .15s}
 .eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid #426b9520;border-color:#52769c}
 .eligibility-field input[aria-invalid=true],.eligibility-field select[aria-invalid=true],.score-input[aria-invalid=true],.result-field input[aria-invalid=true]{border-color:#bd4d4d;background:#fffafa}
 .field-help{color:#747d84;font-size:10px;font-weight:400;line-height:1.35}
@@ -1909,14 +2159,13 @@ const styles = `
 .row-remove{display:inline-grid;width:23px;height:25px;place-items:center;border:0;border-radius:5px;background:transparent;color:#a34a4a;cursor:pointer}
 .row-remove:hover{background:#fff0f0}
 .assessment-panel h2{margin-bottom:8px}
-.eligibility-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 8px;padding:13px;border:1px solid #405872;border-radius:9px;background:#344a62;color:#fff}
-.eligibility-results.pending{background:#344a62}
-.eligibility-results.calculated{background:#344a62;box-shadow:inset 0 0 0 1px #526983}
-.result-field{display:grid;gap:3px;min-width:0;color:#dce5ef;font-size:10px;font-weight:500}
-.result-field output,.result-field input{display:flex;align-items:center;justify-content:center;min-width:0;height:25px;padding:0 5px;border:0;border-radius:4px;background:transparent;color:#fff;font:600 12px Arial,sans-serif;text-align:center}
-.eligibility-results .result-field:first-child{grid-column:1/-1;padding-bottom:6px;border-bottom:1px solid #5b7087}
-.eligibility-results .result-field:first-child output{justify-content:flex-start;font-size:14px}
-.eligibility-results .result-field input{height:25px;border:1px solid #72859a;background:#405872}
+.eligibility-results{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0 0 8px;padding:10px 12px;border:1px solid #e1e8ef;border-radius:10px;background:#fff;color:#263548;box-shadow:0 3px 12px #1a304708}
+.eligibility-results.pending,.eligibility-results.calculated{background:#fff}
+.result-field{display:grid;gap:2px;min-width:0;color:#64748b;font-size:10px;font-weight:600}
+.result-field output,.result-field input{display:flex;align-items:center;justify-content:flex-start;min-width:0;height:22px;padding:0;border:0;border-radius:4px;background:transparent;color:#20364a;font:700 13px Arial,sans-serif;text-align:left;overflow-wrap:anywhere}
+.eligibility-results .result-field:first-child{grid-column:auto;padding-bottom:0;border-bottom:0}
+.eligibility-results .result-field:first-child output{justify-content:flex-start;font-size:13px}
+.eligibility-results .result-field input{height:24px;padding:0 6px;border:1px solid #cbd5e1;background:#fff}
 .ratio-scroll{margin-top:2px}
 .ratio-table th:first-child{width:46%}.ratio-table th:nth-child(2){width:28%}.ratio-table th:last-child{width:26%}
 .ratio-table thead th{height:24px}
@@ -1943,10 +2192,43 @@ const styles = `
 .assessment-note{font-size:11px;font-weight:700;letter-spacing:.025em}
 .assessment-result ul{margin:7px 0 0;padding-left:20px}
 .assessment-result.not-eligible{border-color:#e3bcbc;background:#fff6f6;color:#8f3030}
-.approval-letter{margin-top:12px;border:1px solid #d5dce1;border-radius:7px;padding:11px 13px;font-size:12px}
-.approval-letter summary{cursor:pointer;font-weight:700}
-.letter-disclaimer{color:#8f3030;font-size:11px}
-.approval-letter pre{overflow:auto;white-space:pre-wrap;font:12px/1.6 Arial,sans-serif}
+.approval-letter{margin-top:14px;border:1px solid #d5dce1;border-radius:9px;background:#fff}
+.approval-letter summary{padding:13px 15px;color:#263c56;font-size:13px;font-weight:700;cursor:pointer}
+.approval-letter-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 15px 12px;padding:9px 11px;border:1px solid #dce5ed;border-radius:6px;background:#f6f9fc}
+.approval-letter-toolbar p{margin:0;color:#64788e;font-size:10px}
+.approval-letter-print-button{display:inline-flex;min-height:32px;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #345a7e;border-radius:5px;background:#345a7e;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
+.approval-letter-print-button:hover{background:#274767}
+.approval-letter-document{width:100%;max-width:820px;margin:0 auto 18px;padding:42px 48px;border:1px solid #e1e6eb;background:#fff;color:#2d3947;box-shadow:0 8px 26px #1a304712;font-family:Arial,sans-serif;font-size:12px;line-height:1.65}
+.approval-letter-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:20px;border-bottom:3px solid #244c70}
+.approval-letter-head h2{margin:2px 0 5px;color:#1f3d5a;font-size:21px;letter-spacing:-.02em}
+.approval-letter-head p{margin:2px 0;color:#5d6e7d;font-size:10px}
+.approval-letter-eyebrow{color:#426c8f!important;font-size:9px!important;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
+.approval-letter-seal{flex:0 0 auto;padding:8px 12px;border:1px solid #8da7bd;border-radius:4px;color:#315b7e;font-size:9px;font-weight:700;letter-spacing:.08em;text-align:center;text-transform:uppercase}
+.approval-letter-references{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:1px solid #e2e7ec}
+.approval-letter-references div{display:grid;gap:3px;min-width:0}
+.approval-letter-references span,.approval-letter-recipient>div>span{color:#788795;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.approval-letter-references strong{color:#293f53;font-size:10px;overflow-wrap:anywhere}
+.approval-letter-recipient{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:18px 0}
+.approval-letter-recipient>div{display:grid;gap:3px}
+.approval-letter-recipient strong{color:#263c56;font-size:13px}
+.approval-letter-recipient p{margin:0;color:#5d6e7d;font-size:10px}
+.approval-letter-recipient .approval-letter-subject{max-width:270px;color:#2d4d69;font-size:11px;font-weight:700;text-align:right}
+.approval-letter-body>p{margin:0 0 12px}
+.approval-letter-body h3{margin:19px 0 8px;padding-bottom:5px;border-bottom:1px solid #dbe3ea;color:#244c70;font-size:12px;letter-spacing:.015em}
+.approval-letter-table-wrap{overflow-x:auto;margin:8px 0 14px}
+.approval-letter-table{width:100%;border-collapse:collapse;font-size:10px}
+.approval-letter-table th,.approval-letter-table td{padding:8px 10px;border:1px solid #dce3e9;text-align:left}
+.approval-letter-table th{width:55%;background:#f5f8fa;color:#4e6172;font-weight:600}
+.approval-letter-table td{color:#293a49;font-weight:600}
+.approval-letter-table tr.approval-letter-highlight th,.approval-letter-table tr.approval-letter-highlight td{background:#edf3f8;color:#244c70;font-weight:700}
+.approval-letter-terms{display:grid;gap:7px;margin:8px 0 15px;padding-left:22px}
+.approval-letter-terms li{padding-left:3px}
+.approval-letter-disclaimer{margin:16px 0;padding:12px 14px;border-left:3px solid #b1873b;background:#fbf8f0;color:#59636c}
+.approval-letter-disclaimer strong{color:#735719;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+.approval-letter-disclaimer p{margin:4px 0 0;font-size:10px;line-height:1.55}
+.approval-letter-signoff{display:grid;justify-items:start;gap:2px;margin-top:22px;padding-top:15px;border-top:1px solid #dce3e9;color:#5d6e7d;font-size:10px}
+.approval-letter-signoff p{margin:0 0 18px}
+.approval-letter-signoff strong{color:#263c56;font-size:12px}
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
 .form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
@@ -1989,17 +2271,41 @@ const styles = `
 .cam-report-disclaimer{margin-top:16px;padding:11px 13px;border:1px solid #e4e9ef;border-radius:6px;background:#f8fafc;color:#5a6c81}
 .cam-report-disclaimer strong{color:#344b65;font-size:10px}
 .cam-report-disclaimer p{margin:4px 0 0;font-size:9px;line-height:1.5}
-@media(max-width:980px) and (min-width:761px){.eligibility-page{padding:20px}.eligibility-layout{grid-template-columns:minmax(0,1.9fr) minmax(270px,.9fr);gap:14px}.form-panel,.assessment-panel{padding:14px}.eligibility-fields{gap:10px}}
-@media(max-width:760px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:980px) and (min-width:761px){.eligibility-page{padding:20px}.form-panel,.assessment-panel{padding:18px}.eligibility-fields{gap:12px}}
+@media(max-width:760px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static}.eligibility-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.eligibility-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.eligibility-page{padding:14px;border-radius:0}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.eligibility-heading{margin-bottom:10px}.eligibility-title{font-size:20px}.form-panel,.assessment-panel{padding:12px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-id-field{max-width:none}.table-help{align-items:flex-start;flex-direction:column;gap:4px}.lead-picker-overlay{padding:10px}.lead-picker-header{padding:14px}.lead-picker-table-wrap{margin:0 12px 12px}.lead-picker-search{margin:12px 12px 8px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:1fr}}
-@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:840px){
+  .lead-picker-dialog{max-height:92dvh}
+  .lead-picker-table-wrap{margin:0 12px 12px;overflow:auto;border:0}
+  .lead-picker-table,.lead-picker-table thead,.lead-picker-table tbody,.lead-picker-table tbody tr,.lead-picker-table tbody td{display:block}
+  .lead-picker-table{min-width:0}
+  .lead-picker-table thead{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+  .lead-picker-table tbody{display:grid;gap:10px}
+  .lead-picker-table tbody tr:not(:has(.lead-picker-empty)){padding:10px 13px;border:1px solid #e1e8ef;border-radius:9px;background:#fff}
+  .lead-picker-table tbody tr:not(:has(.lead-picker-empty)):hover{background:#f8fafc}
+  .lead-picker-table tbody td{display:grid;grid-template-columns:minmax(100px,.42fr) minmax(0,1fr);align-items:start;gap:10px;height:auto;padding:6px 0;border:0;white-space:normal;overflow-wrap:anywhere}
+  .lead-picker-table tbody td:before{content:attr(data-label);color:#718096;font-size:10px;font-weight:700}
+  .lead-picker-table tbody td[data-label="Lead ID"]{color:#345a7e;font-weight:750}
+  .lead-picker-table tbody td[data-label="Action"]{grid-template-columns:1fr;justify-items:end;padding-top:9px;border-top:1px solid #edf0f4}
+  .lead-picker-table tbody td[data-label="Action"]:before{display:none}
+  .lead-picker-table tbody td.lead-picker-empty{display:block!important;height:auto!important;padding:25px 12px;text-align:center}
+}
+@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}.approval-letter-document{padding:26px 20px}.approval-letter-head{gap:10px}.approval-letter-head h2{font-size:17px}.approval-letter-references{grid-template-columns:1fr;gap:8px}.approval-letter-recipient{align-items:flex-start;flex-direction:column}.approval-letter-recipient .approval-letter-subject{text-align:left}.approval-letter-toolbar{align-items:flex-start;flex-direction:column}}
 @page{size:A4 portrait;margin:14mm}
 @media print{
   body *{visibility:hidden!important}
   .cam-report-print,.cam-report-print *{visibility:visible!important}
   .cam-report-print{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
+  body.print-approval-letter .cam-report-print,body.print-approval-letter .cam-report-print *{visibility:hidden!important}
+  body.print-approval-letter .approval-letter-document,body.print-approval-letter .approval-letter-document *{visibility:visible!important}
+  body.print-approval-letter .approval-letter-document{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
+  body.print-approval-letter .approval-letter-head{border-color:#244c70!important}
+  body.print-approval-letter .approval-letter-table th{background:#f5f8fa!important}
+  body.print-approval-letter .approval-letter-table tr.approval-letter-highlight th,body.print-approval-letter .approval-letter-table tr.approval-letter-highlight td{background:#edf3f8!important}
+  body.print-approval-letter .approval-letter-disclaimer{background:#fbf8f0!important}
   .cam-report-brandbar,.cam-report-section-heading>span,.cam-report-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .approval-letter-head,.approval-letter-table th,.approval-letter-table tr.approval-letter-highlight th,.approval-letter-table tr.approval-letter-highlight td,.approval-letter-disclaimer{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .cam-report-toolbar{display:none!important}
   .cam-report-section,.cam-report-table tr{break-inside:avoid}
   .cam-report-table-wrap{overflow:visible}
