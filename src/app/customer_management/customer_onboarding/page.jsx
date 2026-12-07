@@ -1,4 +1,4 @@
-
+﻿
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -772,6 +772,10 @@ const getDobMinimumDate = () => {
 const isNonNegativeNumber = (value) =>
   value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 
+const isSpouseFieldVisible = (values) =>
+  values.maritalStatus === 'Married'
+  && String(values.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr';
+
 const getFileError = (file) => {
   if (!file) return '';
 
@@ -834,9 +838,11 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       ['motherFirstName', values.motherFirstName, "Mother's first name"],
       ['motherMiddleName', values.motherMiddleName, "Mother's middle name"],
       ['motherLastName', values.motherLastName, "Mother's last name"],
-      ['spouseFirstName', values.spouseFirstName, "Spouse's first name"],
-      ['spouseMiddleName', values.spouseMiddleName, "Spouse's middle name"],
-      ['spouseLastName', values.spouseLastName, "Spouse's last name"]
+      ...(isSpouseFieldVisible(values) ? [
+        ['spouseFirstName', values.spouseFirstName, "Spouse's first name"],
+        ['spouseMiddleName', values.spouseMiddleName, "Spouse's middle name"],
+        ['spouseLastName', values.spouseLastName, "Spouse's last name"]
+      ] : [])
     ].forEach(([key, value, label]) => {
       if (value) {
         const trimmed = value.trim();
@@ -868,7 +874,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
     required('motherFirstName', values.motherFirstName, "Mother's first name is required.");
     required('motherLastName', values.motherLastName, "Mother's last name is required.");
 
-    ['fatherTitle', 'motherTitle', 'spouseTitle'].forEach((key) => {
+    ['fatherTitle', 'motherTitle', ...(isSpouseFieldVisible(values) ? ['spouseTitle'] : [])].forEach((key) => {
       if (
         values[key]
         && lookupTypes.length
@@ -1802,7 +1808,7 @@ export default function LoanApplicationPage() {
       if (liveError) errors[field] = liveError;
       else delete errors[field];
       if (field === 'title' && mappedGender) delete errors.gender;
-      if (field === 'maritalStatus' && sanitizedValue !== 'Married') {
+      if (!isSpouseFieldVisible(nextForm)) {
         delete errors.spouseTitle;
         delete errors.spouseFirstName;
         delete errors.spouseLastName;
