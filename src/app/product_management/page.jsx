@@ -103,11 +103,14 @@ function getLookupOptions(lookupTypes, field) {
 function lookupValueForField(lookupOptions, field, value) {
   if (value === undefined || value === null || value === '') return '';
   const normalizedValue = normalizeLookupValue(value === true ? 'yes' : value === false ? 'no' : value);
-  const match = (lookupOptions[field] || []).find((option) => (
+  const options = lookupOptions[field] || [];
+  const matches = (normalize) => options.find((option) => (
     [option.value, option.label, option.code].some((candidate) => (
-      normalizeLookupValue(candidate) === normalizedValue
+      normalize(normalizeLookupValue(candidate)) === normalize(normalizedValue)
     ))
   ));
+  // Exact match first, then ignoring a plural "s" ("Months" saved, "Month" in the lookup).
+  const match = matches((text) => text) || matches((text) => text.replace(/s$/, ''));
   return match?.value ?? String(value);
 }
 
@@ -505,7 +508,7 @@ export default function ProductManagementPage() {
         @media(max-width:700px){.pm-dop-view{width:calc(100% - 28px)}}
       `}</style>
       <main className="pm-wrap">
-        <PageHeader title="Product  Master" description="Set effective-dated interest tiers by loan product and tenure." marquee />
+        <PageHeader title="Product Master" description="Define loan products: EMI, tenure and amount limits, penalty, interest method and sanction authority." marquee />
         <div className="pm-toolbar">
           <div className="pm-search-group">
             <label className="pm-search" htmlFor="pm-search"><Search size={16} aria-hidden="true" /><input id="pm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product code or name" /></label>

@@ -837,7 +837,15 @@ export default function LoanEligibilityPage() {
       ...(applicantName ? { applicantName } : {}),
       ...(productName ? { productName } : {})
     };
-    const requestedAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
+    // The lead form computes its EMI on the loan amount less the down payment (stored as
+    // "collateral"), so that difference is the amount actually borrowed.
+    const leadLoanAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
+    const leadDownPayment = Number(String(leadValue(lead, 'collateral', 'downPayment', 'down_payment') || 0).replace(/,/g, ''));
+    const leadAmountNumber = Number(String(leadLoanAmount).replace(/,/g, ''));
+    const requestedAmount = leadLoanAmount !== '' && Number.isFinite(leadAmountNumber)
+      && Number.isFinite(leadDownPayment) && leadDownPayment > 0 && leadDownPayment < leadAmountNumber
+      ? String(leadAmountNumber - leadDownPayment)
+      : leadLoanAmount;
     const annualInterestRate = leadValue(lead, 'annualInterestRate', 'annual_interest_rate', 'interestRate', 'interest_rate');
     let tenureMonths = leadValue(lead, 'tenureMonths', 'tenure_months', 'loanTenureMonths', 'loan_tenure_months');
     if (tenureMonths === '') {
@@ -848,8 +856,19 @@ export default function LoanEligibilityPage() {
         tenureMonths = String(tenure * multiplier);
       }
     }
-    const securityValue = leadValue(lead, 'securityValue', 'security_value', 'collateral', 'securityAmount', 'security_amount');
-    const existingMonthlyDebt = leadValue(lead, 'existingMonthlyDebt', 'existing_monthly_debt', 'monthlyEmi', 'monthly_emi');
+    // The lead has no collateral value: its "collateral" is the down payment and "securityAmount"
+    // the total repayable, so neither is a security value.
+    const securityValue = leadValue(lead, 'securityValue', 'security_value');
+    // Existing debt is the EMIs of the lead's current credit facilities. The lead's own
+    // monthlyEmi is the EMI of the loan applied for, which the assessment adds separately.
+    const facilityEmis = [
+      ...(Array.isArray(lead?.existingBankCreditFacilities) ? lead.existingBankCreditFacilities : []),
+      ...(Array.isArray(lead?.otherBankCreditFacilities) ? lead.otherBankCreditFacilities : [])
+    ]
+      .map(facility => Number(String(facility?.emi ?? '').replace(/,/g, '')))
+      .filter(emi => Number.isFinite(emi) && emi > 0);
+    const existingMonthlyDebt = leadValue(lead, 'existingMonthlyDebt', 'existing_monthly_debt')
+      || (facilityEmis.length ? String(facilityEmis.reduce((total, emi) => total + emi, 0)) : '');
     const cibilScore = leadValue(lead, 'cibilScore', 'cibil_score');
     const incomeSource = String(leadValue(lead, 'incomeSource', 'income_source') || '').trim();
     const monthlyIncome = leadValue(lead, 'grossMonthlyIncome', 'gross_monthly_income', 'monthlyIncome', 'monthly_income');

@@ -885,10 +885,11 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       errors.title = 'Select a valid title.';
     }
 
-    required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
-    required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
+    // Spouse details are required only for a married customer, as the customer API enforces.
     if (values.maritalStatus === 'Married') {
       required('spouseTitle', values.spouseTitle, "Spouse's title is required.");
+      required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
+      required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
     }
     required('mobileNo', values.mobileNo, 'Mobile number is required.');
 
@@ -1803,6 +1804,8 @@ export default function LoanApplicationPage() {
       if (field === 'title' && mappedGender) delete errors.gender;
       if (field === 'maritalStatus' && sanitizedValue !== 'Married') {
         delete errors.spouseTitle;
+        delete errors.spouseFirstName;
+        delete errors.spouseLastName;
       }
       return { ...previous, [currentStep]: errors };
     });
@@ -2529,7 +2532,7 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.spouseTitle}
                 />
                 <Field
-                  label="Spouse First Name *"
+                  label={form.maritalStatus === 'Married' ? 'Spouse First Name *' : 'Spouse First Name'}
                   value={form.spouseFirstName}
                   onChange={(value) => updateField('spouseFirstName', value)}
                   maxLength={NAME_MAX_LENGTH}
@@ -2543,7 +2546,7 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.spouseMiddleName}
                 />
                 <Field
-                  label="Spouse Last Name *"
+                  label={form.maritalStatus === 'Married' ? 'Spouse Last Name *' : 'Spouse Last Name'}
                   value={form.spouseLastName}
                   onChange={(value) => updateField('spouseLastName', value)}
                   maxLength={NAME_MAX_LENGTH}

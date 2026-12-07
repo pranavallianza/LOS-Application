@@ -178,7 +178,8 @@ const getAddressFieldError = (field, value, label) => {
   if (['city', 'state', 'addressType'].includes(field) && !/^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*$/u.test(text)) {
     return `Enter a valid ${label.toLowerCase()} using letters, spaces, hyphens, or apostrophes.`;
   }
-  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/-][\p{L}\p{M}0-9]+)*$/u.test(text)) {
+  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/&()-]+[\p{L}\p{M}0-9]+)*\)?$/u.test(text)) {
+    // Words and numbers joined by separators, which may repeat: "Flat 12, Lotus Residency", "Plot 4/B".
     return `Enter a valid ${label.toLowerCase()}.`;
   }
   if (text.length > (field === 'streetRoad' ? 150 : 100)) return `${label} must be no more than ${field === 'streetRoad' ? 150 : 100} characters.`;
@@ -1362,7 +1363,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <input
           name="collateral"
           type="number"
-          min="1"
+          min="0"
           value={form.collateral}
           onChange={handleChange}
           required={!initialData || Boolean(initialData.collateral || initialData.downPaymentCollateral)}

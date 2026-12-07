@@ -160,6 +160,11 @@ const blankRelatedParty = () => ({
   lastName: '',
 });
 
+const RELATED_PARTY_FIELDS = ['nameType', 'relation', 'customerNo', 'salutation', 'firstName', 'middleName', 'lastName'];
+
+// A related party is optional: an untouched row (every field blank) is neither validated nor saved.
+const isBlankRelatedParty = (party) => RELATED_PARTY_FIELDS.every((field) => !String(party?.[field] ?? '').trim());
+
 function isValidDate(value) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
   const [year, month, day] = value.split('-').map(Number);
@@ -575,6 +580,7 @@ function validateDate(value, label, required = false) {
 
 function validateRelatedParty(party, index, lookupOptions) {
   const errors = {};
+  if (isBlankRelatedParty(party)) return errors;
   const prefix = `relatedParties.${index}.`;
   if (!lookupOptions.nameType?.some((option) => option.value === party.nameType)) {
     errors[`${prefix}nameType`] = 'Select a valid name type.';
@@ -1465,6 +1471,11 @@ export default function RetailLoanApplicationForm({
       if (product?.name) nextForm.productName = product.name;
     }
     const changedFields = new Set([name]);
+    // The priority code only applies to a priority-sector loan.
+    if (name === 'prioritySector' && value !== 'Yes' && nextForm.prioritySectorCode) {
+      nextForm.prioritySectorCode = '';
+      changedFields.add('prioritySectorCode');
+    }
     if (name === 'moratoriumApplicable' && value === 'No') {
       Object.assign(nextForm, {
         moratorium: '',
@@ -1950,6 +1961,7 @@ export default function RetailLoanApplicationForm({
 
     if (step === 4) {
       RETAIL_BASIC_LOOKUP_FIELDS.forEach((field) => {
+        if (field === 'prioritySectorCode' && values.prioritySector !== 'Yes') return;
         if (!String(values[field] ?? '').trim()) {
           next[field] = `${RETAIL_FORM_LOOKUPS[field].label} is required.`;
         }
@@ -2094,7 +2106,7 @@ export default function RetailLoanApplicationForm({
       Object.entries(form).map(([key, value]) => [
         key,
         key === 'relatedParties'
-          ? value.map((party) => Object.fromEntries(
+          ? value.filter((party) => !isBlankRelatedParty(party)).map((party) => Object.fromEntries(
             Object.entries(party)
               .filter(([partyKey]) => partyKey !== 'id')
               .map(([partyKey, partyValue]) => [
@@ -2727,7 +2739,12 @@ export default function RetailLoanApplicationForm({
                   <div className="retail-grid four-column">
                     {input('Purpose Code', 'purposeCode', { options: getRetailLookupOptions('purposeCode'), required: true })}
                     {input('Priority Sector', 'prioritySector', { options: getRetailLookupOptions('prioritySector'), required: true })}
-                    {input('Priority Code', 'prioritySectorCode', { className: 'column-four', options: getRetailLookupOptions('prioritySectorCode'), required: true })}
+                    {input('Priority Code', 'prioritySectorCode', {
+                      className: 'column-four',
+                      options: getRetailLookupOptions('prioritySectorCode'),
+                      required: form.prioritySector === 'Yes',
+                      disabled: form.prioritySector !== 'Yes',
+                    })}
                   </div>
                   <div className="retail-grid four-column">
                     {input('Industry Type', 'industryType', { options: getRetailLookupOptions('industryType'), required: true })}
