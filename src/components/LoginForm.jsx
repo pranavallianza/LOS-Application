@@ -466,99 +466,11 @@ export default function LoginForm() {
               <input
                 id="password"
                 type={showPassword ? "text" : "password"}
-<<<<<<< HEAD
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
                 placeholder="Enter your password"
-                required
-                style={{
-                  width: "100%",
-                  height: "100%",
-                  border: "none",
-                  outline: "none",
-                  padding: "0 13px",
-                  background: "transparent",
-                  fontSize: "14px",
-                  color: "#202938",
-                  boxSizing: "border-box",
-                }}
-=======
-                placeholder="Enter your password"
->>>>>>> fa76eb3 (s)
               />
 
               <button
                 type="button"
-<<<<<<< HEAD
-                onClick={() =>
-                  setShowPassword(!showPassword)
-                }
-                style={{
-                  border: "none",
-                  background: "transparent",
-                  padding: "5px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  cursor: "pointer",
-                  color: "#707b8d",
-                }}
-              >
-                {showPassword ? (
-                  <EyeOff size={19} />
-                ) : (
-                  <Eye size={19} />
-                )}
-              </button>
-            </div>
-          </label>
-
-          {/* REMEMBER + FORGOT */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: "35px",
-            }}
-          >
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: "8px",
-                fontSize: "14px",
-                fontWeight: "400",
-                color: "#151b26",
-                cursor: "pointer",
-              }}
-            >
-              <input
-                type="checkbox"
-                style={{
-                  width: "19px",
-                  height: "19px",
-                  margin: "0",
-                  accentColor: "#2864e6",
-                }}
-              />
-
-              <span>Remember me</span>
-            </label>
-
-            <button
-              type="button"
-              onClick={() => setShowForgotPassword(true)}
-              style={{
-                border: "none",
-                background: "transparent",
-                color: "#2864e6",
-                fontSize: "14px",
-                cursor: "pointer",
-              }}
-            >
-              Forgot Password?
-=======
                 className="toggle-password"
                 aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword((value) => !value)}
@@ -579,7 +491,6 @@ export default function LoginForm() {
 
             <button type="submit" className="login-submit-btn">
               Login
->>>>>>> fa76eb3 (s)
             </button>
           </form>
 
@@ -589,100 +500,10 @@ export default function LoginForm() {
             <span />
           </div>
 
-<<<<<<< HEAD
-          {error && (
-            <p
-              role="alert"
-              style={{
-                margin: "-10px 0 20px",
-                color: "#c62828",
-                fontSize: "14px",
-              }}
-            >
-              {error}
-            </p>
-          )}
-
-          {/* LOGIN BUTTON */}
-          <button
-            type="submit"
-            disabled={isSubmitting}
-            style={{
-              width: "100%",
-              height: "63px",
-              border: "none",
-              borderRadius: "9px",
-              background: "#2864e6",
-              color: "#ffffff",
-              fontSize: "16px",
-              fontWeight: "600",
-              cursor: isSubmitting ? "wait" : "pointer",
-              opacity: isSubmitting ? 0.7 : 1,
-            }}
-          >
-            {isSubmitting ? "Logging in..." : "Login"}
-          </button>
-            </>
-          )}
-
-          {/* OR */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "14px",
-              marginTop: "34px",
-            }}
-          >
-            <span
-              style={{
-                height: "1px",
-                flex: "1",
-                background: "#d2d7df",
-              }}
-            />
-
-            <p
-              style={{
-                margin: "0",
-                color: "#687386",
-                fontSize: "14px",
-              }}
-            >
-              OR
-            </p>
-
-            <span
-              style={{
-                height: "1px",
-                flex: "1",
-                background: "#d2d7df",
-              }}
-            />
-          </div>
-
-          {/* CONTACT */}
-          <button
-            type="button"
-            style={{
-              display: "block",
-              margin: "23px auto 0",
-              border: "none",
-              background: "transparent",
-              color: "#2864e6",
-              fontSize: "14px",
-              cursor: "pointer",
-            }}
-          >
-            Contact Us
-          </button>
-        </form>
-=======
           <button type="button" className="contact-btn">
             Contact Us
           </button>
         </div>
->>>>>>> fa76eb3 (s)
       </div>
 
     </div>
