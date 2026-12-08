@@ -211,6 +211,23 @@ export async function getBranches() {
   }
 }
 
+/** Roles from the RBAC role table (r001); a user's role_id and system_role are ids from this table. */
+export async function getRoles() {
+  ensureApiBaseUrl();
+
+  try {
+    const response = await axios.get(`${API_BASE_URL}/api/rbac/roles`, {
+      headers: getAuthHeaders(),
+    });
+    const result = unwrapResponse(response, "Unable to load user roles.");
+    if (Array.isArray(result)) return result;
+    if (Array.isArray(result?.data)) return result.data;
+    return [];
+  } catch (error) {
+    throw new Error(getErrorMessage(error, "Unable to load user roles."));
+  }
+}
+
 export function normalizeUserRecord(user = {}) {
   const firstName = user.firstName || user.first_name || "";
   const middleName = user.middleName || user.middle_name || "";

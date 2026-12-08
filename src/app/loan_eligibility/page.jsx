@@ -6,9 +6,11 @@ import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
 import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
+import { describeApplicableRate, useApplicableInterestRate } from '../../hooks/useApplicableInterestRate';
 import {
   getLoanProductTypeLabel,
   getRetailLead,
+  getRetailLookups,
   loadLoanProductTypeNames,
   updateRetailLead,
 } from '../../services/retail_lead_management';
@@ -269,6 +271,11 @@ function getLeadName(lead) {
 
 function getLeadId(lead) {
   return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id')).trim();
+}
+
+// TEMP (workflow test): the real InPrincipleApprovalLetter component was never committed.
+function InPrincipleApprovalLetter() {
+  return <p>In-principle approval letter template is not implemented yet.</p>;
 }
 
 const statusToken = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -809,6 +816,25 @@ export default function LoanEligibilityPage() {
   const [leadStatusMessage, setLeadStatusMessage] = useState('');
 
   const securedProduct = isSecuredProduct(form.productName);
+  // The lead's Loan Product Type code is the loan product code in Product Management, so the
+  // rate is looked up only while the product shown is still the lead's own.
+  const rateProductCode = selectedLead && form.productName && form.productName === getLeadProduct(selectedLead)
+    ? String(leadValue(selectedLead, 'loanProductType', 'loan_product_type') || '').trim()
+    : '';
+  const applicableRate = useApplicableInterestRate({
+    productCode: rateProductCode,
+    amount: form.requestedAmount,
+    tenureMonths: form.tenureMonths
+  });
+  const rateFromMaster = applicableRate.status === 'found';
+
+  useEffect(() => {
+    if (applicableRate.status !== 'found') return;
+    if (Number(form.annualInterestRate) === applicableRate.rate && String(form.annualInterestRate).trim() !== '') return;
+    update('annualInterestRate', String(applicableRate.rate));
+    // Only a new lookup result should overwrite the rate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicableRate]);
   const displayedCalculation = assessment || localEstimate;
   const decision = assessment
     ? assessment.decision
@@ -1381,6 +1407,8 @@ export default function LoanEligibilityPage() {
                       error={errors.annualInterestRate}
                       inputMode="decimal"
                       required
+                      readOnly={rateFromMaster}
+                      helpText={describeApplicableRate(applicableRate) || undefined}
                     />
                     <Field
                       label="Tenure (months) *"
@@ -1934,7 +1962,8 @@ function Field({
   inputMode,
   required = false,
   autoComplete = 'off',
-  helpText
+  helpText,
+  readOnly = false
 }) {
   const id = `eligibility-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   const errorId = `${id}-error`;
@@ -1953,6 +1982,7 @@ function Field({
         inputMode={inputMode || 'text'}
         step={inputMode ? 'any' : undefined}
         required={required}
+        readOnly={readOnly}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy}
         autoComplete={autoComplete}

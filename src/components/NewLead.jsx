@@ -259,6 +259,20 @@ const getCustomerTypeFromAge = (age) => {
   return 'Normal';
 };
 
+// Gross income is entered per month but stored on the lead as annualIncome (per year),
+// which onboarding and loan eligibility (÷ 12) read as an annual figure.
+function monthlyToAnnualIncome(monthly) {
+  const text = String(monthly ?? '').trim();
+  if (!text || !Number.isFinite(Number(text))) return text;
+  return (Math.round(Number(text) * 12 * 100) / 100).toFixed(2);
+}
+
+function annualToMonthlyIncome(annual) {
+  const text = String(annual ?? '').trim();
+  if (!text || !Number.isFinite(Number(text))) return text;
+  return String(Math.round((Number(text) / 12) * 100) / 100);
+}
+
 const initialForm = {
   namePrefix: '',
   firstName: '',
@@ -359,7 +373,8 @@ const getLeadFormValues = (lead) => {
     occupation: lead.occupation || '',
     employerType: lead.employerType || '',
     yearsOfService: lead.yearsOfService ?? '',
-    annualIncome: lead.annualIncome ?? '',
+    // The form shows gross income per month; the lead stores it per year.
+    annualIncome: annualToMonthlyIncome(lead.annualIncome),
     empEmailId: lead.empEmailId || '',
     incomeSource: lead.incomeSource || lead.income_source || '',
     existingBankCreditFacilities: Array.isArray(lead.existingBankCreditFacilities)
@@ -827,7 +842,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       return 'Enter a valid non-negative number of years.';
     }
     if (name === 'annualIncome' && text && (!/^\d+(?:\.\d{1,2})?$/.test(text) || Number(text) <= 0)) {
-      return 'Enter a positive gross income.';
+      return 'Enter a positive gross monthly income.';
     }
     if (name === 'takeHomePay' && text && (!/^\d+(?:\.\d{1,2})?$/.test(text) || Number(text) < 0)) {
       return 'Enter a valid non-negative net income.';
@@ -1513,7 +1528,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
 
         <label className="lead-field">
-          <span>Gross Income <em>*</em></span>
+          <span>Gross Monthly Income <em>*</em></span>
           <input name="annualIncome" type="number" min="1" step="0.01" value={form.annualIncome} onChange={handleChange} required={!initialData || Boolean(initialData.annualIncome)} aria-invalid={Boolean(form.annualIncome && getFieldValidationMessage('annualIncome', form.annualIncome))} />
           {form.annualIncome && getFieldValidationMessage('annualIncome', form.annualIncome) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('annualIncome', form.annualIncome)}</p> : null}
         </label>
@@ -1725,6 +1740,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     const statusCode = resolveStatusCode(statusValue, statusLookupOptions);
     const leadData = {
       ...form,
+      annualIncome: monthlyToAnnualIncome(form.annualIncome),
       customerName,
       name: customerName,
       age: computedAge,

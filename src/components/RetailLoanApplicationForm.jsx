@@ -28,6 +28,7 @@ import { getApplicationId, getCustomerName } from './GoldLoanApplication';
 import { getLookupTypes } from '../services/lookups';
 import { getBankBranches } from '../services/bank_branch';
 import { getLoanProducts } from '../services/loanProducts';
+import { describeApplicableRate, useApplicableInterestRate } from '../hooks/useApplicableInterestRate';
 import {
   getIndividualCustomer,
   getIndividualCustomers,
@@ -1658,6 +1659,27 @@ export default function RetailLoanApplicationForm({
       return next;
     });
   };
+  // Lets the rate lookup below apply its result through the latest form state.
+  const updateFieldRef = useRef(updateField);
+  updateFieldRef.current = updateField;
+
+  // The interest rate comes from the product's approved Interest Rate Master sheet when one
+  // covers this amount and tenure; otherwise it stays a manual entry.
+  const applicableRate = useApplicableInterestRate({
+    productCode: form.productCode,
+    amount: form.loanAmount,
+    tenureMonths: form.tenureMonths,
+    enabled: !readOnly,
+  });
+  const rateFromMaster = applicableRate.status === 'found';
+
+  useEffect(() => {
+    if (applicableRate.status !== 'found') return;
+    if (String(form.interestRate ?? '').trim() !== '' && Number(form.interestRate) === applicableRate.rate) return;
+    updateFieldRef.current('interestRate', String(applicableRate.rate));
+    // Only a new lookup result should overwrite the rate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicableRate]);
 
   const selectPickerCustomer = (customer) => {
     const customerCode = getCustomerPickerCode(customer);
@@ -2552,11 +2574,19 @@ export default function RetailLoanApplicationForm({
                     {input('Tenure (months)', 'tenureMonths', { type: 'number', min: '1', max: '600', step: '1', required: true, placeholder: 'e.g. 36' })}
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Interest Rate %', 'interestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, placeholder: 'e.g. 10.50' })}
+                    {input('Interest Rate %', 'interestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, placeholder: 'e.g. 10.50', readOnly: rateFromMaster })}
                     {input('Offset Rate %', 'offsetRate', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 0.00' })}
                     {input('Total Interest Rate %', 'totalInterestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, readOnly: true })}
                     {input('EMI', 'emiApplicable', { options: getRetailLookupOptions('emiApplicable'), required: true })}
                   </div>
+                  {!readOnly && describeApplicableRate(applicableRate) && (
+                    <p
+                      className={`retail-product-source${applicableRate.status === 'none' ? ' warning' : ''}`}
+                      role={applicableRate.status === 'none' ? 'alert' : 'status'}
+                    >
+                      {describeApplicableRate(applicableRate)}
+                    </p>
+                  )}
                   <div className="retail-grid four-column">
                     {form.emiApplicable === 'No' ? (
                       <>
