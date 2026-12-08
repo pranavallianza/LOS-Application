@@ -25,6 +25,11 @@ const fieldList = [
   ['penalty', 'Penalty'], ['penaltyPercent', 'Penalty %'], ['daysInYear', 'No. of Days in a Year'], ['intBaseMethod', 'Int Base Method'],
   ['interestFrequency', 'Interest Calculation Frequency'], ['calculationMode', 'Interest Calculation Mode']
 ];
+const formSections = [
+  { title: 'Product Information', description: 'Identify the product and its repayment schedule.', fields: ['productCode', 'productName', 'emiFixedDate', 'emi', 'emiType'] },
+  { title: 'Tenure and Amount', description: 'Set the eligible loan term and amount range.', fields: ['minTenure', 'maxTenure', 'minAmount', 'maxAmount'] },
+  { title: 'Penalty and Interest', description: 'Configure penalty rules and interest calculations.', fields: ['penalty', 'penaltyPercent', 'daysInYear', 'intBaseMethod', 'interestFrequency', 'calculationMode'] }
+];
 const directoryFieldList = [
   ['productCode', 'Product Code'], ['productName', 'Product Name'], ['emi', 'E.M.I.'], ['minTenure', 'Tenure'],
   ['minAmount', 'Amount Range'], ['penalty', 'Penalty']
@@ -33,12 +38,13 @@ const lookupNamesByField = {
   emiFixedDate: ['EMI Fixed Date', 'EMI Fixed Date Applicable', 'Yes No', 'Yes/No'],
   emi: ['EMI', 'E.M.I.', 'EMI Timing', 'Repayment Timing'],
   emiType: ['EMI Type', 'E.M.I. Type'],
-  minTenureUnit: ['Unit', 'Tenure Unit', 'Tenure'],
-  maxTenureUnit: ['Unit', 'Tenure Unit', 'Tenure'],
+  minTenureUnit: ['Select unit', 'Unit', 'Tenure Unit', 'Tenure'],
+  maxTenureUnit: ['Select unit', 'Unit', 'Tenure Unit', 'Tenure'],
   penalty: ['Penalty', 'Yes No', 'Yes/No'],
   intBaseMethod: ['Int Base Method', 'Interest Base Method'],
   interestFrequency: ['Interest Calculation Frequency'],
-  calculationMode: ['Interest Calculation Mode']
+  calculationMode: ['Interest Calculation Mode'],
+  power: ['Power / Approving Designation']
 };
 const emiValues = [
   { value: 'Arrears', aliases: ['arrears'] },
@@ -53,7 +59,8 @@ const lookupLabelsByField = {
   penalty: 'Penalty',
   intBaseMethod: 'Int Base Method',
   interestFrequency: 'Interest Calculation Frequency',
-  calculationMode: 'Interest Calculation Mode'
+  calculationMode: 'Interest Calculation Mode',
+  power: 'Power / Approving Designation'
 };
 
 function normalizeLookupValue(value) {
@@ -181,7 +188,11 @@ function validate(form, products, editingId, lookupOptions) {
       } else {
         previousLimit = Number(row.limit);
       }
-      if (!String(row.power ?? '').trim()) errors[`delegation-${row.id}-power`] = 'Enter an approving designation or role.';
+      if (!String(row.power ?? '').trim()) {
+        errors[`delegation-${row.id}-power`] = 'Select an approving designation.';
+      } else if (!(lookupOptions.power || []).some((option) => option.value === row.power)) {
+        errors[`delegation-${row.id}-power`] = 'Select an active designation from the lookup list.';
+      }
     });
   }
   return errors;
@@ -252,7 +263,7 @@ export default function ProductManagementPage() {
         const requiredTypes = new Map();
         Object.keys(lookupNamesByField).forEach((field) => {
           const lookup = findLookupType(types, field);
-          if (lookup?.code && (['emi', 'emiType'].includes(field) || !getLookupOptions(types, field).length)) {
+          if (field !== 'power' && lookup?.code && (['emi', 'emiType'].includes(field) || !getLookupOptions(types, field).length)) {
             requiredTypes.set(lookup.code, lookup);
           }
         });
@@ -328,7 +339,12 @@ export default function ProductManagementPage() {
       minTenureUnit: lookupValueForField(lookupOptions, 'minTenureUnit', product.minTenureUnit),
       maxTenureUnit: lookupValueForField(lookupOptions, 'maxTenureUnit', product.maxTenureUnit),
       delegationPower: Array.isArray(product.delegationPower) && product.delegationPower.length
-        ? product.delegationPower.map((row, index) => ({ ...row, id: index + 1, limit: String(row.limit ?? '') }))
+        ? product.delegationPower.map((row, index) => ({
+          ...row,
+          id: index + 1,
+          limit: String(row.limit ?? ''),
+          power: lookupValueForField(lookupOptions, 'power', row.power)
+        }))
         : initialForm.delegationPower,
       penalty: lookupValueForField(lookupOptions, 'penalty', normalizeYesNo(product.penalty))
     });
@@ -555,12 +571,33 @@ export default function ProductManagementPage() {
         .pm-btn{min-height:40px;border-color:#d6e0e8;border-radius:8px;font-size:12px}
         .pm-submit{border-color:#147d78;background:#147d78}
         .pm-status{border-radius:9px}
+        .pm-form{background:#f7f9fb}
+        .pm-form-page{max-width:1240px;margin:0 auto;padding:10px 26px 38px;color:var(--ink)}
+        .pm-form-page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px}
+        .pm-form-page-eyebrow{margin:0 0 6px;color:#177e7a;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+        .pm-form-page-header h1{margin:0;color:#1d3b50;font:700 25px Manrope,sans-serif;letter-spacing:-.02em}
+        .pm-form-page-description{max-width:720px;margin:7px 0 0;color:#6c7d8f;font-size:13px;line-height:1.55}
+        .pm-form-card{overflow:hidden;border:1px solid #dce5ed;border-radius:14px;background:#fff;box-shadow:0 8px 28px #1837480d}
+        .pm-form-page .pm-form{overflow:visible;padding:26px;background:#f7f9fb}
+        .pm-form-page .pm-dialog-actions{position:static;margin-top:18px;border:1px solid #e0e8ef;border-radius:10px}
+        .pm-form-sections{display:grid;gap:14px}
+        .pm-form-section{padding:19px 20px;border:1px solid #e0e8ef;border-radius:12px;background:#fff}
+        .pm-form-section-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:17px}
+        .pm-form-section-number{display:grid;flex:0 0 30px;place-items:center;width:30px;height:30px;border-radius:50%;background:#e7f3f0;color:#177e7a;font-size:11px;font-weight:800}
+        .pm-form-section-head h3{margin:1px 0 4px;color:#24465b;font-size:15px}
+        .pm-form-section-head p{margin:0;color:#6c7d8f;font-size:12px;line-height:1.45}
+        .pm-form-section-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px;align-items:start}
+        .pm-dop-title{display:flex;align-items:flex-start;gap:12px}
+        .pm-dop-table select{box-sizing:border-box;width:100%;min-width:160px;height:42px;padding:0 11px;border:1px solid #d3dee7;border-radius:8px;background:#fff;color:#263b4d;font-size:13px}
+        .pm-dop-table select:focus{border-color:#4f8e93;outline:0;box-shadow:0 0 0 3px #177e7a18}
+        .pm-dop-table select[aria-invalid=true]{border-color:#c64e4e;background:#fffafa}
         @media(max-width:900px){.pm-wrap{padding-right:20px;padding-left:20px}.pm-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:span 1}}
-        @media(max-width:700px){.pm-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px}.pm-dialog-head{padding:17px 19px}.pm-form{padding:20px}.pm-dialog-actions{padding:12px 20px}.pm-dop{padding:15px}}
-        @media(max-width:540px){.pm-wrap{padding:4px 14px 24px}.pm-toolbar{gap:10px}.pm-search-group{max-width:none}.pm-list-head{padding:15px}.pm-table{min-width:0}.pm-table th:first-child,.pm-table td:first-child,.pm-table th:nth-child(2),.pm-table td:nth-child(2){width:100%}.pm-table td{min-height:39px}.pm-table td:before{color:#74869a}.pm-grid{grid-template-columns:1fr;gap:14px}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:auto}.pm-field label{min-height:0}.pm-dop-heading{align-items:flex-start;flex-direction:column}.pm-dop-add{width:100%}.pm-tenure-control{grid-template-columns:minmax(0,1fr) 104px}.pm-form{padding:17px 16px}.pm-dialog-actions{padding:12px 16px}}
+        @media(max-width:900px){.pm-form-section-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:700px){.pm-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px}.pm-dialog-head{padding:17px 19px}.pm-form{padding:20px}.pm-dialog-actions{padding:12px 20px}.pm-form-page{padding:8px 20px 30px}.pm-form-page-header{align-items:flex-start;flex-direction:column;gap:14px}.pm-form-page-header .pm-btn{width:100%}.pm-form-page .pm-form{padding:20px}.pm-dop{padding:15px}}
+        @media(max-width:540px){.pm-wrap{padding:4px 14px 24px}.pm-toolbar{gap:10px}.pm-search-group{max-width:none}.pm-list-head{padding:15px}.pm-table{min-width:0}.pm-table th:first-child,.pm-table td:first-child,.pm-table th:nth-child(2),.pm-table td:nth-child(2){width:100%}.pm-table td{min-height:39px}.pm-table td:before{color:#74869a}.pm-grid{grid-template-columns:1fr;gap:14px}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:auto}.pm-form-section-grid{grid-template-columns:1fr;gap:15px}.pm-form-section{padding:16px}.pm-field label{min-height:0}.pm-dop-heading{align-items:flex-start;flex-direction:column}.pm-dop-add{width:100%}.pm-tenure-control{grid-template-columns:minmax(0,1fr) 104px}.pm-form{padding:17px 16px}.pm-dialog-actions{padding:12px 16px}.pm-form-page{padding:4px 14px 24px}.pm-form-page-header h1{font-size:22px}.pm-form-page .pm-form{padding:16px}.pm-form-page .pm-dialog-actions{padding:12px}}
         @media(prefers-reduced-motion:reduce){.pm-table tbody tr{transition:none}}
       `}</style>
-      <main className="pm-wrap">
+      {dialog?.type !== 'form' && <main className="pm-wrap">
         <PageHeader title="Loan Product " description="Configure product terms, repayment rules, pricing, and sanction authority." marquee />
         <div className="pm-toolbar">
           <div className="pm-search-group">
@@ -611,53 +648,70 @@ export default function ProductManagementPage() {
             <button type="button" className="pm-btn" onClick={() => setCurrentPage((page) => page + 1)} disabled={listLoading || currentPage + 1 >= totalPages}>Next <ChevronRight size={15} /></button>
           </div>
         </section>
-      </main>
+      </main>}
 
       {dialog?.type === 'form' && (
-        <div className="pm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setDialog(null); }}>
-          <section className="pm-dialog" role="dialog" aria-modal="true" aria-labelledby="pm-dialog-title">
-            <header className="pm-dialog-head"><div><h2 id="pm-dialog-title">{dialog.product ? 'Edit loan product' : 'Create loan product'}</h2><p>Set product terms and approval rules. Required fields are marked with an asterisk.</p></div><button type="button" className="pm-close" onClick={() => setDialog(null)} disabled={saving} aria-label="Close form"><X size={18} /></button></header>
+        <main className="pm-form-page" aria-labelledby="pm-dialog-title">
+          <header className="pm-form-page-header">
+            <div>
+              <p className="pm-form-page-eyebrow">Product setup</p>
+              <h1 id="pm-dialog-title">{dialog.product ? 'Edit loan product' : 'Create a loan product'}</h1>
+              <p className="pm-form-page-description">Complete each section to define the product, repayment terms, interest rules, and sanction authorities. Required fields are marked with an asterisk.</p>
+            </div>
+            <button type="button" className="pm-btn" onClick={() => setDialog(null)} disabled={saving}><ChevronLeft size={16} /> Back to products</button>
+          </header>
+          <section className="pm-form-card">
             {status?.type === 'error' && <div className="pm-status error" role="alert">{status.text}</div>}
             <form className="pm-form" onSubmit={submit} noValidate>
-              <div className="pm-grid">
-                {fieldList.map(([field, label]) => {
-                  if (field === 'penaltyPercent' && !isYesValue(form.penalty)) return null;
-                  const choices = lookupOptions[field] || [];
-                  const isLookupField = Object.prototype.hasOwnProperty.call(lookupNamesByField, field);
-                  const isRequired = field !== 'penaltyPercent';
-                  const numeric = ['minTenure', 'maxTenure', 'minAmount', 'maxAmount', 'penaltyPercent', 'daysInYear'].includes(field);
-                  const longLabel = ['intBaseMethod', 'interestFrequency', 'calculationMode'].includes(field);
-                  return (
-                    <div className={`pm-field${longLabel ? ' pm-long-field' : ''}`} key={field}>
-                      <label htmlFor={`pm-${field}`}><span>{label}{isRequired && <> <em aria-hidden="true">*</em></>}</span></label>
-                      {isLookupField ? (
-                        <select id={`pm-${field}`} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} disabled={lookupLoading || choices.length === 0} aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined}>
-                          <option value="">Select {label.toLowerCase()}</option>
-                          {choices.map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
-                        </select>
-                      ) : ['minTenure', 'maxTenure'].includes(field) ? (
-                        <div className="pm-tenure-control">
-                          <input id={`pm-${field}`} name={field} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} type="number" min="1" max={String(form[`${field}Unit`]).toLowerCase().startsWith('year') ? '40' : '480'} step="1" inputMode="numeric" autoComplete="off" aria-required="true" aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
-                          <select id={`pm-${field}Unit`} aria-label={`${label} unit`} value={form[`${field}Unit`]} onChange={(event) => change(`${field}Unit`, event.target.value)} disabled={lookupLoading || lookupOptions[`${field}Unit`].length === 0} aria-required="true" aria-invalid={Boolean(errors[`${field}Unit`])} aria-describedby={errors[`${field}Unit`] ? `pm-${field}Unit-error` : undefined}>
-                            <option value="">Select unit</option>
-                            {lookupOptions[`${field}Unit`].map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
-                          </select>
-                        </div>
-                      ) : (
-                        <input id={`pm-${field}`} name={field} value={form[field]} onChange={(event) => change(field, event.target.value)} type={numeric ? 'number' : 'text'} min={field === 'daysInYear' ? '360' : numeric ? '0' : undefined} max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined} step={field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'} maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined} inputMode={numeric ? 'decimal' : undefined} autoComplete="off" aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
-                      )}
-                      {errors[field] && <small className="pm-field-error" id={`pm-${field}-error`}>{errors[field]}</small>}
-                      {['minTenure', 'maxTenure'].includes(field) && errors[`${field}Unit`] && <small className="pm-field-error" id={`pm-${field}Unit-error`}>{errors[`${field}Unit`]}</small>}
+              <div className="pm-form-sections">
+                {formSections.map((section, sectionIndex) => (
+                  <section className="pm-form-section" key={section.title}>
+                    <div className="pm-form-section-head">
+                      <span className="pm-form-section-number">{String(sectionIndex + 1).padStart(2, '0')}</span>
+                      <div><h3>{section.title}</h3><p>{section.description}</p></div>
                     </div>
-                  );
-                })}
+                    <div className="pm-form-section-grid">
+                      {fieldList.filter(([field]) => section.fields.includes(field)).map(([field, label]) => {
+                        if (field === 'penaltyPercent' && !isYesValue(form.penalty)) return null;
+                        const choices = lookupOptions[field] || [];
+                        const isLookupField = Object.prototype.hasOwnProperty.call(lookupNamesByField, field);
+                        const isRequired = field !== 'penaltyPercent';
+                        const numeric = ['minTenure', 'maxTenure', 'minAmount', 'maxAmount', 'penaltyPercent', 'daysInYear'].includes(field);
+                        const longLabel = ['intBaseMethod', 'interestFrequency', 'calculationMode'].includes(field);
+                        return (
+                          <div className={`pm-field${longLabel ? ' pm-long-field' : ''}`} key={field}>
+                            <label htmlFor={`pm-${field}`}><span>{label}{isRequired && <> <em aria-hidden="true">*</em></>}</span></label>
+                            {isLookupField ? (
+                              <select id={`pm-${field}`} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} disabled={lookupLoading || choices.length === 0} aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined}>
+                                <option value="">Select {label.toLowerCase()}</option>
+                                {choices.map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
+                              </select>
+                            ) : ['minTenure', 'maxTenure'].includes(field) ? (
+                              <div className="pm-tenure-control">
+                                <input id={`pm-${field}`} name={field} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} type="number" min="1" max={String(form[`${field}Unit`]).toLowerCase().startsWith('year') ? '40' : '480'} step="1" inputMode="numeric" autoComplete="off" aria-required="true" aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                                <select id={`pm-${field}Unit`} aria-label={`${label} unit`} value={form[`${field}Unit`]} onChange={(event) => change(`${field}Unit`, event.target.value)} disabled={lookupLoading || lookupOptions[`${field}Unit`].length === 0} aria-required="true" aria-invalid={Boolean(errors[`${field}Unit`])} aria-describedby={errors[`${field}Unit`] ? `pm-${field}Unit-error` : undefined}>
+                                  <option value="">Select unit</option>
+                                  {lookupOptions[`${field}Unit`].map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
+                                </select>
+                              </div>
+                            ) : (
+                              <input id={`pm-${field}`} name={field} value={form[field]} onChange={(event) => change(field, event.target.value)} type={numeric ? 'number' : 'text'} min={field === 'daysInYear' ? '360' : numeric ? '0' : undefined} max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined} step={field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'} maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined} inputMode={numeric ? 'decimal' : undefined} autoComplete="off" aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                            )}
+                            {errors[field] && <small className="pm-field-error" id={`pm-${field}-error`}>{errors[field]}</small>}
+                            {['minTenure', 'maxTenure'].includes(field) && errors[`${field}Unit`] && <small className="pm-field-error" id={`pm-${field}Unit-error`}>{errors[`${field}Unit`]}</small>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </section>
+                ))}
               </div>
               {lookupLoading && <div className="pm-status info" role="status">Loading dropdown values from lookups…</div>}
               {!lookupLoading && lookupError && <div className="pm-status error" role="alert">Unable to load lookup values: {lookupError}</div>}
               {!lookupLoading && !lookupError && missingLookupLabels.length > 0 && <div className="pm-status info" role="status">No active compatible lookup options are configured for: {missingLookupLabels.join(', ')}. Add the matching lookup types and valid sub-lookups to use these fields.</div>}
               <section className="pm-dop" aria-labelledby="pm-dop-title">
                 <div className="pm-dop-heading">
-                  <div><h3 id="pm-dop-title">Delegation of Power for Sanction</h3><p>Set increasing sanction limits and the approving authority for each limit.</p></div>
+                  <div className="pm-dop-title"><span className="pm-form-section-number">04</span><div><h3 id="pm-dop-title">Delegation of Power for Sanction</h3><p>Set increasing sanction limits and the approving authority for each limit.</p></div></div>
                   <button id="pm-addDelegationPower" className="pm-dop-add" type="button" onClick={addDelegationPower}><Plus size={15} /> Add authority</button>
                 </div>
                 <div className="pm-dop-table-wrap">
@@ -672,7 +726,10 @@ export default function ProductManagementPage() {
                             {errors[`delegation-${row.id}-limit`] && <small className="pm-field-error" id={`pm-delegation-${row.id}-limit-error`}>{errors[`delegation-${row.id}-limit`]}</small>}
                           </td>
                           <td data-label="Power / Approving Designation">
-                            <input id={`pm-delegation-${row.id}-power`} aria-label={`Approving designation, row ${index + 1}`} type="text" maxLength="100" value={row.power} onChange={(event) => changeDelegationPower(row.id, 'power', event.target.value)} aria-invalid={Boolean(errors[`delegation-${row.id}-power`])} aria-describedby={errors[`delegation-${row.id}-power`] ? `pm-delegation-${row.id}-power-error` : undefined} />
+                            <select id={`pm-delegation-${row.id}-power`} aria-label={`Approving designation, row ${index + 1}`} value={row.power} onChange={(event) => changeDelegationPower(row.id, 'power', event.target.value)} disabled={lookupLoading || lookupOptions.power.length === 0} aria-required="true" aria-invalid={Boolean(errors[`delegation-${row.id}-power`])} aria-describedby={errors[`delegation-${row.id}-power`] ? `pm-delegation-${row.id}-power-error` : undefined}>
+                              <option value="">Select designation</option>
+                              {lookupOptions.power.map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
+                            </select>
                             {errors[`delegation-${row.id}-power`] && <small className="pm-field-error" id={`pm-delegation-${row.id}-power-error`}>{errors[`delegation-${row.id}-power`]}</small>}
                           </td>
                           <td data-label="Actions"><button type="button" className="pm-dop-remove" onClick={() => removeDelegationPower(row.id)} aria-label={`Remove sanction authority row ${index + 1}`} title="Remove authority"><Trash2 size={15} /></button></td>
@@ -686,7 +743,7 @@ export default function ProductManagementPage() {
               <div className="pm-dialog-actions"><button className="pm-btn" type="button" onClick={() => setDialog(null)} disabled={saving}>Cancel</button><button className="pm-btn pm-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle className="pm-spin" size={15} /> : null}{saving ? 'Saving...' : dialog.product ? 'Save changes' : 'Create product'}</button></div>
             </form>
           </section>
-        </div>
+        </main>
       )}
 
       {dialog?.type === 'view' && (
