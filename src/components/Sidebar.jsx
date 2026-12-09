@@ -43,6 +43,11 @@ const NAV = [
         icon: UserPlus,
         href: "/customer_management",
       },
+      {
+        label: "Sanction",
+        icon: ShieldCheck,
+        href: "/sanction",
+      },
       { label: "Retail Loan Application", icon: FilePlus2, href: "/loan_application" },
       {
         label: "Gold Loan Application",
