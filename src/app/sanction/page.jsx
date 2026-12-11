@@ -193,30 +193,6 @@ export default function SanctionPage() {
           <FieldGrid fields={propertyFields.slice(8)} className="sanction-property-address-grid" />
         </Section>
 
-        <Section title="Co-Applicant / Guarantor Details" icon={Users} className="sanction-table-section">
-          <div className="sanction-table-scroll">
-            <table className="sanction-table sanction-coapplicant-table">
-              <thead>
-                <tr>
-                  {coApplicantColumns.map((column, index) => (
-                    <th scope="col" key={`${column}-${index}`}>{column}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {[1, 2, 3].map((row) => (
-                  <tr key={row}>
-                    <td>{row}</td>
-                    {coApplicantColumns.slice(1).map((column, index) => (
-                      <td key={`${column}-${index}`} />
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Section>
-
         <Section title="Document Management" icon={FileText} className="sanction-table-section">
           <div className="sanction-table-scroll">
             <table className="sanction-table sanction-document-table">

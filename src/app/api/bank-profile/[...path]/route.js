@@ -1,11 +1,14 @@
 function getAllowedUpstreamPath(path) {
+  const isBanksList = path.length === 2
+    && path[0] === "setup"
+    && path[1] === "banks";
   const isBankProfilePath = path.length === 4
     && path[0] === "setup"
     && path[1] === "banks"
     && path[2] === "code";
   const isOrganizationPath = path.length === 2 && path[0] === "organizations";
 
-  if (!isBankProfilePath && !isOrganizationPath) return null;
+  if (!isBanksList && !isBankProfilePath && !isOrganizationPath) return null;
   return path.map((segment) => encodeURIComponent(segment)).join("/");
 }
 

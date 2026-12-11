@@ -7,10 +7,12 @@ import {
   ChevronRight,
   Eye,
   Pencil,
+  Plus,
   Save,
   Search,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import AppShell from "../../components/AppShell";
 import {
   getBankBranches,
@@ -247,12 +249,21 @@ export default function BankBranchListPage() {
       <main className="lookup-page branch-list-page">
         <header className="lookup-heading">
           <h1>Branch list</h1>
-          <div className="lookup-summary">
-            <Building2 size={17} aria-hidden="true" />
-            <span>
-              <strong>{branches.length}</strong>{" "}
-              {branches.length === 1 ? "branch" : "branches"}
-            </span>
+          <div className="branch-list-heading-actions">
+            <div className="lookup-summary">
+              <Building2 size={17} aria-hidden="true" />
+              <span>
+                <strong>{branches.length}</strong>{" "}
+                {branches.length === 1 ? "branch" : "branches"}
+              </span>
+            </div>
+            <Link
+              className="lookup-button primary branch-add-button"
+              href="/bank_branch"
+            >
+              <Plus size={15} aria-hidden="true" />
+              Add bank branch
+            </Link>
           </div>
         </header>
 
