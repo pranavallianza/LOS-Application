@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowDown,
   ArrowUp,
   BarChart3,
   Check,
@@ -23,18 +22,12 @@ import {
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { api } from '../../services/api';
+import {
+  getDashboardSummary,
+  getLeadWorkflow,
+  getPortfolioByProduct,
+} from '../../services/dashboard';
 import { getCustomerName } from '../../components/GoldLoanApplication';
-
-const leadStatuses = [
-  'Entered',
-  'Verified',
-  'Customer Approval Pending',
-  'Customer Onboard Pending',
-  'Under Sanction',
-  'Loan Application Pending',
-  'Disbursal Pending',
-  'Disbursed',
-];
 
 const monthlyApplications = [
   { month: 'Jul', value: 120 },
@@ -44,66 +37,49 @@ const monthlyApplications = [
   { month: 'Nov', value: 210 },
   { month: 'Dec', value: 190 },
 ];
-const products = [
-  { name: 'Gold loan', share: 34, color: 'gold' },
-  { name: 'Home loan', share: 12, color: 'home' },
-  { name: 'Personal loan', share: 24, color: 'personal' },
-  { name: 'Vehicle loan', share: 8, color: 'vehicle' },
-  { name: 'Business loan', share: 18, color: 'business' },
-  { name: 'Education loan', share: 4, color: 'education' },
-];
+const productColors = ['gold', 'home', 'personal', 'vehicle', 'business', 'education'];
 
 const metrics = [
   {
     label: 'Total Applications',
-    value: '1,250',
-    change: '12%',
-    direction: 'up',
+    key: 'totalApplications',
     color: 'blue',
     action: 'View Loan Applications',
     Icon: FileText,
   },
   {
     label: 'Pending Applications',
-    value: '245',
-    change: '8%',
-    direction: 'up',
+    key: 'pendingApplications',
     color: 'orange',
     action: 'View Pending Cases',
     Icon: Clock3,
   },
   {
     label: 'Approved Loans',
-    value: '680',
-    change: '15%',
-    direction: 'up',
+    key: 'approvedLoans',
     color: 'green',
     action: 'View Approved Loans',
     Icon: Check,
   },
   {
     label: 'Rejected Loans',
-    value: '125',
-    change: '5%',
-    direction: 'down',
+    key: 'rejectedLoans',
     color: 'red',
     action: 'View Rejected Loans',
     Icon: X,
   },
   {
     label: 'Total Loan Amount',
-    value: '₹ 45.50 Cr',
-    change: '14%',
-    direction: 'up',
+    key: 'totalLoanAmount',
+    currency: true,
     color: 'purple',
     action: 'View Details',
     Icon: IndianRupee,
   },
   {
     label: 'Total Disbursed Amount',
-    value: '₹ 38.20 Cr',
-    change: '16%',
-    direction: 'up',
+    key: 'totalDisbursedAmount',
+    currency: true,
     color: 'teal',
     action: 'View Disbursement',
     Icon: Wallet,
@@ -142,12 +118,105 @@ function formatAmount(amount) {
   return typeof amount === 'string' ? amount.replace(/^INR\s*/i, '₹') : amount;
 }
 
+function formatMetricValue(value, currency = false) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return '—';
+  return currency
+    ? new Intl.NumberFormat('en-IN', {
+        style: 'currency',
+        currency: 'INR',
+        notation: 'compact',
+        maximumFractionDigits: 2,
+      }).format(number)
+    : new Intl.NumberFormat('en-IN').format(number);
+}
+
+function getCollection(data, keys) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== 'object') return [];
+  for (const key of keys) {
+    if (Array.isArray(data[key])) return data[key];
+    if (data[key] && typeof data[key] === 'object') {
+      for (const nestedKey of keys) {
+        if (Array.isArray(data[key][nestedKey])) return data[key][nestedKey];
+      }
+      return Object.entries(data[key]).map(([name, value]) => (
+        typeof value === 'object' && value !== null
+          ? { name, ...value }
+          : { name, share: value }
+      ));
+    }
+  }
+  return Object.entries(data)
+    .filter(([key, value]) => !['totalAmount', 'total_amount'].includes(key) && value !== null)
+    .map(([name, value]) => (
+      typeof value === 'object'
+        ? { name, ...value }
+        : { name, share: value }
+    ));
+}
+
+function getLeadStageName(stage) {
+  if (typeof stage === 'string' || typeof stage === 'number') return String(stage);
+  return (
+    stage?.statusName ||
+    stage?.leadStatusName ||
+    stage?.leadStatus ||
+    stage?.stageName ||
+    stage?.status ||
+    stage?.stage ||
+    stage?.name ||
+    stage?.label ||
+    ''
+  );
+}
+
+function getLeadStageCount(stage) {
+  const count = Number(
+    stage?.count ?? stage?.leadCount ?? stage?.totalLeads ?? stage?.applicationCount,
+  );
+  return Number.isFinite(count) ? count : null;
+}
+
+function getProductName(product) {
+  if (typeof product === 'string') return product;
+  return product?.productName || product?.product_name || product?.name || product?.label || '';
+}
+
+function getProductShare(product, totalAmount, portfolioData) {
+  const share = Number(
+    product?.share ??
+      product?.percentage ??
+      product?.percent ??
+      product?.portfolioPercentage ??
+      product?.portfolio_percentage,
+  );
+  if (Number.isFinite(share)) return Math.max(0, Math.min(100, share));
+
+  const amount = Number(
+    product?.amount ?? product?.totalAmount ?? product?.total_amount ?? product?.loanAmount,
+  );
+  const total = Number(totalAmount ?? portfolioData?.totalAmount ?? portfolioData?.total_amount);
+  return Number.isFinite(amount) && Number.isFinite(total) && total > 0
+    ? Math.max(0, Math.min(100, (amount / total) * 100))
+    : 0;
+}
+
+function getApiError(errors, key) {
+  return errors[key] || '';
+}
+
 export default function DashboardPage() {
   const [greeting, setGreeting] = useState('Good day');
   const [userName, setUserName] = useState('User');
   const [today, setToday] = useState('');
+  const [dashboardSummary, setDashboardSummary] = useState(null);
+  const [leadWorkflow, setLeadWorkflow] = useState(null);
+  const [portfolioData, setPortfolioData] = useState(null);
+  const [dashboardErrors, setDashboardErrors] = useState({});
 
   useEffect(() => {
+    let isMounted = true;
     const now = new Date();
     const storedAuthData = window.localStorage.getItem('authData');
 
@@ -169,9 +238,57 @@ export default function DashboardPage() {
         year: 'numeric',
       }),
     );
+
+    const loadDashboardData = async () => {
+      const results = await Promise.allSettled([
+        getDashboardSummary(),
+        getLeadWorkflow(),
+        getPortfolioByProduct(),
+      ]);
+
+      if (!isMounted) return;
+
+      const errors = {};
+      if (results[0].status === 'fulfilled') {
+        setDashboardSummary(results[0].value);
+      } else {
+        errors.summary = results[0].reason?.message || 'Unable to load dashboard summary.';
+      }
+      if (results[1].status === 'fulfilled') {
+        setLeadWorkflow(results[1].value);
+      } else {
+        errors.workflow = results[1].reason?.message || 'Unable to load lead workflow.';
+      }
+      if (results[2].status === 'fulfilled') {
+        setPortfolioData(results[2].value);
+      } else {
+        errors.portfolio = results[2].reason?.message || 'Unable to load portfolio by product.';
+      }
+      setDashboardErrors(errors);
+    };
+
+    loadDashboardData();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const recentApplications = api.applications.slice(0, 4);
+  const leadStages = getCollection(leadWorkflow, [
+    'stages',
+    'workflow',
+    'statuses',
+    'leadStatuses',
+    'leadWorkflow',
+    'leadStatusWorkflow',
+  ]);
+  const portfolioProducts = getCollection(portfolioData, [
+    'products',
+    'portfolio',
+    'items',
+    'portfolioByProduct',
+    'productPortfolio',
+  ]);
 
   return (
     <AppShell title="Overview">
@@ -194,7 +311,12 @@ export default function DashboardPage() {
         </header>
 
         <section className="dashboard-metrics" aria-label="Portfolio overview">
-          {metrics.map(({ label, value, change, direction, color, action, Icon }) => (
+          {getApiError(dashboardErrors, 'summary') && (
+            <p className="dashboard-api-error" role="alert">
+              {dashboardErrors.summary}
+            </p>
+          )}
+          {metrics.map(({ label, key, currency, color, action, Icon }) => (
             <article className={`dashboard-metric ${color}`} key={label}>
               <div className="metric-icon-row">
                 <span className="metric-icon">
@@ -203,11 +325,7 @@ export default function DashboardPage() {
                 <ChevronRight className="metric-chevron" size={14} aria-hidden="true" />
               </div>
               <p>{label}</p>
-              <strong>{value}</strong>
-              <span className={`metric-change ${direction}`}>
-                {direction === 'up' ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
-                {change} <span>vs last month</span>
-              </span>
+              <strong>{dashboardSummary ? formatMetricValue(dashboardSummary[key], currency) : '—'}</strong>
               <Link className="metric-action" href="/loan_application">
                 {action}
                 <ArrowUp className="metric-action-arrow" size={15} aria-hidden="true" />
@@ -224,16 +342,23 @@ export default function DashboardPage() {
                 Lead Status Workflow
               </h2>
               <span className="chart-period">
-                {leadStatuses.length} stages
+                {leadStages.length} stages
               </span>
             </div>
             <ol className="lead-status-stages" aria-label="Lead status workflow">
-              {leadStatuses.map((status, index) => (
-                <li className="lead-status-stage" key={status}>
+              {getApiError(dashboardErrors, 'workflow') ? (
+                <li className="dashboard-api-error" role="alert">{dashboardErrors.workflow}</li>
+              ) : leadStages.length ? leadStages.map((stage, index) => (
+                <li className="lead-status-stage" key={`${getLeadStageName(stage)}-${index}`}>
                   <span className="lead-stage-number">{index + 1}</span>
-                  <span>{status}</span>
+                  <span>{getLeadStageName(stage) || `Stage ${index + 1}`}</span>
+                  {getLeadStageCount(stage) !== null && (
+                    <strong>{new Intl.NumberFormat('en-IN').format(getLeadStageCount(stage))}</strong>
+                  )}
                 </li>
-              ))}
+              )) : (
+                <li>{leadWorkflow === null ? 'Loading lead workflow…' : 'No lead workflow data available.'}</li>
+              )}
             </ol>
           </article>
 
@@ -302,23 +427,31 @@ export default function DashboardPage() {
         <section className="dashboard-card portfolio-card">
           <div className="card-heading">
             <h2>Portfolio by product</h2>
-            <span className="sample-label">Sample data</span>
+            <span className="sample-label">Live data</span>
           </div>
           <div className="product-grid">
-            {products.map((product) => (
-              <div className="product-item" key={product.name}>
-                <div className="product-label">
-                  <span>{product.name}</span>
-                  <strong>{product.share}%</strong>
+            {getApiError(dashboardErrors, 'portfolio') ? (
+              <p className="dashboard-api-error" role="alert">{dashboardErrors.portfolio}</p>
+            ) : portfolioProducts.length ? portfolioProducts.map((product, index) => {
+              const share = getProductShare(product, portfolioData?.totalAmount, portfolioData);
+              const name = getProductName(product) || `Product ${index + 1}`;
+              return (
+                <div className="product-item" key={`${name}-${index}`}>
+                  <div className="product-label">
+                    <span>{name}</span>
+                    <strong>{share.toFixed(1)}%</strong>
+                  </div>
+                  <div className="product-track">
+                    <span
+                      className={`product-fill ${productColors[index % productColors.length]}`}
+                      style={{ width: `${share}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="product-track">
-                  <span
-                    className={`product-fill ${product.color}`}
-                    style={{ width: `${product.share}%` }}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            }) : (
+              <p>{portfolioData === null ? 'Loading portfolio…' : 'No portfolio data available.'}</p>
+            )}
           </div>
         </section>
 
@@ -437,6 +570,13 @@ export default function DashboardPage() {
           margin-bottom: 13px;
         }
 
+        .dashboard-api-error {
+          grid-column: 1 / -1;
+          margin: 0;
+          color: #b42318;
+          font-size: 11px;
+        }
+
         .dashboard-metric,
         .dashboard-card {
           border: 1px solid #dfe8e8;
@@ -513,26 +653,6 @@ export default function DashboardPage() {
           letter-spacing: -0.6px;
           line-height: 1.2;
           white-space: nowrap;
-        }
-
-        .metric-change {
-          display: flex;
-          align-items: center;
-          gap: 3px;
-          margin-top: 6px;
-          color: #10aa6b;
-          font-size: 9px;
-          font-weight: 700;
-          white-space: nowrap;
-        }
-
-        .metric-change.down {
-          color: #ec4b56;
-        }
-
-        .metric-change span {
-          color: #62738c;
-          font-weight: 500;
         }
 
         .metric-action {
