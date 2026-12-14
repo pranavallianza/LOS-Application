@@ -340,6 +340,13 @@ const leadManagementStyles = `
 .lm-export-dialog{width:min(100%,440px);padding:22px;border:1px solid #dfe8e6;border-radius:8px;background:#fff;box-shadow:0 18px 60px rgba(19,44,43,.24)}
 .lm-export-dialog h2{margin:0 0 6px;color:#193f42;font-size:18px}
 .lm-export-dialog>p{margin:0 0 18px;color:#748587;font-size:12px}
+.lm-verify-dialog{width:min(100%,420px);padding:22px;border:1px solid #dfe8e6;border-radius:8px;background:#fff;box-shadow:0 18px 60px rgba(19,44,43,.24)}
+.lm-verify-dialog h2{margin:0 0 6px;color:#193f42;font-size:18px}
+.lm-verify-dialog>p{margin:0 0 18px;color:#748587;font-size:12px}
+.lm-verify-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.lm-verify-actions button{min-height:36px;padding:0 12px;border:1px solid #d2dfdc;border-radius:5px;background:#fff;color:#52696b;font-size:11px;font-weight:700;cursor:pointer}
+.lm-verify-actions button:last-child{border-color:#177e7a;background:#177e7a;color:#fff}
+.lm-verify-actions button:disabled{cursor:not-allowed;opacity:.6}
 .lm-export-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .lm-export-option{display:grid;justify-items:start;gap:9px;min-height:105px;padding:14px;border:1px solid #d8e3e1;border-radius:6px;background:#fff;color:#315d5b;text-align:left;font:inherit;cursor:pointer}
 .lm-export-option:hover:not(:disabled),.lm-export-option.selected{border-color:#70aaa0;background:#f1f8f5}
@@ -414,6 +421,7 @@ export function LeadManagementPage({ corporate = false }) {
   const [isExporting, setIsExporting] = useState(false);
   const [selectedLead, setSelectedLead] = useState(null);
   const [editingLead, setEditingLead] = useState(null);
+  const [leadToVerify, setLeadToVerify] = useState(null);
   const [updatingLeadId, setUpdatingLeadId] = useState('');
   const [lookups, setLookups] = useState([]);
   const [lookupError, setLookupError] = useState('');
@@ -963,7 +971,7 @@ export function LeadManagementPage({ corporate = false }) {
                           <button
                             type="button"
                             className="lm-action lm-verify-action"
-                            onClick={() => handleVerifyLead(lead)}
+                            onClick={() => setLeadToVerify(lead)}
                             disabled={Boolean(updatingLeadId)}
                             aria-label={`Mark lead ${lead.id} as Verified`}
                             title="Mark as Verified"
@@ -997,6 +1005,40 @@ export function LeadManagementPage({ corporate = false }) {
             if (noticeTimerRef.current) window.clearTimeout(noticeTimerRef.current);
             setNotice(null);
           }}><X size={15} /></button>
+        </div>
+      ) : null}
+
+      {leadToVerify ? (
+        <div
+          className="lm-dialog-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !updatingLeadId) setLeadToVerify(null);
+          }}
+        >
+          <section
+            className="lm-verify-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="lm-verify-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <h2 id="lm-verify-title">Verify Lead</h2>
+            <p>Verify lead {leadToVerify.id}? Choosing Not Verify leaves its status unchanged.</p>
+            <div className="lm-verify-actions">
+              <button type="button" onClick={() => setLeadToVerify(null)} disabled={Boolean(updatingLeadId)}>Not Verify</button>
+              <button
+                type="button"
+                onClick={() => {
+                  const lead = leadToVerify;
+                  setLeadToVerify(null);
+                  if (lead) void handleVerifyLead(lead);
+                }}
+                disabled={Boolean(updatingLeadId)}
+              >
+                Verify Lead
+              </button>
+            </div>
+          </section>
         </div>
       ) : null}
 

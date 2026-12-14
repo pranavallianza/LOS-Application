@@ -35,14 +35,15 @@ function getAuthHeaders() {
   return headers;
 }
 
-async function getDashboardData(endpoint, fallbackMessage) {
+async function getApiData(path, fallbackMessage, params) {
   if (!API_BASE_URL) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
   try {
-    const response = await axios.get(`${API_BASE_URL}/api/dashboard/${endpoint}`, {
+    const response = await axios.get(`${API_BASE_URL}${path}`, {
       headers: getAuthHeaders(),
+      params,
     });
     const result = response.data;
 
@@ -66,6 +67,10 @@ async function getDashboardData(endpoint, fallbackMessage) {
   }
 }
 
+function getDashboardData(endpoint, fallbackMessage) {
+  return getApiData(`/api/dashboard/${endpoint}`, fallbackMessage);
+}
+
 export function getDashboardSummary() {
   return getDashboardData("summary", "Unable to load dashboard summary.");
 }
@@ -76,4 +81,48 @@ export function getLeadWorkflow() {
 
 export function getPortfolioByProduct() {
   return getDashboardData("portfolio-by-product", "Unable to load portfolio by product.");
+}
+
+export async function getRecentLeads() {
+  const result = await getApiData(
+    "/api/leads",
+    "Unable to load recent applications.",
+    { page: 0, size: 10, status: "", search: "" },
+  );
+  const items = Array.isArray(result)
+    ? result
+    : [result?.content, result?.items, result?.leads, result?.records, result?.data?.content]
+      .find(Array.isArray);
+
+  if (!items) {
+    throw new Error("The leads service returned an unsupported lead list.");
+  }
+
+  return items;
+}
+
+export async function getMonthlyApplications(period = "6") {
+  const normalizedPeriod = String(period);
+  if (!["6", "12", "yearly"].includes(normalizedPeriod)) {
+    throw new Error("Monthly applications period must be 6, 12, or yearly.");
+  }
+
+  const data = await getDashboardData(
+    `monthly-applications?period=${encodeURIComponent(normalizedPeriod)}`,
+    "Unable to load monthly applications.",
+  );
+  const isValidRecord = (record) => (
+    record
+    && typeof record === "object"
+    && Number.isFinite(record.year)
+    && Number.isFinite(record.count)
+    && record.count >= 0
+    && (normalizedPeriod === "yearly" || (typeof record.month === "string" && record.month.trim()))
+  );
+
+  if (!Array.isArray(data) || !data.every(isValidRecord)) {
+    throw new Error("The monthly applications service returned invalid data.");
+  }
+
+  return data;
 }

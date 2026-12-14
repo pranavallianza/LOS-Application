@@ -21,22 +21,15 @@ import {
   X,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
-import { api } from '../../services/api';
 import {
   getDashboardSummary,
   getLeadWorkflow,
+  getMonthlyApplications,
   getPortfolioByProduct,
+  getRecentLeads,
 } from '../../services/dashboard';
 import { getCustomerName } from '../../components/GoldLoanApplication';
 
-const monthlyApplications = [
-  { month: 'Jul', value: 120 },
-  { month: 'Aug', value: 145 },
-  { month: 'Sep', value: 170 },
-  { month: 'Oct', value: 155 },
-  { month: 'Nov', value: 210 },
-  { month: 'Dec', value: 190 },
-];
 const productColors = ['gold', 'home', 'personal', 'vehicle', 'business', 'education'];
 
 const metrics = [
@@ -116,6 +109,33 @@ function getDisplayName(authData) {
 
 function formatAmount(amount) {
   return typeof amount === 'string' ? amount.replace(/^INR\s*/i, '₹') : amount;
+}
+
+function getRecentLeadId(lead) {
+  return lead?.leadId || lead?.id || lead?._id || '—';
+}
+
+function getRecentLeadApplicantName(lead) {
+  return lead?.customerName || lead?.name || getCustomerName(lead);
+}
+
+function getRecentLeadLoanType(lead) {
+  return lead?.loanProductTypeName
+    || lead?.loanTypeName
+    || lead?.loanProductType
+    || lead?.loanType
+    || lead?.product
+    || lead?.productName
+    || '—';
+}
+
+function getRecentLeadAmount(lead) {
+  const amount = lead?.loanAmount ?? lead?.amount;
+  return amount === null || amount === undefined || amount === '' ? '—' : formatAmount(amount);
+}
+
+function getRecentLeadAppliedDate(lead) {
+  return lead?.applicationDate || lead?.appliedOn || lead?.leadDate || lead?.date || lead?.createdAt || '—';
 }
 
 function formatMetricValue(value, currency = false) {
@@ -214,6 +234,13 @@ export default function DashboardPage() {
   const [leadWorkflow, setLeadWorkflow] = useState(null);
   const [portfolioData, setPortfolioData] = useState(null);
   const [dashboardErrors, setDashboardErrors] = useState({});
+  const [monthlyPeriod, setMonthlyPeriod] = useState('6');
+  const [monthlyApplications, setMonthlyApplications] = useState(null);
+  const [isLoadingMonthlyApplications, setIsLoadingMonthlyApplications] = useState(true);
+  const [monthlyApplicationsError, setMonthlyApplicationsError] = useState('');
+  const [recentApplications, setRecentApplications] = useState([]);
+  const [isLoadingRecentApplications, setIsLoadingRecentApplications] = useState(true);
+  const [recentApplicationsError, setRecentApplicationsError] = useState('');
 
   useEffect(() => {
     let isMounted = true;
@@ -273,7 +300,55 @@ export default function DashboardPage() {
     };
   }, []);
 
-  const recentApplications = api.applications.slice(0, 4);
+  useEffect(() => {
+    let isCurrent = true;
+
+    getRecentLeads()
+      .then((items) => {
+        if (isCurrent) setRecentApplications(items);
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setRecentApplicationsError(
+            error instanceof Error ? error.message : 'Unable to load recent applications.',
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingRecentApplications(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+    setMonthlyApplications(null);
+    setMonthlyApplicationsError('');
+    setIsLoadingMonthlyApplications(true);
+
+    getMonthlyApplications(monthlyPeriod)
+      .then((data) => {
+        if (isCurrent) setMonthlyApplications(data);
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          setMonthlyApplicationsError(
+            error instanceof Error ? error.message : 'Unable to load monthly applications.',
+          );
+        }
+      })
+      .finally(() => {
+        if (isCurrent) setIsLoadingMonthlyApplications(false);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [monthlyPeriod]);
+
   const leadStages = getCollection(leadWorkflow, [
     'stages',
     'workflow',
@@ -289,6 +364,17 @@ export default function DashboardPage() {
     'portfolioByProduct',
     'productPortfolio',
   ]);
+  const maxMonthlyApplicationCount = Math.max(
+    0,
+    ...(monthlyApplications || []).map((item) => item.count),
+  );
+  const monthlyChartMax = Math.max(5, Math.ceil(maxMonthlyApplicationCount / 5) * 5);
+  const monthlyChartTicks = Array.from({ length: 6 }, (_, index) => (monthlyChartMax / 5) * index);
+  const periodLabel = monthlyPeriod === '6'
+    ? 'Last 6 Months'
+    : monthlyPeriod === '12'
+      ? 'Last 12 Months'
+      : 'Yearly';
 
   return (
     <AppShell title="Overview">
@@ -368,59 +454,78 @@ export default function DashboardPage() {
                 <TrendingUp size={17} aria-hidden="true" />
                 Monthly Loan Applications
               </h2>
-              <span className="chart-period">
-                Last 6 Months
+              <label className="chart-period">
+                <select
+                  aria-label="Monthly application period"
+                  value={monthlyPeriod}
+                  onChange={(event) => setMonthlyPeriod(event.target.value)}
+                >
+                  <option value="6">Last 6 Months</option>
+                  <option value="12">Last 12 Months</option>
+                  <option value="yearly">Yearly</option>
+                </select>
                 <ChevronDown size={13} aria-hidden="true" />
-              </span>
+              </label>
             </div>
-            <svg
-              className="monthly-chart"
-              viewBox="0 0 600 170"
-              role="img"
-              aria-label="Monthly loan applications for the last six months"
-            >
-              <defs>
-                <linearGradient id="monthlyApplicationsGradient" x1="0" x2="0" y1="0" y2="1">
-                  <stop offset="0%" stopColor="#4598ff" />
-                  <stop offset="100%" stopColor="#1762cf" />
-                </linearGradient>
-              </defs>
-              {[0, 50, 100, 150, 200, 250].map((tick) => {
-                const y = 132 - (tick / 250) * 112;
-                return (
-                  <g key={tick}>
-                    <line className="chart-gridline" x1="45" y1={y} x2="590" y2={y} />
-                    <text className="chart-axis-label" x="37" y={y + 3} textAnchor="end">
-                      {tick}
-                    </text>
-                  </g>
-                );
-              })}
-              {monthlyApplications.map((item, index) => {
-                const barHeight = (item.value / 250) * 112;
-                const x = 46 + index * 90 + 28;
-                const y = 132 - barHeight;
+            {isLoadingMonthlyApplications ? (
+              <p className="monthly-chart-message" role="status">Loading monthly applications...</p>
+            ) : monthlyApplicationsError ? (
+              <p className="dashboard-api-error monthly-chart-message" role="alert">{monthlyApplicationsError}</p>
+            ) : monthlyApplications?.length ? (
+              <svg
+                className="monthly-chart"
+                viewBox="0 0 600 170"
+                role="img"
+                aria-label={`Loan applications: ${periodLabel.toLowerCase()}`}
+              >
+                <defs>
+                  <linearGradient id="monthlyApplicationsGradient" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stopColor="#4598ff" />
+                    <stop offset="100%" stopColor="#1762cf" />
+                  </linearGradient>
+                </defs>
+                {monthlyChartTicks.map((tick) => {
+                  const y = 132 - (tick / monthlyChartMax) * 112;
+                  return (
+                    <g key={tick}>
+                      <line className="chart-gridline" x1="45" y1={y} x2="590" y2={y} />
+                      <text className="chart-axis-label" x="37" y={y + 3} textAnchor="end">
+                        {new Intl.NumberFormat('en-IN').format(tick)}
+                      </text>
+                    </g>
+                  );
+                })}
+                {monthlyApplications.map((item, index) => {
+                  const barHeight = (item.count / monthlyChartMax) * 112;
+                  const segmentWidth = 545 / monthlyApplications.length;
+                  const barWidth = Math.min(34, segmentWidth * 0.68);
+                  const x = 45 + index * segmentWidth + (segmentWidth - barWidth) / 2;
+                  const y = 132 - barHeight;
+                  const label = item.month ? item.month.slice(0, 3) : String(item.year);
 
-                return (
-                  <g key={item.month}>
-                    <text className="chart-bar-value" x={x + 17} y={y - 5} textAnchor="middle">
-                      {item.value}
-                    </text>
-                    <rect
-                      x={x}
-                      y={y}
-                      width="34"
-                      height={barHeight}
-                      rx="4"
-                      fill="url(#monthlyApplicationsGradient)"
-                    />
-                    <text className="chart-month-label" x={x + 17} y="153" textAnchor="middle">
-                      {item.month}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+                  return (
+                    <g key={`${item.year}-${item.month || 'year'}-${index}`}>
+                      <text className="chart-bar-value" x={x + barWidth / 2} y={y - 5} textAnchor="middle">
+                        {new Intl.NumberFormat('en-IN').format(item.count)}
+                      </text>
+                      <rect
+                        x={x}
+                        y={y}
+                        width={barWidth}
+                        height={barHeight}
+                        rx="4"
+                        fill="url(#monthlyApplicationsGradient)"
+                      />
+                      <text className="chart-month-label" x={x + barWidth / 2} y="153" textAnchor="middle">
+                        {label}
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
+            ) : (
+              <p className="monthly-chart-message">No monthly application data available.</p>
+            )}
           </article>
         </section>
 
@@ -467,7 +572,7 @@ export default function DashboardPage() {
               <table className="recent-table">
                 <thead>
                   <tr>
-                    <th>Application ID</th>
+                    <th>Lead ID</th>
                     <th>Applicant Name</th>
                     <th>Loan Type</th>
                     <th>Amount</th>
@@ -476,22 +581,31 @@ export default function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {recentApplications.map((application) => (
-                    <tr key={application.id}>
-                      <td><strong className="application-id">{application.id}</strong></td>
-                      <td>{getCustomerName(application)}</td>
-                      <td>{application.product}</td>
-                      <td className="application-amount">{formatAmount(application.amount)}</td>
-                      <td>
-                        <span className={`application-status ${application.status.toLowerCase().replace(/ /g, '-')}`}>
-                          {application.status}
-                        </span>
-                      </td>
-                      <td className="updated-time">
-                        {application.applicationDate || application.updated}
-                      </td>
-                    </tr>
-                  ))}
+                  {isLoadingRecentApplications ? (
+                    <tr><td colSpan={6}>Loading recent applications...</td></tr>
+                  ) : recentApplicationsError ? (
+                    <tr><td className="dashboard-api-error" colSpan={6} role="alert">{recentApplicationsError}</td></tr>
+                  ) : recentApplications.length ? recentApplications.map((application, index) => {
+                    const status = application.leadStatus || application.status || '';
+                    return (
+                      <tr key={getRecentLeadId(application) || index}>
+                        <td><strong className="application-id">{getRecentLeadId(application)}</strong></td>
+                        <td>{getRecentLeadApplicantName(application)}</td>
+                        <td>{getRecentLeadLoanType(application)}</td>
+                        <td className="application-amount">{getRecentLeadAmount(application)}</td>
+                        <td>
+                          {status ? (
+                            <span className={`application-status ${String(status).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}>
+                              {status}
+                            </span>
+                          ) : '—'}
+                        </td>
+                        <td className="updated-time">{getRecentLeadAppliedDate(application)}</td>
+                      </tr>
+                    );
+                  }) : (
+                    <tr><td colSpan={6}>No recent applications available.</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -739,6 +853,15 @@ export default function DashboardPage() {
           white-space: nowrap;
         }
 
+        .chart-period select {
+          appearance: none;
+          border: 0;
+          background: transparent;
+          color: inherit;
+          font: inherit;
+          cursor: pointer;
+        }
+
         .sample-label {
           color: #899b97;
           font-size: 10px;
@@ -788,6 +911,16 @@ export default function DashboardPage() {
           width: 100%;
           height: 145px;
           overflow: visible;
+        }
+
+        .monthly-chart-message {
+          display: grid;
+          min-height: 145px;
+          place-items: center;
+          margin: 0;
+          color: #718284;
+          font-size: 11px;
+          text-align: center;
         }
 
         .chart-gridline {
@@ -868,7 +1001,7 @@ export default function DashboardPage() {
 
         .dashboard-bottom-grid {
           display: grid;
-          grid-template-columns: minmax(0, 1.3fr) minmax(300px, 0.9fr);
+          grid-template-columns: minmax(0, 1.8fr) minmax(240px, 0.7fr);
           gap: 12px;
           align-items: stretch;
           margin-bottom: 13px;
@@ -909,7 +1042,7 @@ export default function DashboardPage() {
 
         .quick-action-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: minmax(0, 1fr);
           gap: 8px;
         }
 
@@ -1112,7 +1245,7 @@ export default function DashboardPage() {
           }
 
           .dashboard-bottom-grid {
-            grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+            grid-template-columns: minmax(0, 1.5fr) minmax(240px, 0.65fr);
           }
         }
 
@@ -1153,10 +1286,6 @@ export default function DashboardPage() {
 
           .dashboard-bottom-grid {
             grid-template-columns: 1fr;
-          }
-
-          .quick-action-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
 
           .product-grid {
