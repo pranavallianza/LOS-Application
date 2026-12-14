@@ -1,9 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Check, RotateCcw, Save } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, Check, RotateCcw, Save } from "lucide-react";
+import Link from "next/link";
 import AppShell from "../../components/AppShell";
 import { createBankBranch } from "../../services/bank_branch";
+import { getLoggedInBankName } from "../../services/bankProfile";
 
 const initialForm = {
   bankName: "",
@@ -153,8 +155,18 @@ function Field({
   type = "text",
   maxLength,
   inputMode,
+  readOnly = false,
+  placeholder,
+  hint,
 }) {
   const errorId = `branch-${name}-error`;
+  const hintId = `branch-${name}-hint`;
+  const describedBy = [
+    hint ? hintId : null,
+    errors[name] ? errorId : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <label className="bank-branch-field" htmlFor={`branch-${name}`}>
       <span>
@@ -170,9 +182,16 @@ function Field({
         required={required}
         maxLength={maxLength}
         inputMode={inputMode}
+        readOnly={readOnly}
+        placeholder={placeholder}
         aria-invalid={Boolean(errors[name])}
-        aria-describedby={errors[name] ? errorId : undefined}
+        aria-describedby={describedBy || undefined}
       />
+      {hint && (
+        <small id={hintId} className="bank-branch-field-hint">
+          {hint}
+        </small>
+      )}
       {errors[name] && <small id={errorId}>{errors[name]}</small>}
     </label>
   );
@@ -180,10 +199,43 @@ function Field({
 
 export default function BankBranchPage() {
   const [form, setForm] = useState(initialForm);
+  const [currentBankName, setCurrentBankName] = useState("");
+  const [isLoadingBankName, setIsLoadingBankName] = useState(true);
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [requestError, setRequestError] = useState("");
+  const [bankNameError, setBankNameError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadBankName() {
+      try {
+        const bankName = await getLoggedInBankName();
+        if (!active) return;
+
+        setCurrentBankName(bankName);
+        setForm((current) => ({ ...current, bankName }));
+        setErrors((current) => ({ ...current, bankName: "" }));
+      } catch (error) {
+        if (active) {
+          setBankNameError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load the bank name.",
+          );
+        }
+      } finally {
+        if (active) setIsLoadingBankName(false);
+      }
+    }
+
+    loadBankName();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function updateField(event) {
     const { name } = event.target;
@@ -200,7 +252,7 @@ export default function BankBranchPage() {
   }
 
   function resetForm() {
-    setForm(initialForm);
+    setForm({ ...initialForm, bankName: currentBankName });
     setErrors({});
     setNotice("");
     setRequestError("");
@@ -232,13 +284,18 @@ export default function BankBranchPage() {
       <div className="bank-branch-page">
         <header className="bank-branch-heading">
           <div>
+            <p className="bank-branch-eyebrow">Branch management</p>
             <h1>Bank Branch Master</h1>
             <span>Manage branch information, registered address, and contact details.</span>
           </div>
+          <Link className="bank-branch-back" href="/bank_branch_list">
+            <ArrowLeft size={16} aria-hidden="true" />
+            Back to branch list
+          </Link>
         </header>
-        {requestError && (
+        {(bankNameError || requestError) && (
           <p className="bank-branch-alert" role="alert">
-            {requestError}
+            {bankNameError || requestError}
           </p>
         )}
         {notice && (
@@ -263,6 +320,11 @@ export default function BankBranchPage() {
                 form={form}
                 errors={errors}
                 onChange={updateField}
+                readOnly
+                placeholder={
+                  isLoadingBankName ? "Loading bank name..." : ""
+                }
+                hint="Filled from your signed-in bank setup."
                 required
                 maxLength={120}
               />
@@ -476,10 +538,14 @@ export default function BankBranchPage() {
             <button
               className="bank-branch-submit"
               type="submit"
-              disabled={submitting}
+              disabled={submitting || isLoadingBankName || !currentBankName}
             >
               <Save size={16} />
-              {submitting ? "Submitting..." : "Submit"}
+              {submitting
+                ? "Submitting..."
+                : isLoadingBankName
+                  ? "Loading..."
+                  : "Submit"}
             </button>
           </footer>
         </form>

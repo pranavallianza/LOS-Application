@@ -3069,9 +3069,9 @@ td strong {
 .bank-branch-page {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1440px;
+  max-width: 1280px;
   margin: 0 auto;
-  padding: 0 32px 40px;
+  padding: 8px 32px 40px;
   color: #1d3b48;
 }
 @media (min-width: 1200px) {
@@ -3110,81 +3110,108 @@ td strong {
 .bank-branch-heading {
   display: flex;
   justify-content: space-between;
-  align-items: end;
+  align-items: center;
+  gap: 20px;
   width: min(100%, 1320px);
-  margin: 0 auto 20px;
+  margin: 0 auto 24px;
 }
 .bank-branch-eyebrow {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
   color: #177e7a;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.13em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 .bank-branch-heading h1 {
   margin: 0;
-  color: #1d3b48;
-  font: 700 25px Manrope;
-  letter-spacing: -0.4px;
+  color: #163d45;
+  font: 700 28px/1.2 Manrope, sans-serif;
+  letter-spacing: -0.6px;
 }
 .bank-branch-heading span {
   display: block;
-  margin-top: 5px;
+  margin-top: 8px;
   color: #71858b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.bank-branch-back {
+  display: inline-flex;
+  min-height: 40px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #d5e3e3;
+  border-radius: 9px;
+  background: #fff;
+  padding: 0 14px;
+  color: #31555c;
   font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: border-color 0.18s, background-color 0.18s, color 0.18s;
+}
+.bank-branch-back:hover {
+  border-color: #9dc8c2;
+  background: #f3faf8;
+  color: #176760;
 }
 .bank-branch-card {
   box-sizing: border-box;
   width: min(100%, 1320px);
   margin: 0 auto;
   overflow: hidden;
-  border: 1px solid #dfe9eb;
-  border-radius: 10px;
+  border: 1px solid #e0e9e9;
+  border-radius: 14px;
   background: #fff;
-  box-shadow: 0 8px 24px rgba(17, 36, 44, 0.05);
+  box-shadow: 0 12px 36px rgba(17, 54, 60, 0.07);
 }
 .bank-branch-section {
-  padding: 24px 30px 28px;
-  border-bottom: 1px solid #edf1f3;
+  padding: 28px 32px 32px;
+  border-bottom: 1px solid #edf2f2;
 }
 .bank-branch-section-title {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  margin-bottom: 20px;
+  gap: 14px;
+  margin-bottom: 24px;
 }
 .bank-branch-section-title > span {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: #e7f3f0;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: #eaf5f2;
   color: #177e7a;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 .bank-branch-section-title h2 {
-  margin: 1px 0 4px;
-  color: #244b54;
-  font-size: 18px;
+  margin: 1px 0 5px;
+  color: #214750;
+  font-size: 16px;
+  font-weight: 700;
 }
 .bank-branch-section-title p {
   margin: 0;
-  color: #819196;
+  color: #7b8d91;
   font-size: 12px;
+  line-height: 1.5;
 }
 .bank-branch-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px 22px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 22px;
 }
 .bank-branch-field {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
   color: #304b59;
   font-size: 12px;
   font-weight: 700;
@@ -3197,28 +3224,40 @@ td strong {
   font-style: normal;
 }
 .bank-branch-field input {
+  box-sizing: border-box;
   width: 100%;
-  height: 42px;
-  border: 1px solid #D5E5DC;
-  border-radius: 6px;
-  background: transparent;
-  padding: 0 11px;
+  height: 44px;
+  border: 1px solid #d7e3e4;
+  border-radius: 8px;
+  background: #fbfdfd;
+  padding: 0 12px;
   color: #1f3545;
   outline: none;
+  transition: border-color 0.18s, box-shadow 0.18s, background-color 0.18s;
 }
 .bank-branch-field input:focus {
   border-color: #177e7a;
-  box-shadow: none;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(23, 126, 122, 0.12);
+}
+.bank-branch-field input[readonly] {
+  border-color: #dce9e6;
+  background: #f1f8f6;
+  color: #42645f;
+  cursor: default;
 }
 .bank-branch-field input[aria-invalid="true"] {
   border-color: #cf6262;
-  background: transparent;
+  background: #fffafa;
 }
 .bank-branch-field small {
   color: #c62828;
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
+}
+.bank-branch-field .bank-branch-field-hint {
+  color: #7b8d91;
 }
 .bank-branch-time-field {
   min-width: 0;
@@ -3245,19 +3284,21 @@ td strong {
   font-weight: 500;
 }
 .bank-branch-time-controls input {
+  box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 42px;
-  border: 1px solid #D5E5DC;
-  border-radius: 6px;
-  background: transparent;
-  padding: 0 8px;
+  height: 44px;
+  border: 1px solid #d7e3e4;
+  border-radius: 8px;
+  background: #fbfdfd;
+  padding: 0 10px;
   color: #1f3545;
   outline: none;
 }
 .bank-branch-time-controls input:focus {
   border-color: #177e7a;
-  box-shadow: none;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(23, 126, 122, 0.12);
 }
 .bank-branch-time-separator {
   align-self: end;
@@ -3352,30 +3393,41 @@ td strong {
 .bank-branch-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 18px 26px;
-  background: #fbfcfc;
+  gap: 12px;
+  padding: 20px 32px;
+  border-top: 1px solid #edf2f2;
+  background: #fbfdfd;
 }
 .bank-branch-actions button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 40px;
+  gap: 8px;
+  min-height: 42px;
   padding: 0 18px;
-  border-radius: 6px;
-  font-size: 13px;
+  border-radius: 8px;
+  font-size: 12px;
   font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.18s, border-color 0.18s, transform 0.18s;
 }
 .bank-branch-reset {
   border: 1px solid #d6e1e3 !important;
   color: #49636c !important;
   background: #fff !important;
 }
+.bank-branch-reset:hover {
+  border-color: #b7c9cb !important;
+  background: #f6f9f9 !important;
+}
 .bank-branch-submit {
   border: 1px solid #177e7a !important;
   background: #177e7a !important;
   color: #fff !important;
+}
+.bank-branch-submit:hover:not(:disabled) {
+  border-color: #126a65 !important;
+  background: #126a65 !important;
 }
 .bank-branch-actions button:disabled {
   cursor: wait;
@@ -3421,19 +3473,22 @@ td strong {
   }
   .bank-branch-heading {
     align-items: flex-start;
+    flex-direction: column;
+    gap: 15px;
+    margin-bottom: 18px;
   }
   .bank-branch-section {
-    padding: 18px 16px 20px;
+    padding: 22px 18px 24px;
   }
   .bank-branch-grid {
     grid-template-columns: 1fr;
     gap: 13px;
   }
   .bank-branch-heading h1 {
-    font-size: 25px;
+    font-size: 24px;
   }
   .bank-branch-actions {
-    padding: 15px 16px;
+    padding: 16px 18px;
   }
   .bank-branch-actions button {
     flex: 1;
