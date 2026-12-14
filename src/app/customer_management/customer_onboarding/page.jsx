@@ -828,6 +828,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
     required('title', values.title, 'Title is required.');
     required('fullName', values.fullName, 'First name is required.');
     required('lastName', values.lastName, 'Last name is required.');
+    required('kycStatus', values.kycStatus, 'KYC Status is required.');
     [
       ['fullName', values.fullName, 'First name'],
       ['middleName', values.middleName, 'Middle name'],
@@ -1100,6 +1101,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       'Select an income tax filer status.'
     );
     required('bankName', values.bankName, 'Bank name is required.');
+    required('bankAccountType', values.bankAccountType, 'Account type is required.');
     if (values.bankName && (!LETTERS_AND_COMMON_PUNCTUATION_REGEX.test(values.bankName.trim()) || values.bankName.trim().length < 3 || values.bankName.length > NAME_MAX_LENGTH)) {
       errors.bankName = INVALID_NAME_MESSAGE;
     }
@@ -2576,7 +2578,7 @@ export default function LoanApplicationPage() {
                 />
 
                 <Field
-                  label="KYC Status"
+                  label="KYC Status *"
                   value={form.kycStatus}
                   onChange={(value) => updateField('kycStatus', value)}
                 />
@@ -3136,11 +3138,12 @@ export default function LoanApplicationPage() {
                     error={currentStepErrors.bankAccountNo}
                   />
                   <SelectField
-                    label="A/C Type"
+                    label="A/C Type *"
                     value={form.bankAccountType}
                     onChange={(value) => updateField('bankAccountType', value)}
                     options={getLookupOptions(lookupTypes, 'Bank Account Type')}
                     placeholder={getLookupPlaceholder(lookupTypes, 'Bank Account Type')}
+                    error={currentStepErrors.bankAccountType}
                   />
                   <SelectField
                     label="A/C Status"

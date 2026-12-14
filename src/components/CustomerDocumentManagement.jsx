@@ -29,7 +29,7 @@ const ACCEPTED_FILES = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/pn
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const styles = `
-  .customer-documents-page{min-height:100vh;padding:30px 22px 48px;background:#f4f7f8;color:#17333d;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  .customer-documents-page{min-height:100vh;padding:30px 22px 48px;background:#f4f7f8;color:#17333d;font-family:"DM Sans",sans-serif}
   .customer-documents-shell{width:min(1200px,100%);margin:0 auto}
   .customer-documents-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:22px}
   .customer-documents-eyebrow{display:flex;align-items:center;gap:7px;margin:0 0 7px;color:#42706e;font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
@@ -40,14 +40,19 @@ const styles = `
   .customer-documents-search{padding:18px 20px;margin-bottom:16px}
   .customer-documents-card-title{margin:0;color:#1b3d45;font-size:14px;font-weight:750}
   .customer-documents-card-copy{margin:5px 0 0;color:#778a90;font-size:11px;line-height:1.5}
-  .customer-documents-search-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;margin-top:14px}
+  .customer-documents-search-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:10px;width:100%;max-width:560px;margin-top:14px}
+  .customer-documents-search-input-wrap{position:relative}
+  .customer-documents-search-code-input{padding-right:40px}
+  .customer-documents-search-clear{position:absolute;top:50%;right:6px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:5px;background:transparent;color:#71858a;cursor:pointer;transform:translateY(-50%)}
+  .customer-documents-search-clear:hover:not(:disabled){background:#edf5f4;color:#147c75}
+  .customer-documents-search-clear:disabled{cursor:not-allowed;opacity:.55}
   .customer-documents-field{display:grid;gap:6px;min-width:0}
   .customer-documents-field label{color:#415e64;font-size:11px;font-weight:700}
   .customer-documents-input,.customer-documents-select,.customer-documents-textarea{box-sizing:border-box;width:100%;min-height:40px;padding:9px 11px;border:1px solid #d5e0e1;border-radius:7px;background:#fff;color:#203e45;font:inherit;font-size:12px;outline:none;transition:border-color .15s,box-shadow .15s}
   .customer-documents-input:focus,.customer-documents-select:focus,.customer-documents-textarea:focus{border-color:#168078;box-shadow:0 0 0 3px rgba(22,128,120,.1)}
   .customer-documents-input::placeholder,.customer-documents-textarea::placeholder{color:#94a3a6}
   .customer-documents-textarea{min-height:40px;resize:vertical}
-  .customer-documents-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:39px;padding:0 14px;border:1px solid #147c75;border-radius:7px;background:#147c75;color:#fff;font:inherit;font-size:11px;font-weight:750;cursor:pointer;transition:background .15s,border-color .15s}
+  .customer-documents-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;min-height:40px;align-self:end;padding:0 14px;border:1px solid #147c75;border-radius:7px;background:#147c75;color:#fff;font:inherit;font-size:11px;font-weight:750;cursor:pointer;transition:background .15s,border-color .15s}
   .customer-documents-button:hover:not(:disabled){border-color:#0f6963;background:#0f6963}
   .customer-documents-button:disabled{opacity:.55;cursor:not-allowed}
   .customer-documents-button.secondary{border-color:#d5e1e1;background:#fff;color:#3b5e63}
@@ -107,7 +112,7 @@ const styles = `
   .customer-documents-spin{animation:customer-documents-spin 1s linear infinite}
   @keyframes customer-documents-spin{to{transform:rotate(360deg)}}
   @media(max-width:900px){.customer-documents-upload-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-documents-upload-grid .customer-documents-submit{grid-column:span 2}}
-  @media(max-width:640px){.customer-documents-page{padding:22px 12px 35px}.customer-documents-header{flex-direction:column}.customer-documents-search,.customer-documents-upload{padding:15px}.customer-documents-search-form{grid-template-columns:1fr}.customer-documents-summary{gap:7px}.customer-documents-stat{gap:8px;padding:11px 9px}.customer-documents-stat-icon{flex-basis:29px;width:29px;height:29px}.customer-documents-stat-value{font-size:17px}.customer-documents-upload-grid{grid-template-columns:1fr}.customer-documents-upload-grid .customer-documents-submit{grid-column:auto}.customer-documents-list-head{align-items:flex-start;flex-direction:column}.customer-documents-filter{width:100%}.customer-documents-upload-foot{align-items:flex-start;flex-direction:column}}
+  @media(max-width:640px){.customer-documents-page{padding:22px 12px 35px}.customer-documents-header{flex-direction:column}.customer-documents-search,.customer-documents-upload{padding:15px}.customer-documents-search-form{grid-template-columns:1fr;max-width:none}.customer-documents-search-form .customer-documents-button{justify-self:start}.customer-documents-summary{gap:7px}.customer-documents-stat{gap:8px;padding:11px 9px}.customer-documents-stat-icon{flex-basis:29px;width:29px;height:29px}.customer-documents-stat-value{font-size:17px}.customer-documents-upload-grid{grid-template-columns:1fr}.customer-documents-upload-grid .customer-documents-submit{grid-column:auto}.customer-documents-list-head{align-items:flex-start;flex-direction:column}.customer-documents-filter{width:100%}.customer-documents-upload-foot{align-items:flex-start;flex-direction:column}}
 `;
 
 function firstValue(...values) {
@@ -261,6 +266,16 @@ export default function CustomerDocumentManagement() {
     } finally {
       setSearchLoading(false);
     }
+  }
+
+  function handleClearSearch() {
+    setCustomerCodeInput("");
+    setLoadedCustomerCode("");
+    setDocuments([]);
+    setDocumentFilter("");
+    setError("");
+    setNotice("");
+    setPreviewDocument(null);
   }
 
   async function runDocumentMutation(successMessage, request) {
@@ -441,15 +456,29 @@ export default function CustomerDocumentManagement() {
             <form className="customer-documents-search-form" onSubmit={handleSearch}>
               <div className="customer-documents-field">
                 <label htmlFor="customer-document-code">Customer code</label>
-                <input
-                  id="customer-document-code"
-                  className="customer-documents-input"
-                  value={customerCodeInput}
-                  onChange={(event) => setCustomerCodeInput(event.target.value)}
-                  placeholder="Enter customer code"
-                  autoComplete="off"
-                  required
-                />
+                <div className="customer-documents-search-input-wrap">
+                  <input
+                    id="customer-document-code"
+                    className="customer-documents-input customer-documents-search-code-input"
+                    value={customerCodeInput}
+                    onChange={(event) => setCustomerCodeInput(event.target.value)}
+                    placeholder="Enter customer code"
+                    autoComplete="off"
+                    required
+                  />
+                  {customerCodeInput && (
+                    <button
+                      className="customer-documents-search-clear"
+                      type="button"
+                      onClick={handleClearSearch}
+                      aria-label="Clear customer document search"
+                      title="Clear search"
+                      disabled={searchLoading || saving}
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 className="customer-documents-button"

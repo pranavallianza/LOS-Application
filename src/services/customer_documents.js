@@ -1,6 +1,6 @@
 import axios from "axios";
 
-const CUSTOMER_DOCUMENTS_API = "/api/customer-proxy/customers";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024;
 const ALLOWED_DOCUMENT_TYPES = new Set([
   "application/pdf",
@@ -39,11 +39,15 @@ function getAuthHeaders() {
 }
 
 function getCustomerDocumentsUrl(customerCode) {
+  if (!API_BASE_URL) {
+    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+  }
+
   if (typeof customerCode !== "string" || !customerCode.trim()) {
     throw new Error("Enter a customer code to continue.");
   }
 
-  return `${CUSTOMER_DOCUMENTS_API}/${encodeURIComponent(customerCode.trim())}/documents`;
+  return `${API_BASE_URL}/api/customers/${encodeURIComponent(customerCode.trim())}/documents`;
 }
 
 function getDocumentUrl(customerCode, documentId, action = "") {

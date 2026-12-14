@@ -2337,7 +2337,24 @@ export default function RetailLoanApplicationForm({
                   </div>
                   <div className="retail-grid borrower-details-grid">
                     <div className="customer-id-search-pair borrower-customer-id-row">
-                      {input('Customer ID', 'customerId', { required: true, placeholder: 'Enter customer ID' })}
+                      <div className="customer-id-input-wrap">
+                        {input('Customer ID', 'customerId', {
+                          required: true,
+                          placeholder: 'Enter customer ID',
+                          className: 'customer-id-clear-field',
+                        })}
+                        {!readOnly && String(form.customerId ?? '').trim() && (
+                          <button
+                            type="button"
+                            className="customer-id-clear-trigger"
+                            aria-label="Clear customer ID"
+                            title="Clear customer ID"
+                            onClick={() => updateField('customerId', '')}
+                          >
+                            <X size={15} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
                       <button
                         type="button"
                         className="customer-picker-trigger"
@@ -3381,9 +3398,18 @@ export default function RetailLoanApplicationForm({
         .customer-id-search-pair {
           display: grid;
           grid-template-columns: minmax(0, 1fr) 40px;
-          align-items: end;
+          align-items: start;
           gap: 8px;
           min-width: 0;
+        }
+
+        .customer-id-input-wrap {
+          position: relative;
+          min-width: 0;
+        }
+
+        :global(.customer-id-clear-field .retail-input-control) {
+          padding-right: 38px;
         }
 
         .borrower-customer-id-row,
@@ -3407,13 +3433,36 @@ export default function RetailLoanApplicationForm({
           place-items: center;
           width: 40px;
           height: 40px;
-          margin-bottom: 0;
+          margin-top: 21px;
           border: 1px solid #177e7a;
           border-radius: 7px;
           background: #177e7a;
           color: #fff;
           cursor: pointer;
           transition: background .15s ease, border-color .15s ease;
+        }
+
+        .customer-id-clear-trigger {
+          position: absolute;
+          top: 41px;
+          right: 8px;
+          display: grid;
+          place-items: center;
+          width: 26px;
+          height: 26px;
+          padding: 0;
+          border: 0;
+          border-radius: 5px;
+          background: transparent;
+          color: #547076;
+          cursor: pointer;
+          transform: translateY(-50%);
+          transition: background .15s ease, color .15s ease;
+        }
+
+        .customer-id-clear-trigger:hover:not(:disabled) {
+          background: #eaf5f3;
+          color: #147c75;
         }
 
         .customer-picker-trigger:hover:not(:disabled) {
@@ -3427,6 +3476,7 @@ export default function RetailLoanApplicationForm({
         }
 
         .customer-picker-trigger:focus-visible,
+        .customer-id-clear-trigger:focus-visible,
         .customer-picker-close:focus-visible,
         .customer-picker-select:focus-visible {
           outline: 3px solid rgba(23, 126, 122, 0.3);
