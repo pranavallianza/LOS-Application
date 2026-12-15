@@ -81,7 +81,9 @@ function mapOrganizationToForm(response, bankProfileResponse) {
     branchCount: getOrganizationValue(organization, 'No.ofBranches', 'numberOfBranches', 'number_of_branches'),
     addressType: getOrganizationValue(bankProfile, 'addressType', 'address_type')
       || getOrganizationValue(organization, 'addressType', 'address_type'),
-    address: getOrganizationValue(organization, 'address', 'address1'),
+    // Address1 is the bank's first address line; the organization's "address" is the composed full address.
+    address: getOrganizationValue(bankProfile, 'unit_gala', 'unitGala')
+      || getOrganizationValue(organization, 'address', 'address1'),
     addressLine2: getOrganizationValue(organization, 'addressLine2', 'address_line2', 'address2'),
     landmark: getOrganizationValue(organization, 'landmark'),
     city: getOrganizationValue(organization, 'city'),
@@ -319,26 +321,34 @@ export default function BankMaster() {
       try {
         const lookupTypes = (await getLookupTypes(controller.signal))
           .filter((lookup) => lookup.status === 'Active');
+        // Each lookup loads on its own, so one missing lookup type does not empty the other dropdowns.
+        const problems = [];
         const entries = await Promise.all(bankMasterLookups.map(async ({ field, label }) => {
           const lookup = lookupTypes.find(
             (item) => normalizeLookupName(item.name) === normalizeLookupName(label)
           );
           if (!lookup?.code) {
-            throw new Error(`No active lookup type found for ${label}.`);
+            problems.push(`No active lookup type found for ${label}.`);
+            return [field, []];
           }
 
-          const options = (await getLookupOptions(lookup.code, controller.signal))
-            .filter((option) => option.status === 'Active' && (option.name || option.code))
-            .sort((first, second) => first.displayOrder - second.displayOrder)
-            .map((option) => ({ ...option, name: option.name || option.code }));
-          if (!options.length) {
-            throw new Error(`The active ${label} lookup has no options.`);
+          try {
+            const options = (await getLookupOptions(lookup.code, controller.signal))
+              .filter((option) => option.status === 'Active' && (option.name || option.code))
+              .sort((first, second) => first.displayOrder - second.displayOrder)
+              .map((option) => ({ ...option, name: option.name || option.code }));
+            if (!options.length) problems.push(`The active ${label} lookup has no options.`);
+            return [field, options];
+          } catch (error) {
+            if (controller.signal.aborted) throw error;
+            problems.push(`${label}: ${error instanceof Error ? error.message : 'unable to load options.'}`);
+            return [field, []];
           }
-          return [field, options];
         }));
 
         if (!controller.signal.aborted) {
           setLookupOptions(Object.fromEntries(entries));
+          if (problems.length) setLookupError(problems.join(' '));
         }
       } catch (error) {
         if (!controller.signal.aborted) {

@@ -11,7 +11,7 @@ export async function login(credentials) {
 export async function verifyOtp({ email, tempToken, otp }) {
   return request(
     "/api/auth/verify-otp",
-    { email, otp, tempToken },
+    { email, otp, ...(tempToken ? { tempToken } : {}) },
     "Unable to verify OTP",
   );
 }

@@ -271,7 +271,12 @@ export default function InterestRateMasterPage() {
         productCode: selected.productCode,
         productName: selected.productName || master.productName,
         effectiveDate: selected.effectiveDate,
-        bands: selected.bands.map((band) => ({ ...band }))
+        // The API returns numbers; the form and its validation work on strings.
+        bands: selected.bands.map((band) => ({
+          ...band,
+          ...Object.fromEntries(['upToAmount', 'upToMonths', 'normalInterest', 'penalRate', 'adhocRate']
+            .map((field) => [field, band[field] == null ? '' : String(band[field])])),
+        }))
       });
       setErrors({});
       setMessage(null);

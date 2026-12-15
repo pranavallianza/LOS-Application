@@ -24,6 +24,7 @@ import { fetchLookups } from '../services/lookups';
 import {
   createUser,
   getBranches,
+  getRoles,
   getUserById,
   updateUser,
   normalizeUserRecord,
@@ -48,10 +49,12 @@ const LOOKUP_TYPE_MATCHERS = {
   title: ['title', 'salutation'],
   gender: ['gender'],
   designation: ['designation', 'job title', 'position'],
-  userRole: ['100034', 'user role', 'user_role', 'userrole'],
-  systemRole: ['system role', 'system_role'],
-  status: ['user status', 'account status', 'status'],
+  // Not 'account status' or a bare 'status': those match loan lookups (Account Status is Pending,
+  // Disbursed, ...), and login accepts only users whose status is ACTIVE.
+  status: ['user status', 'employee status'],
 };
+// User Role and System Role are not lookups: they are roles from the RBAC role table (r001),
+// because u002.role_id and u003.system_role store r001 ids.
 
 function getLookupMatch(lookups, matcherKeys = []) {
   const matchers = matcherKeys.map((item) => String(item).toLowerCase());
@@ -638,6 +641,7 @@ export default function UserForm({
   const [submitError, setSubmitError] = useState('');
   const [lookups, setLookups] = useState([]);
   const [branches, setBranches] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
 
   const submittingRef = useRef(false);
@@ -677,14 +681,16 @@ export default function UserForm({
     const loadOptions = async () => {
       setOptionsLoading(true);
       try {
-        const [lookupResponse, branchResponse] = await Promise.all([
+        const [lookupResponse, branchResponse, roleResponse] = await Promise.all([
           fetchLookups({ search: '', status: 'ALL' }),
           getBranches(),
+          getRoles(),
         ]);
 
         if (cancelled) return;
         setLookups(Array.isArray(lookupResponse) ? lookupResponse : []);
         setBranches(Array.isArray(branchResponse) ? branchResponse : []);
+        setRoles(Array.isArray(roleResponse) ? roleResponse : []);
       } catch (error) {
         if (!cancelled) {
           setSubmitError(error instanceof Error ? error.message : 'Unable to load form options.');
@@ -702,13 +708,18 @@ export default function UserForm({
 
   const titleLookup = useMemo(() => getLookupMatch(lookups, LOOKUP_TYPE_MATCHERS.title), [lookups]);
   const designationLookup = useMemo(() => getLookupMatch(lookups, LOOKUP_TYPE_MATCHERS.designation), [lookups]);
-  const userRoleLookup = useMemo(() => getLookupMatch(lookups, LOOKUP_TYPE_MATCHERS.userRole), [lookups]);
-  const systemRoleLookup = useMemo(() => getLookupMatch(lookups, LOOKUP_TYPE_MATCHERS.systemRole), [lookups]);
   const statusLookup = useMemo(() => getLookupMatch(lookups, LOOKUP_TYPE_MATCHERS.status), [lookups]);
   const titleOptions = titleLookup.options;
   const designationOptions = designationLookup.options;
-  const userRoleOptions = userRoleLookup.options;
-  const systemRoleOptions = systemRoleLookup.options;
+  const roleOptions = useMemo(
+    () =>
+      (Array.isArray(roles) ? roles : [])
+        .map((role) => ({ id: role?.id ?? '', name: role?.name || '', code: role?.name || '' }))
+        .filter((role) => role.name),
+    [roles],
+  );
+  const userRoleOptions = roleOptions;
+  const systemRoleOptions = roleOptions;
   const statusOptions = statusLookup.options;
   const branchOptions = useMemo(
     () =>
@@ -1572,7 +1583,7 @@ export default function UserForm({
                 onBlur={handleBlur}
                 aria-invalid={Boolean(errors.title)}
               >
-                <option value="">{optionsLoading ? 'Loading...' : `Select ${titleLookup.code || 'Title'}`}</option>
+                <option value="">{optionsLoading ? 'Loading...' : 'Select Title'}</option>
                 {titleOptions.map((option) => (
                   <option key={option.id || option.code || option.name} value={option.name}>
                     {option.name}
@@ -1959,7 +1970,7 @@ export default function UserForm({
                 onChange={handleChange}
                 onBlur={handleBlur}
               >
-                <option value="">{optionsLoading ? 'Loading...' : `Select ${designationLookup.code || 'Designation'}`}</option>
+                <option value="">{optionsLoading ? 'Loading...' : 'Select Designation'}</option>
 
                 {designationOptions.map((option) => (
                   <option key={option.id || option.code || option.name} value={option.name}>
@@ -1988,7 +1999,7 @@ export default function UserForm({
                 onChange={handleChange}
                 onBlur={handleBlur}
               >
-                <option value="">{optionsLoading ? 'Loading...' : `Select ${userRoleLookup.code || 'User Role'}`}</option>
+                <option value="">{optionsLoading ? 'Loading...' : 'Select User Role'}</option>
                 {userRoleOptions.map((option) => (
                   <option key={option.id || option.code || option.name} value={option.name}>
                     {option.name}
@@ -2016,7 +2027,7 @@ export default function UserForm({
                 onChange={handleChange}
                 onBlur={handleBlur}
               >
-                <option value="">{optionsLoading ? 'Loading...' : `Select ${systemRoleLookup.code || 'System Role'}`}</option>
+                <option value="">{optionsLoading ? 'Loading...' : 'Select System Role'}</option>
                 {systemRoleOptions.map((option) => (
                   <option key={option.id || option.code || option.name} value={option.name}>
                     {option.name}
@@ -2082,7 +2093,7 @@ export default function UserForm({
                 onChange={handleChange}
                 onBlur={handleBlur}
               >
-                <option value="">{optionsLoading ? 'Loading...' : `Select ${statusLookup.code || 'Status'}`}</option>
+                <option value="">{optionsLoading ? 'Loading...' : 'Select Status'}</option>
                 {statusOptions.map((option) => (
                   <option key={option.id || option.code || option.name} value={option.name}>
                     {option.name}

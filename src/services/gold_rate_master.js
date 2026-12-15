@@ -1,11 +1,5 @@
 import axios from "axios";
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-const API_URL = API_BASE_URL
-  ? /\/api(?:\/v\d+)?$/i.test(API_BASE_URL)
-    ? API_BASE_URL
-    : `${API_BASE_URL}/api`
-  : "";
+import { getLoanProducts } from "./loanProducts";
 
 function getBankCode() {
   const envBankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim();
@@ -108,14 +102,10 @@ function getErrorMessage(error, fallback) {
 }
 
 async function requestGoldRateApi(method, path, data, signal, params) {
-  if (!API_URL) {
-    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-  }
-
   try {
     const response = await axios({
       method,
-      url: `${API_URL}${path}`,
+      url: `/api/gold-rate-proxy${path}`,
       data,
       signal,
       params,
@@ -153,17 +143,7 @@ export async function createGoldRateMaster(master) {
 }
 
 export async function getGoldRateProducts(signal) {
-  const result = await requestGoldRateApi("GET", "/loan-products", undefined, signal, { page: 0, size: 10 });
-  return getRows(result)
-    .filter((product) => product && product.active !== false && product.status?.toUpperCase() !== "INACTIVE")
-    .map((product) => {
-      const name = product.product_name ?? product.productName ?? product.name;
-      const code = product.product_code ?? product.productCode ?? product.code;
-      return {
-        id: product.id ?? code ?? name,
-        code: code == null ? "" : String(code).trim(),
-        name: typeof name === "string" ? name.trim() : "",
-      };
-    })
-    .filter((product) => product.code && product.name.toLowerCase().includes("gold"));
+  return (await getLoanProducts(signal))
+    .filter((product) => product.code && product.name.toLowerCase().includes("gold"))
+    .map(({ id, code, name }) => ({ id, code, name }));
 }

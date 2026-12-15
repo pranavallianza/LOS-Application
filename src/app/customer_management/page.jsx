@@ -63,6 +63,21 @@ function getCustomerCode(customer) {
     ?? '';
 }
 
+// The list API (CustomerListItemDto) returns fullName / mobile / kycStatus;
+// the page reads name / phone / kyc, so fill those in when they are missing.
+function normalizeListCustomer(customer) {
+  return {
+    ...customer,
+    name: customer.name ?? customer.fullName,
+    phone: customer.phone ?? customer.mobile,
+    kyc: customer.kyc ?? customer.kycStatus,
+  };
+}
+
+function isDraftCustomer(customer) {
+  return String(customer.onboardingStatus || '').toUpperCase() === 'DRAFT';
+}
+
 function getCustomerLoanAmount(customer) {
   const loanHistory = customer.onboardingForm?.loanHistory || customer.loanHistory || [];
   const amount = customer.loanAmount;
@@ -90,6 +105,7 @@ export default function CustomerManagementPage() {
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [kycFilter, setKycFilter] = useState('All');
+  const [onboardingFilter, setOnboardingFilter] = useState('All');
   const [currentPage, setCurrentPage] = useState(1);
   const [formError, setFormError] = useState('');
 
@@ -101,11 +117,14 @@ export default function CustomerManagementPage() {
 
     getIndividualCustomers({
       search: searchTerm,
+      // The API hides DRAFT (unsubmitted) customers by default; load them too so
+      // onboarding can be continued from the list.
+      onboardingStatus: 'ALL',
       size: 10,
       signal: controller.signal,
     })
       .then((records) => {
-        if (active) setCustomers(records);
+        if (active) setCustomers(records.map(normalizeListCustomer));
       })
       .catch((error) => {
         if (active && !controller.signal.aborted) {
@@ -144,9 +163,11 @@ export default function CustomerManagementPage() {
       const matchesSearch = !query
         || `${customerId} ${formattedName} ${customer.name || ''} ${phone} ${email}`.toLowerCase().includes(query);
       const matchesKyc = kycFilter === 'All' || customer.kyc === kycFilter;
-      return matchesSearch && matchesKyc;
+      const matchesOnboarding = onboardingFilter === 'All'
+        || (onboardingFilter === 'Draft') === isDraftCustomer(customer);
+      return matchesSearch && matchesKyc && matchesOnboarding;
     });
-  }, [customers, searchTerm, kycFilter]);
+  }, [customers, searchTerm, kycFilter, onboardingFilter]);
 
   const customersPerPage = 5;
   const pageCount = Math.max(1, Math.ceil(filteredCustomers.length / customersPerPage));
@@ -156,6 +177,8 @@ export default function CustomerManagementPage() {
     activePage * customersPerPage
   );
 
+  const draftCount = customers.filter(isDraftCustomer).length;
+  const registeredCount = customers.length - draftCount;
   const verifiedCount = customers.filter((customer) => customer.kyc === 'Verified').length;
   const pendingCount = customers.filter((customer) => customer.kyc === 'Pending').length;
   const loanCount = customers.reduce((total, customer) => {
@@ -196,8 +219,10 @@ export default function CustomerManagementPage() {
             </div>
             <div className="customer-metric-body">
               <span className="customer-metric-label">Total Customers</span>
-              <strong className="customer-metric-value">{customers.length}</strong>
-              <span className="customer-metric-sub">Total registered individuals</span>
+              <strong className="customer-metric-value">{registeredCount}</strong>
+              <span className="customer-metric-sub">
+                Total registered individuals{draftCount > 0 ? ` • ${draftCount} draft${draftCount === 1 ? '' : 's'} in progress` : ''}
+              </span>
             </div>
           </Card>
 
@@ -270,6 +295,23 @@ export default function CustomerManagementPage() {
             <div className="customer-filter-select-wrapper">
               <select
                 className="customer-filter-select"
+                value={onboardingFilter}
+                onChange={(event) => {
+                  setOnboardingFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filter by onboarding status"
+              >
+                <option value="All">All Onboarding Status</option>
+                <option value="Draft">Draft ({draftCount})</option>
+                <option value="Completed">Completed ({registeredCount})</option>
+              </select>
+              <ChevronDown size={14} className="customer-select-chevron" aria-hidden="true" />
+            </div>
+
+            <div className="customer-filter-select-wrapper">
+              <select
+                className="customer-filter-select"
                 value={kycFilter}
                 onChange={(event) => {
                   setKycFilter(event.target.value);
@@ -309,6 +351,7 @@ export default function CustomerManagementPage() {
                   const loanAmount = getCustomerLoanAmount(customer);
                   const customerId = getCustomerCode(customer);
                   const activeLoanCount = customer.activeLoans ?? '—';
+                  const isDraft = isDraftCustomer(customer);
 
                   return (
                     <tr key={customerId || `${customerName}-${index}`}>
@@ -317,6 +360,25 @@ export default function CustomerManagementPage() {
                       </td>
                       <td>
                         <strong className="customer-id-badge">{customerId || '—'}</strong>
+                        {isDraft && (
+                          <span
+                            title="Onboarding not submitted yet"
+                            style={{
+                              display: 'inline-block',
+                              marginLeft: '6px',
+                              padding: '1px 8px',
+                              borderRadius: '999px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              background: '#fff4e5',
+                              border: '1px solid #f5c57a',
+                              color: '#9a5b00',
+                              verticalAlign: 'middle',
+                            }}
+                          >
+                            Draft
+                          </span>
+                        )}
                       </td>
                       <td>
                         <strong className="customer-name-text">{customerName}</strong>
@@ -349,8 +411,8 @@ export default function CustomerManagementPage() {
                           <Link
                             className="customer-action-btn edit"
                             href={`/customer_management/customer_onboarding?edit=${encodeURIComponent(customerId)}`}
-                            aria-label={`Edit ${customerName}`}
-                            title="Edit customer details"
+                            aria-label={isDraft ? `Continue onboarding ${customerName}` : `Edit ${customerName}`}
+                            title={isDraft ? 'Continue onboarding' : 'Edit customer details'}
                             style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
                           >
                             <Pencil size={14} aria-hidden="true" />
@@ -383,13 +445,14 @@ export default function CustomerManagementPage() {
                             ? `No records match your search "${searchTerm}".`
                             : 'No customer profiles match the selected filter.'}
                         </span>
-                        {!isLoading && (searchTerm || kycFilter !== 'All') && (
+                        {!isLoading && (searchTerm || kycFilter !== 'All' || onboardingFilter !== 'All') && (
                           <button
                             type="button"
                             className="secondary-button customer-reset-btn"
                             onClick={() => {
                               clearSearch();
                               setKycFilter('All');
+                              setOnboardingFilter('All');
                             }}
                           >
                             Reset filters

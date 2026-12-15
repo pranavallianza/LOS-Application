@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { getLoanProductTypeLabel } from '../services/retail_lead_management';
 import { Pencil, X } from 'lucide-react';
 
 import { Copy, Check } from "lucide-react";
@@ -34,31 +35,19 @@ const leadDetailsStyles = `
 .lead-detail-modal .detail-row>span{color:#748987;font-size:10px}
 .lead-detail-modal .detail-row>em{overflow-wrap:anywhere;color:#294849;font-size:10px;font-style:normal;font-weight:650}
 .lead-detail-modal .detail-panel-secondary{min-width:0}
-.lead-detail-modal .detail-tabs{gap:5px;padding:10px 14px;border-bottom:1px solid #e8efed;background:#fbfdfc}
-.lead-detail-modal .detail-tab{padding:9px 11px;border-radius:6px;color:#657d7b;font-size:11px;font-weight:700}
-.lead-detail-modal .detail-tab.active{background:#eaf5f1;color:#1d7168}
 .lead-detail-modal .lead-detail-section{margin:14px 14px 0;padding:14px;border:1px solid #e8efed;border-radius:8px;background:#fff}
 .lead-detail-modal .lead-detail-section:last-child{margin-bottom:14px}
 .lead-detail-modal .lead-detail-section h3{margin:0 0 7px;color:#28504f;font-size:11px;font-weight:800}
 .lead-detail-modal .detail-grid-secondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;padding:0}
-.lead-detail-modal .detail-empty-state{min-height:180px;display:grid;place-items:center;padding:24px;color:#718583;font-size:12px}
-@media(max-width:760px){.lead-detail-header{padding:16px}.lead-detail-hero{margin:12px 14px 0;padding:15px}.lead-detail-body{grid-template-columns:1fr;gap:12px;padding:12px 14px 16px}.lead-detail-modal .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.lead-detail-modal .detail-grid-secondary{grid-template-columns:1fr}.lead-detail-modal .detail-tabs{overflow-x:auto}.lead-detail-modal .detail-tab{white-space:nowrap}}
+@media(max-width:760px){.lead-detail-header{padding:16px}.lead-detail-hero{margin:12px 14px 0;padding:15px}.lead-detail-body{grid-template-columns:1fr;gap:12px;padding:12px 14px 16px}.lead-detail-modal .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.lead-detail-modal .detail-grid-secondary{grid-template-columns:1fr}}
 @media(max-width:480px){.lead-detail-header{align-items:flex-start;flex-direction:column}.lead-detail-actions{width:100%;justify-content:flex-end}.lead-detail-header h2{font-size:18px}.lead-detail-hero{align-items:flex-start;flex-wrap:wrap}.lead-detail-hero .lead-status{margin-left:70px}.lead-detail-modal .detail-grid{grid-template-columns:1fr}.lead-detail-modal .detail-row{grid-template-columns:minmax(90px,.8fr) 8px minmax(0,1.2fr)}}
 `;
 
 
 export default function LeadDetails({ lead, open, onClose, onEdit, loading = false, error = '', onRetry }) {
-  const [tab, setTab] = useState('lead');
-
-  
-const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   if (!open || !lead) return null;
-
-  const tabs = [
-    { id: 'lead', label: 'Lead Information' },
-    { id: 'activity', label: 'Activity Log' },
-  ];
 
   const addressSummary = (Array.isArray(lead.addressDetails) ? lead.addressDetails : [])
     .map((address, index) => {
@@ -116,7 +105,7 @@ const [copied, setCopied] = useState(false);
     {
       title: 'Loan Details',
       fields: [
-        ['Loan Product Type', lead.loanProductType || lead.product],
+        ['Loan Product Type', getLoanProductTypeLabel(lead.loanProductType || lead.product)],
         ['Loan Amount', lead.loanAmount || lead.amount],
         ['Purpose of Loan', lead.loanPurpose || lead.purposeOfLoan],
         ['Down Payment / Collateral', lead.collateral ?? lead.downPaymentCollateral],
@@ -350,49 +339,27 @@ const [copied, setCopied] = useState(false);
           </div>
 
           <div className="detail-panel detail-panel-secondary">
-            <div className="detail-tabs">
-              {tabs.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={
-                    tab === item.id ? "detail-tab active" : "detail-tab"
-                  }
-                  onClick={() => setTab(item.id)}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-
-            {tab === "lead" &&
-              detailSections.map((section) => {
-                const populatedFields = section.fields.filter(
-                  ([, value]) =>
-                    value !== null && value !== undefined && value !== "",
-                );
-                if (!populatedFields.length) return null;
-                return (
-                  <section className="lead-detail-section" key={section.title}>
-                    <h3>{section.title}</h3>
-                    <div className="detail-grid detail-grid-secondary">
-                      {populatedFields.map(([label, value]) => (
-                        <div className="detail-row" key={label}>
-                          <span>{label}</span>
-                          <strong>:</strong>
-                          <em>{renderDetailValue(value)}</em>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                );
-              })}
-
-            {tab === "activity" && (
-              <div className="detail-empty-state">
-                No activity recorded yet.
-              </div>
-            )}
+            {detailSections.map((section) => {
+              const populatedFields = section.fields.filter(
+                ([, value]) =>
+                  value !== null && value !== undefined && value !== "",
+              );
+              if (!populatedFields.length) return null;
+              return (
+                <section className="lead-detail-section" key={section.title}>
+                  <h3>{section.title}</h3>
+                  <div className="detail-grid detail-grid-secondary">
+                    {populatedFields.map(([label, value]) => (
+                      <div className="detail-row" key={label}>
+                        <span>{label}</span>
+                        <strong>:</strong>
+                        <em>{renderDetailValue(value)}</em>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
           </div>
         </div>
       </div>

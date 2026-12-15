@@ -1,7 +1,5 @@
 import axios from "axios";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
-
 function getBankCode() {
   const envBankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim();
   if (envBankCode) return envBankCode;
@@ -23,6 +21,30 @@ function getBankCode() {
   return "";
 }
 
+function getAccessToken(providedToken) {
+  if (typeof providedToken === "string" && providedToken.trim()) {
+    return providedToken.trim();
+  }
+
+  const storedAuthData = window.localStorage.getItem("authData");
+  if (!storedAuthData) {
+    throw new Error("Your session is unavailable. Please sign in again.");
+  }
+
+  let authData;
+  try {
+    authData = JSON.parse(storedAuthData);
+  } catch {
+    throw new Error("Your sign-in session is invalid. Please sign in again.");
+  }
+
+  if (typeof authData?.accessToken !== "string" || !authData.accessToken.trim()) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  return authData.accessToken.trim();
+}
+
 const getProductRows = (result) => [
   result?.data,
   result?.data?.items,
@@ -35,16 +57,17 @@ const getProductRows = (result) => [
   result?.content,
 ].find(Array.isArray);
 
-export async function getLoanProducts(signal) {
-  if (!API_BASE_URL) throw new Error("NEXT_PUBLIC_API_URL is not configured.");
-
-  const headers = { Accept: "application/json" };
+export async function getLoanProducts(signal, providedAccessToken) {
+  const headers = {
+    Accept: "application/json",
+    Authorization: `Bearer ${getAccessToken(providedAccessToken)}`,
+  };
   const bankCode = getBankCode();
   if (bankCode) headers["X-Bank-Code"] = bankCode;
 
   let response;
   try {
-    response = await axios.get(`${API_BASE_URL}/api/loan-products`, {
+    response = await axios.get("/api/loan-products", {
       headers,
       signal,
       params: { page: 0, size: 10 },

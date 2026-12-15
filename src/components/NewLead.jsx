@@ -90,6 +90,36 @@ const getTodayInputDate = () => {
 };
 
 const normalizeLookupValue = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const getStatusLookupOptions = (lookups) => {
+  const statusLookup = (lookups || []).find((lookup) =>
+    normalizeLookupValue(lookup.name) === 'status' || String(lookup.code || '') === '301001');
+  return (statusLookup?.subLookups || [])
+    .filter((option) => String(option.status || '').toUpperCase() !== 'INACTIVE')
+    .slice()
+    .sort((left, right) => (left.displayOrder ?? 0) - (right.displayOrder ?? 0));
+};
+const resolveStatusCode = (value, options) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return '';
+  const exactMatch = options.find((option) =>
+    String(option.code || option.sub_lookup_code || option.subLookupCode || '') === rawValue
+    || normalizeLookupValue(option.name) === normalizeLookupValue(rawValue)
+    || normalizeLookupValue(option.description) === normalizeLookupValue(rawValue));
+  if (exactMatch) {
+    return exactMatch.code || exactMatch.sub_lookup_code || exactMatch.subLookupCode || rawValue;
+  }
+  const valueToken = normalizeLookupValue(rawValue);
+  const canonicalStatus = ['new', 'pending'].includes(valueToken) ? 'entered' : valueToken;
+  const matches = options.filter((option) => {
+    const optionName = normalizeLookupValue(option.name);
+    const optionDescription = normalizeLookupValue(option.description);
+    return optionName === canonicalStatus
+      || optionDescription === canonicalStatus
+      || (canonicalStatus === 'entered' && optionName.length >= 3 && canonicalStatus.startsWith(optionName));
+  });
+  const matched = matches.length === 1 ? matches[0] : undefined;
+  return matched?.code || matched?.sub_lookup_code || matched?.subLookupCode || rawValue;
+};
 const lookupNamesByField = {
   namePrefix: ['Title', 'Name Prefix', 'Salutation'],
   residentialStatus: ['Residential Status'],
@@ -106,7 +136,6 @@ const lookupNamesByField = {
 };
 const isBasicAadhaarNumber = (value) => /^[0-9]{12}$/.test(value);
 const EMAIL_PATTERN = '[^\\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}';
-const nameHasValidCharacters = (value) => /^[\p{L}\p{M}]+(?: [\p{L}\p{M}]+)*$/u.test(value);
 const normalizeTitle = (title) => {
   const value = String(title || '').trim();
   const normalizedTitle = value.toLowerCase().replace(/\.$/, '');
@@ -179,7 +208,8 @@ const getAddressFieldError = (field, value, label) => {
   if (['city', 'state', 'addressType'].includes(field) && !/^[\p{L}\p{M}]+(?:[ .'-][\p{L}\p{M}]+)*$/u.test(text)) {
     return `Enter a valid ${label.toLowerCase()} using letters, spaces, hyphens, or apostrophes.`;
   }
-  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/-][\p{L}\p{M}0-9]+)*$/u.test(text)) {
+  if (['flatBuildingName', 'streetRoad', 'landmark'].includes(field) && !/^[\p{L}\p{M}0-9]+(?:[ .,'#/&()-]+[\p{L}\p{M}0-9]+)*\)?$/u.test(text)) {
+    // Words and numbers joined by separators, which may repeat: "Flat 12, Lotus Residency", "Plot 4/B".
     return `Enter a valid ${label.toLowerCase()}.`;
   }
   if (text.length > (field === 'streetRoad' ? 150 : 100)) return `${label} must be no more than ${field === 'streetRoad' ? 150 : 100} characters.`;
@@ -228,6 +258,20 @@ const getCustomerTypeFromAge = (age) => {
   if (Number(age) >= 60) return 'Senior Citizen';
   return 'Normal';
 };
+
+// Gross income is entered per month but stored on the lead as annualIncome (per year),
+// which onboarding and loan eligibility (÷ 12) read as an annual figure.
+function monthlyToAnnualIncome(monthly) {
+  const text = String(monthly ?? '').trim();
+  if (!text || !Number.isFinite(Number(text))) return text;
+  return (Math.round(Number(text) * 12 * 100) / 100).toFixed(2);
+}
+
+function annualToMonthlyIncome(annual) {
+  const text = String(annual ?? '').trim();
+  if (!text || !Number.isFinite(Number(text))) return text;
+  return String(Math.round((Number(text) / 12) * 100) / 100);
+}
 
 const initialForm = {
   namePrefix: '',
@@ -287,7 +331,7 @@ const initialForm = {
   partnerName: '',
   employeeId: '',
   employeeName: '',
-  status: 'Pending',
+  status: 'Entered',
 };
 
 const getLeadFormValues = (lead) => {
@@ -329,7 +373,8 @@ const getLeadFormValues = (lead) => {
     occupation: lead.occupation || '',
     employerType: lead.employerType || '',
     yearsOfService: lead.yearsOfService ?? '',
-    annualIncome: lead.annualIncome ?? '',
+    // The form shows gross income per month; the lead stores it per year.
+    annualIncome: annualToMonthlyIncome(lead.annualIncome),
     empEmailId: lead.empEmailId || '',
     incomeSource: lead.incomeSource || lead.income_source || '',
     existingBankCreditFacilities: Array.isArray(lead.existingBankCreditFacilities)
@@ -347,7 +392,9 @@ const getLeadFormValues = (lead) => {
     referralDate: lead.referralDate || lead.date || '',
     partnerId: lead.partnerId || lead.sourcingAgentPartnerId || '',
     partnerName: lead.partnerName || lead.agentPartnerName || '',
-    status: lead.status || 'Pending',
+    employeeId: lead.employeeId ?? '',
+    employeeName: lead.employeeName ?? '',
+    status: lead.status || lead.leadStatus || 'Entered',
   };
 };
 
@@ -506,7 +553,7 @@ const newLeadInlineStyles = `
 .lead-full-page .lead-step-panel .lead-otp-field .lead-field input{width:160px;max-width:100%;background:#fff}
 @media(max-width:900px){.lead-full-page .loan-application-card.lead-onboarding-card{padding:20px 52px 22px}.lead-full-page .lead-step-panel{padding:0 6px}}
 @media(max-width:560px){.lead-full-page{padding-left:24px;padding-right:24px}.lead-full-page .loan-application-card.lead-onboarding-card{padding:18px 36px 20px}.lead-full-page .lead-step-panel{padding:0}.lead-full-page .lead-personal-grid,.lead-full-page .lead-income-grid,.lead-full-page .lead-referral-grid,.lead-full-page .lead-address-row{row-gap:16px;column-gap:14px}.lead-full-page .lead-personal-demographics{gap:16px}.lead-full-page .lead-personal-actions{grid-column:1/-1;grid-row:auto}.lead-full-page .lead-step-panel .lead-otp-field .lead-field input{width:100%}}
-.lead-full-page{display:flex;width:100%;box-sizing:border-box;flex-direction:column;align-items:center;padding:24px clamp(24px,8vw,104px) 36px;background:#f2f7f6}
+.lead-full-page{display:flex;width:100%;box-sizing:border-box;flex-direction:column;align-items:center;padding:24px clamp(24px,8vw,104px) 36px;background:#fff}
 .los-page-wrap:has(.lead-full-page){max-width:none}
 .lead-full-page>.loan-onboarding-heading,.lead-full-page .lead-page-content{width:100%;max-width:1200px;margin-left:auto;margin-right:auto}
 .lead-full-page .lead-page-content,.lead-full-page .lead-form{width:100%}
@@ -521,7 +568,7 @@ const newLeadInlineStyles = `
 .lead-full-page .loan-step-bubble::before{content:none}
 .lead-full-page .loan-step.active .loan-step-bubble{border-color:#128b7f;background:#128b7f;color:#fff}
 .lead-full-page .loan-step-text{font-size:11px;font-weight:600;white-space:nowrap}
-.lead-full-page .lead-step-panel{min-width:0;padding:24px 18px;border:1px solid #e5eeeb;border-radius:14px;background:#f5f9f7;box-shadow:0 10px 28px rgba(31,72,65,.07)}
+.lead-full-page .lead-step-panel{min-width:0;padding:24px 18px;border:1px solid #e5eeeb;border-radius:14px;background:#f3f7fb;box-shadow:0 10px 28px rgba(31,72,65,.07)}
 .lead-full-page .lead-step-panel>h2{margin:0 0 20px;padding:0 0 14px;border-bottom:1px solid #edf2f0;color:#173b39;font-size:18px;font-weight:700;line-height:1.35}
 .lead-full-page .lead-field{gap:6px;color:#294642;font-size:11px;font-weight:600}
 .lead-full-page .lead-step-panel input,.lead-full-page .lead-step-panel select,.lead-full-page .lead-personal-demographics .lead-calendar-picker .lead-date-picker-trigger{height:42px;min-height:42px;padding:0 12px;border:1px solid #899793;border-radius:7px;background:#f8faf9;color:#233c3a;font-size:12px;box-shadow:none}
@@ -618,6 +665,8 @@ const newLeadInlineStyles = `
 @media(max-width:760px){.lead-full-page .lead-personal-name-row{grid-template-columns:repeat(3,minmax(0,1fr));max-width:none}.lead-full-page .lead-personal-grid>.lead-personal-actions{max-width:none;margin-top:-8px}}
 @media(max-width:560px){.lead-full-page .lead-personal-grid{grid-template-columns:1fr}.lead-full-page .lead-personal-name-row{grid-template-columns:1fr;max-width:none}.lead-full-page .lead-name-first-group{grid-template-columns:52px minmax(0,1fr)}.lead-full-page .lead-personal-grid>.lead-personal-actions{max-width:none;margin-top:-8px;justify-content:stretch}.lead-full-page .lead-personal-demographics{grid-template-columns:1fr!important;gap:16px;width:100%}.lead-full-page .lead-personal-contact-row,.lead-full-page .lead-personal-status-row,.lead-full-page .lead-personal-passport-row,.lead-full-page .lead-personal-identity-row,.lead-full-page .lead-pan-identity-row{grid-template-columns:1fr!important}.lead-full-page .lead-identity-validation,.lead-full-page .lead-otp-combo{grid-column:1}}
 .lead-full-page .lead-step-panel input[aria-label*="landmark"],.lead-full-page .lead-step-panel input[aria-label*="city"],.lead-full-page .lead-step-panel input[aria-label*="state"]{padding-left:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z'/%3E%3Ccircle cx='12' cy='10' r='2.5'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
+.lead-full-page .lead-step-panel select[aria-label*="type"]{background-image:var(--lead-icon-tag)!important}
+.lead-full-page .lead-step-panel input[aria-label*="street or road"]{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3 3 21M19 3l2 18M12 3v3m0 4v3m0 4v4'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
 .lead-full-page .lead-step-panel input[name="partnerId"],.lead-full-page .lead-step-panel input[name="employeeId"]{padding-left:34px!important;background-image:var(--lead-icon-card)!important;background-position:11px center!important;background-size:14px 14px!important}
 .lead-full-page .lead-step-panel input[name="interestRate"]{padding-left:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m19 5-14 14'/%3E%3Ccircle cx='7.5' cy='7.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='16.5' r='2.5'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
 `;
@@ -733,6 +782,14 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!currentValue || options.some(matchesCurrentValue)) return options;
     return [{ id: `current-${field}-${currentValue}`, name: currentValue }, ...options];
   };
+  // Loan Product Type is saved as its lookup code; the dropdown still shows the name.
+  const loanProductTypeOptions = (() => {
+    const options = getLookupValues('loanProductType').filter((option) => option.code);
+    const current = String(form.loanProductType ?? '').trim();
+    return !current || options.some((option) => option.code === current)
+      ? options
+      : [{ id: `current-loanProductType-${current}`, code: current, name: current }, ...options];
+  })();
   const getSelectPlaceholder = (field) => {
     const lookup = getLookupType(field);
     const labels = {
@@ -766,13 +823,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     const text = String(value ?? '');
     if (name === 'branch' && !text.trim()) return 'Branch is required.';
     if (name === 'dateOfBirth' && !text) return 'Date of Birth is required.';
-    if (['firstName', 'middleName', 'lastName', 'designation'].includes(name)) {
-      if (!text.trim()) return ['firstName', 'lastName'].includes(name) ? 'This field is required.' : '';
-      const letterCount = Array.from(text).filter((character) => /\p{L}/u.test(character)).length;
-      if (letterCount < 3 || text.length > 50 || !nameHasValidCharacters(text)) {
-        return 'Use 3-50 alphabetic characters; single spaces between words are allowed.';
-      }
-    }
+    if (['firstName', 'lastName'].includes(name) && !text.trim()) return 'This field is required.';
     if (name === 'mobileNumber' && !/^[6-9]\d{9}$/.test(text)) {
       return 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
     }
@@ -793,14 +844,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       return 'Enter a valid non-negative number of years.';
     }
     if (name === 'annualIncome' && text && (!/^\d+(?:\.\d{1,2})?$/.test(text) || Number(text) <= 0)) {
-      return 'Enter a positive gross income.';
+      return 'Enter a positive gross monthly income.';
     }
     if (name === 'takeHomePay' && text && (!/^\d+(?:\.\d{1,2})?$/.test(text) || Number(text) < 0)) {
       return 'Enter a valid non-negative net income.';
-    }
-    if (['occupation', 'employerType', 'employerName'].includes(name) && text
-      && (text.length < 3 || text.length > 100 || !nameHasValidCharacters(text))) {
-      return 'Use 3-100 alphabetic characters; single spaces between words are allowed.';
     }
     return '';
   };
@@ -874,7 +921,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
   const handleChange = (event) => {
     const { name, value } = event.target;
-    const nameFields = ['firstName', 'middleName', 'lastName', 'designation', 'occupation', 'employerType', 'employerName'];
+    const nameFields = ['firstName', 'middleName', 'lastName', 'designation', 'employerName'];
     const sanitizedText = nameFields.includes(name)
       ? value.replace(/[^\p{L}\p{M} ]/gu, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 100)
       : value;
@@ -882,7 +929,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       ? value.replace(/\D/g, '').slice(0, name === 'aadhaarCard' ? 12 : 6)
       : name === 'mobileNumber' ? value.replace(/\D/g, '').replace(/^[0-5]+/, '').slice(0, 10)
       : ['firstName', 'middleName', 'lastName', 'designation'].includes(name) ? sanitizedText.slice(0, 50)
-      : ['occupation', 'employerType', 'employerName'].includes(name) ? sanitizedText
+      : name === 'employerName' ? sanitizedText
       : name === 'loanAmount' ? value.includes('-') ? '' : value.replace(/\D/g, '').slice(0, 12)
       : ['interestRate', 'yearsOfService', 'annualIncome', 'takeHomePay'].includes(name) ? (() => {
         if (value.includes('-')) return '';
@@ -929,12 +976,6 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       ...(name === 'panCard' ? { panOtpNumber: '' } : {}),
     }));
     setTouchedFields((current) => ({ ...current, [name]: true }));
-    setInputFeedback((current) => ({
-      ...current,
-      [name]: nameFields.includes(name) && sanitizedText !== value
-        ? 'Use alphabetic characters and spaces only.'
-        : '',
-    }));
     if (typeof event.target.setCustomValidity === 'function') {
       event.target.setCustomValidity(getFieldValidationMessage(name, normalizedValue));
     }
@@ -1124,19 +1165,16 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           </label>
           <label className="lead-field">
             <span>First Name <em>*</em></span>
-            <input name="firstName" value={form.firstName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, firstName: true }))} required minLength={3} maxLength={50} autoComplete="given-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('firstName', form.firstName))} style={{ backgroundColor: '#f5faf8' }} />
-            {getVisibleFieldError('firstName', form.firstName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('firstName', form.firstName)}</p> : null}
+            <input name="firstName" value={form.firstName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, firstName: true }))} required minLength={3} maxLength={50} autoComplete="given-name" aria-invalid={Boolean(getVisibleFieldError('firstName', form.firstName))} style={{ backgroundColor: '#f5faf8' }} />
           </label>
         </div>
         <label className="lead-field">
           <span>Middle Name</span>
-          <input name="middleName" value={form.middleName} onChange={handleChange} minLength={3} maxLength={50} autoComplete="additional-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('middleName', form.middleName))} style={{ backgroundColor: '#f5faf8' }} />
-          {getVisibleFieldError('middleName', form.middleName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('middleName', form.middleName)}</p> : null}
+          <input name="middleName" value={form.middleName} onChange={handleChange} minLength={3} maxLength={50} autoComplete="additional-name" aria-invalid={Boolean(getVisibleFieldError('middleName', form.middleName))} style={{ backgroundColor: '#f5faf8' }} />
         </label>
         <label className="lead-field">
           <span>Last Name <em>*</em></span>
-          <input name="lastName" value={form.lastName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, lastName: true }))} required minLength={3} maxLength={50} autoComplete="family-name" title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('lastName', form.lastName))} style={{ backgroundColor: '#f5faf8' }} />
-          {getVisibleFieldError('lastName', form.lastName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('lastName', form.lastName)}</p> : null}
+          <input name="lastName" value={form.lastName} onChange={handleChange} onBlur={() => setTouchedFields((current) => ({ ...current, lastName: true }))} required minLength={3} maxLength={50} autoComplete="family-name" aria-invalid={Boolean(getVisibleFieldError('lastName', form.lastName))} style={{ backgroundColor: '#f5faf8' }} />
         </label>
       </div>
       <div className="lead-personal-actions">
@@ -1344,7 +1382,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <span>Loan Product Type <em>*</em></span>
         <select name="loanProductType" value={form.loanProductType} onChange={handleChange} required={!initialData || Boolean(initialData.loanProductType || initialData.product)}>
           {getSelectPlaceholder('loanProductType')}
-          {getLookupValues('loanProductType', form.loanProductType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
+          {loanProductTypeOptions.map((option) => <option key={option.id} value={option.code}>{option.name}</option>)}
         </select>
       </label>
 
@@ -1374,7 +1412,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <input
           name="collateral"
           type="number"
-          min="1"
+          min="0"
           value={form.collateral}
           onChange={handleChange}
           required={!initialData || Boolean(initialData.collateral || initialData.downPaymentCollateral)}
@@ -1446,20 +1484,20 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       <div className="lead-income-grid">
         <label className="lead-field">
           <span>Occupation</span>
-          <select name="occupation" value={form.occupation} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation)}>
+          <select name="occupation" value={form.occupation} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('occupation', form.occupation))}>
             {getSelectPlaceholder('occupation')}
             {getLookupValues('occupation', form.occupation).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
-          {getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('occupation', form.occupation) || inputFeedback.occupation}</p> : null}
+          {getVisibleFieldError('occupation', form.occupation) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('occupation', form.occupation)}</p> : null}
         </label>
 
         <label className="lead-field">
           <span>Employer Type</span>
-          <select name="employerType" value={form.employerType} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType)}>
+          <select name="employerType" value={form.employerType} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('employerType', form.employerType))}>
             {getSelectPlaceholder('employerType')}
             {getLookupValues('employerType', form.employerType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
-          {getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerType', form.employerType) || inputFeedback.employerType}</p> : null}
+          {getVisibleFieldError('employerType', form.employerType) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerType', form.employerType)}</p> : null}
         </label>
 
         <label className="lead-field">
@@ -1477,14 +1515,12 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
         <label className="lead-field">
           <span>Designation</span>
-          <input name="designation" value={form.designation} onChange={handleChange} disabled={isSelfEmployed} minLength={3} maxLength={50} title="Use 3-50 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(form.designation && getFieldValidationMessage('designation', form.designation))} />
-          {form.designation && getFieldValidationMessage('designation', form.designation) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('designation', form.designation)}</p> : null}
+          <input name="designation" value={form.designation} onChange={handleChange} disabled={isSelfEmployed} minLength={3} maxLength={50} aria-invalid={Boolean(form.designation && getFieldValidationMessage('designation', form.designation))} />
         </label>
 
         <label className="lead-field">
           <span>Employer Name</span>
-          <input name="employerName" value={form.employerName} onChange={handleChange} minLength={3} maxLength={100} title="Use 3-100 alphabetic characters; single spaces between words are allowed." aria-invalid={Boolean(getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName)} disabled={isSalariedOrEmployee} />
-          {getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerName', form.employerName) || inputFeedback.employerName}</p> : null}
+          <input name="employerName" value={form.employerName} onChange={handleChange} minLength={3} maxLength={100} disabled={isSalariedOrEmployee} />
         </label>
 
         <label className="lead-field">
@@ -1494,7 +1530,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
 
         <label className="lead-field">
-          <span>Gross Income <em>*</em></span>
+          <span>Gross Monthly Income <em>*</em></span>
           <input name="annualIncome" type="number" min="1" step="0.01" value={form.annualIncome} onChange={handleChange} required={!initialData || Boolean(initialData.annualIncome)} aria-invalid={Boolean(form.annualIncome && getFieldValidationMessage('annualIncome', form.annualIncome))} />
           {form.annualIncome && getFieldValidationMessage('annualIncome', form.annualIncome) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('annualIncome', form.annualIncome)}</p> : null}
         </label>
@@ -1684,6 +1720,16 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     </div>
   );
 
+  useEffect(() => {
+    const current = String(form.loanProductType ?? '').trim();
+    if (!current) return;
+    const options = getLookupValues('loanProductType');
+    if (options.some((option) => option.code === current)) return;
+    const match = options.find((option) => normalizeLookupValue(option.name) === normalizeLookupValue(current));
+    if (match?.code) setForm((previous) => ({ ...previous, loanProductType: match.code }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookups, form.loanProductType]);
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
     setSubmissionError('');
@@ -1691,8 +1737,12 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!validateStep()) return;
 
     const customerName = [form.namePrefix, form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ').trim();
+    const statusLookupOptions = getStatusLookupOptions(lookups);
+    const statusValue = initialData ? form.status : 'Entered';
+    const statusCode = resolveStatusCode(statusValue, statusLookupOptions);
     const leadData = {
       ...form,
+      annualIncome: monthlyToAnnualIncome(form.annualIncome),
       customerName,
       name: customerName,
       age: computedAge,
@@ -1701,7 +1751,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       monthlyEmi: computedMonthlyEmi,
       totalInterest: computedTotalInterest,
       securityAmount: computedTotalAmount,
-      status: initialData ? form.status : 'Pending',
+      status: statusCode,
     };
     delete leadData.otpNumber;
     delete leadData.panOtpNumber;

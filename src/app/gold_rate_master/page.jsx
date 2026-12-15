@@ -161,6 +161,32 @@ const styles = `
 .grm-view-table th{background:#f6f9f8;color:#607577;font-size:10px;text-transform:uppercase}
 .grm-dialog-footer{display:flex;justify-content:flex-end;gap:10px;padding:13px 20px;border-top:1px solid #e7eeec}
 @media(max-width:600px){.grm-heading{align-items:flex-start;flex-direction:column}.grm-create{width:100%}.grm-fields{grid-template-columns:1fr;gap:14px}.grm-form{padding:17px 14px}.grm-actions-footer{display:grid;grid-template-columns:1fr 1fr}.grm-btn{padding:0 10px}.grm-dialog-head{padding:15px}.grm-tier-view{padding:15px}.grm-picker-content{padding:14px}.grm-picker-table th,.grm-picker-table td{padding:10px 9px}}
+.grm-wrap{max-width:1440px;padding:8px 26px 34px;color:#213547}
+.grm-heading{margin:8px 0 20px}
+.grm-heading h1{color:#1d3b50!important;font-size:26px!important;letter-spacing:-.03em}
+.grm-heading>div:first-child{margin:0!important}
+.grm-page-description{margin:6px 0 0;color:#6b7c8f;font-size:13px;line-height:1.45}
+.grm-create{min-height:44px;padding:0 17px;border-radius:9px;box-shadow:0 4px 12px #087e741f;font-size:13px;cursor:pointer}
+.grm-directory{border-color:#e0e8ef;border-radius:14px;box-shadow:0 8px 28px #1837480d}
+.grm-directory-head{min-height:62px;padding:17px 22px;background:linear-gradient(180deg,#fff,#fbfdff)}
+.grm-directory-head h2{color:#1d3b50;font-size:17px;letter-spacing:-.01em}
+.grm-count{display:inline-flex;align-items:center;min-height:26px;padding:0 10px;border:1px solid #e1e8ef;border-radius:999px;background:#f5f8fb;color:#65768a;font-size:11px;font-weight:650}
+.grm-list-wrap{overflow-x:auto}
+.grm-list{min-width:0}
+.grm-list th,.grm-list td{height:56px;padding:11px 20px;border-color:#edf1f5;color:#405468;font-size:13px}
+.grm-list th{height:44px;background:#f5f8fb;color:#65768a;font-size:10px;letter-spacing:.045em}
+.grm-list th:last-child,.grm-list td:last-child{width:88px;text-align:center}
+.grm-list tbody tr{transition:background .15s ease}
+.grm-list tbody tr:hover{background:#f7fafc}
+.grm-code{font-variant-numeric:tabular-nums;letter-spacing:.015em}
+.grm-actions{justify-content:center}
+.grm-icon{width:35px;height:35px;border:1px solid #e4eaf0;border-radius:8px;background:#fff;color:#526b80;cursor:pointer}
+.grm-icon:hover{border-color:#bfd2df;background:#f1f7fa;color:#176e67}
+.grm-empty{padding:64px 18px!important}
+.grm-empty strong{color:#304a60;font-size:14px}
+.grm-empty span{color:#718096;font-size:12px}
+@media(max-width:700px){.grm-wrap{padding-right:20px;padding-left:20px}.grm-list{min-width:0}.grm-list thead{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}.grm-list,.grm-list tbody,.grm-list tbody tr,.grm-list tbody td{display:block;width:100%}.grm-list tbody{display:grid;gap:10px;padding:12px}.grm-list tbody tr:not(:has(.grm-empty)){padding:8px 14px;border:1px solid #e3eaf0;border-radius:10px;background:#fff}.grm-list tbody tr:not(:has(.grm-empty)):hover{background:#f8fafc}.grm-list tbody td{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:auto;min-height:38px;padding:7px 0;border:0;text-align:right}.grm-list tbody td:before{content:attr(data-label);color:#74869a;font-size:10px;font-weight:700;text-align:left}.grm-list tbody td:last-child{width:100%;padding-top:8px;border-top:1px solid #edf1f5;text-align:right}.grm-list tbody td:last-child:before{content:none}.grm-list tbody td.grm-empty{display:block!important;height:auto!important;padding:28px 12px!important;text-align:center}.grm-actions{justify-content:flex-end}}
+@media(max-width:480px){.grm-wrap{padding:4px 14px 24px}.grm-heading{gap:12px}.grm-heading h1{font-size:23px!important}.grm-directory-head{align-items:flex-start;padding:15px}.grm-list tbody{padding:10px}}
 `;
 
 export default function GoldRateMasterPage() {
@@ -418,16 +444,10 @@ export default function GoldRateMasterPage() {
       <main className="grm-wrap">
         <div className="grm-heading">
           <div style={{ marginTop: '-15px', marginBottom: '26px' }}>
-            <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>Gold Rate Master</h1>
-            <div className="page-header-marquee" role="note" aria-label="Manage effective-dated gold rates by product and purity.">
-              <div className="page-header-marquee-window" aria-hidden="true">
-                <div className="page-header-marquee-track">
-                  <span>Manage effective-dated gold rates by product and purity.</span>
-                </div>
-              </div>
-            </div>
+            <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>Gold Rate Mater</h1>
+            <p className="grm-page-description">Manage effective-dated gold rates by product and purity.</p>
           </div>
-          <button className="grm-create" type="button" onClick={openCreate}><Plus size={16} /> Create gold rate master</button>
+          <button className="grm-create" type="button" onClick={openCreate}><Plus size={16} /> Add gold rate</button>
         </div>
 
         {message && !dialog && (
@@ -438,7 +458,7 @@ export default function GoldRateMasterPage() {
 
         <section className="grm-directory" aria-labelledby="grm-directory-title">
           <div className="grm-directory-head">
-            <h2 id="grm-directory-title">Gold rate masters</h2>
+            <h2 id="grm-directory-title">Rate configurations</h2>
             <span className="grm-count">{loading ? 'Loading…' : `${masters.length} ${masters.length === 1 ? 'master' : 'masters'}`}</span>
           </div>
           <div className="grm-list-wrap">
@@ -449,10 +469,10 @@ export default function GoldRateMasterPage() {
               <tbody>
                 {masters.map((master) => (
                   <tr key={master.id}>
-                    <td className="grm-code">{master.productCode}</td>
-                    <td>{master.effectiveDate}</td>
-                    <td>{master.rates.length}</td>
-                    <td>
+                    <td className="grm-code" data-label="Product code">{master.productCode}</td>
+                    <td data-label="Effective date">{master.effectiveDate}</td>
+                    <td data-label="Purity rates">{master.rates.length}</td>
+                    <td data-label="Actions">
                       <div className="grm-actions">
                         <button
                           className="grm-icon"

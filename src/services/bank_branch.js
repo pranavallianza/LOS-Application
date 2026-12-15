@@ -2,6 +2,26 @@ import axios from "axios";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
+function getAccessToken() {
+  const storedAuthData = window.localStorage.getItem("authData");
+  if (!storedAuthData) {
+    throw new Error("Your session is unavailable. Please sign in again.");
+  }
+
+  let authData;
+  try {
+    authData = JSON.parse(storedAuthData);
+  } catch {
+    throw new Error("Your session is invalid. Please sign in again.");
+  }
+
+  if (!authData?.accessToken) {
+    throw new Error("Your session has expired. Please sign in again.");
+  }
+
+  return authData.accessToken;
+}
+
 function getErrorMessage(error) {
   if (axios.isAxiosError(error)) {
     const responseData = error.response?.data;
@@ -22,11 +42,19 @@ export async function createBankBranch(branch) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
+  const accessToken = getAccessToken();
+
   try {
     const response = await axios.post(
       `${API_BASE_URL}/api/bank-profile/branch`,
       branch,
-      { headers: { "Content-Type": "application/json" } },
+      {
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
     );
     const result = response.data;
 
@@ -47,28 +75,14 @@ export async function getBankBranches(signal) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
-  const storedAuthData = window.localStorage.getItem("authData");
-  if (!storedAuthData) {
-    throw new Error("Your session is unavailable. Please sign in again.");
-  }
-
-  let authData;
-  try {
-    authData = JSON.parse(storedAuthData);
-  } catch {
-    throw new Error("Your session is invalid. Please sign in again.");
-  }
-
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
+  const accessToken = getAccessToken();
 
   try {
     const response = await fetch(`${API_BASE_URL}/api/bank-profile/branch`, {
       method: "GET",
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${authData.accessToken}`,
+        Authorization: `Bearer ${accessToken}`,
       },
       cache: "no-store",
       signal,
@@ -100,21 +114,7 @@ export async function updateBankBranch(branchId, branch) {
     throw new Error("Branch ID is required to update a branch.");
   }
 
-  const storedAuthData = window.localStorage.getItem("authData");
-  if (!storedAuthData) {
-    throw new Error("Your session is unavailable. Please sign in again.");
-  }
-
-  let authData;
-  try {
-    authData = JSON.parse(storedAuthData);
-  } catch {
-    throw new Error("Your session is invalid. Please sign in again.");
-  }
-
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
+  const accessToken = getAccessToken();
 
   try {
     const response = await fetch(
@@ -124,7 +124,7 @@ export async function updateBankBranch(branchId, branch) {
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
-          Authorization: `Bearer ${authData.accessToken}`,
+          Authorization: `Bearer ${accessToken}`,
         },
         body: JSON.stringify(branch),
       },

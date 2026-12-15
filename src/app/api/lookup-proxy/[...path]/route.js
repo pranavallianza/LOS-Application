@@ -23,15 +23,16 @@ function isAllowedPath(method, path) {
 function getUpstreamUrl(request, path) {
   const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
     || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim();
-  const apiBaseUrl = configuredUrl
-    ?.replace(/\/+$/, "")
-    .replace(/\/api(?:\/v\d+)?$/i, "");
-  if (!apiBaseUrl) {
+  if (!configuredUrl) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
+  const configuredApiUrl = configuredUrl.replace(/\/+$/, "");
+  const apiUrl = /\/api(?:\/v\d+)?$/i.test(configuredApiUrl)
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api`;
   const encodedPath = path.map((segment) => encodeURIComponent(segment)).join("/");
-  const url = new URL(`${apiBaseUrl}/api/${encodedPath}`);
+  const url = new URL(`${apiUrl}/${encodedPath}`);
   url.search = new URL(request.url).search;
   return url;
 }
