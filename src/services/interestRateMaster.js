@@ -2,7 +2,16 @@
 import axios from "axios";
 import { getLoanProducts } from "./loanProducts";
 
-const INTEREST_RATE_API_URL = "/api/interest-rate-proxy/interest-rate-masters";
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api(?:\/v\d+)?$/i, "");
+
+function getInterestRateApiUrl(path = "") {
+  if (!API_BASE_URL) {
+    throw new Error("NEXT_PUBLIC_API_URL is not configured.");
+  }
+  return `${API_BASE_URL}/api/interest-rate-masters${path}`;
+}
 
 function getHeaders() {
   const storedAuthData = window.localStorage.getItem("authData");
@@ -21,8 +30,13 @@ function getHeaders() {
     throw new Error("Your session has expired. Please sign in again.");
   }
 
-  const bankCode = authData.bankCode
+  const bankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim()
+    || authData.bankCode
     || authData.bank_code
+    || authData.data?.bankCode
+    || authData.data?.bank_code
+    || authData.data?.user?.bankCode
+    || authData.data?.user?.bank_code
     || authData.user?.bankCode
     || authData.user?.bank_code;
 
@@ -117,7 +131,7 @@ export async function getInterestRateMasters({
 } = {}) {
   try {
     const response = await axios.get(
-      INTEREST_RATE_API_URL,
+      getInterestRateApiUrl(),
       {
         headers: getHeaders(),
         signal,
@@ -149,7 +163,7 @@ export async function getInterestRateMasters({
 export async function getInterestRateMaster(id, signal) {
   try {
     const response = await axios.get(
-      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
+      getInterestRateApiUrl(`/${encodeURIComponent(id)}`),
       {
         headers: getHeaders(),
         signal,
@@ -168,7 +182,7 @@ export async function getInterestRateMaster(id, signal) {
 export async function createInterestRateMaster(rateMaster) {
   try {
     const response = await axios.post(
-      INTEREST_RATE_API_URL,
+      getInterestRateApiUrl(),
       rateMaster,
       {
         headers: getHeaders(),
@@ -202,7 +216,7 @@ export async function saveInterestRateMaster(rateMaster) {
 export async function updateInterestRateMaster(id, rateMaster) {
   try {
     const response = await axios.put(
-      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
+      getInterestRateApiUrl(`/${encodeURIComponent(id)}`),
       rateMaster,
       {
         headers: getHeaders(),
@@ -224,7 +238,7 @@ export async function updateInterestRateMaster(id, rateMaster) {
 export async function deleteInterestRateMaster(id) {
   try {
     const response = await axios.delete(
-      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}`,
+      getInterestRateApiUrl(`/${encodeURIComponent(id)}`),
       {
         headers: getHeaders(),
       }
@@ -248,7 +262,7 @@ export async function getApplicableInterestRate({
 } = {}) {
   try {
     const response = await axios.get(
-      `${INTEREST_RATE_API_URL}/applicable-rate`,
+      getInterestRateApiUrl("/applicable-rate"),
       {
         headers: getHeaders(),
         signal,
@@ -273,7 +287,7 @@ export async function getApplicableInterestRate({
 export async function approveInterestRateMaster(id) {
   try {
     const response = await axios.post(
-      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}/approve`,
+      getInterestRateApiUrl(`/${encodeURIComponent(id)}/approve`),
       {},
       { headers: getHeaders() }
     );
@@ -292,7 +306,7 @@ export async function approveInterestRateMaster(id) {
 export async function rejectInterestRateMaster(id, reason) {
   try {
     const response = await axios.post(
-      `${INTEREST_RATE_API_URL}/${encodeURIComponent(id)}/reject`,
+      getInterestRateApiUrl(`/${encodeURIComponent(id)}/reject`),
       { reason },
       { headers: getHeaders() }
     );
