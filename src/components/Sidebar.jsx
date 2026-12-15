@@ -27,7 +27,6 @@ import {
   X,
   ScrollText,
 } from "lucide-react";
-import { getRoutePermission, hasRolePermission } from '../lib/rbac';
 import './sidebar.css';
 
 const NAV = [
@@ -147,21 +146,14 @@ const NAV = [
   },
 ];
 
-function getVisibleRoute(role, item) {
-  const permission = getRoutePermission(item.href || item.permissionHref);
-  return !permission || hasRolePermission(role, ...permission);
-}
-
 export function getSidebarSearchItems(role) {
   return NAV.flatMap((item) => {
     if (item.type === 'link') {
-      return getVisibleRoute(role, item)
-        ? [{ label: item.label, href: item.href, section: '', icon: item.icon }]
-        : [];
+      return [{ label: item.label, href: item.href, section: '', icon: item.icon }];
     }
 
     return item.children
-      .filter((child) => child.href && !child.disabled && getVisibleRoute(role, child))
+      .filter((child) => child.href && !child.disabled)
       .map((child) => ({
         label: child.label,
         href: child.href,
@@ -202,9 +194,9 @@ export default function Sidebar({
 }) {
   const pathname = usePathname() || '';
   const visibleNav = useMemo(() => NAV.flatMap((item) => {
-    if (item.type === 'link') return getVisibleRoute(role, item) ? [item] : [];
+    if (item.type === 'link') return [item];
     const children = item.children.filter((child) =>
-      child.action === 'logout' || getVisibleRoute(role, child)
+      child.action === 'logout' || child.href
     );
     return children.length ? [{ ...item, children }] : [];
   }), [role]);

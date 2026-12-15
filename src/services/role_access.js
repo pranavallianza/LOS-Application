@@ -84,11 +84,14 @@ export function getRolePermissions(roleId) {
   if (roleId === undefined || roleId === null || String(roleId).trim() === "") {
     throw new Error("Role ID is required.");
   }
-  return request("GET", `/roles/${encodeURIComponent(String(roleId).trim())}/permissions`);
+  return request("GET", `/permissions?roleId=${encodeURIComponent(String(roleId).trim())}`);
 }
 
-export function getAvailablePermissions() {
-  return request("GET", "/permissions");
+export function getAvailablePermissions(roleId) {
+  if (roleId === undefined || roleId === null || String(roleId).trim() === "") {
+    return request("GET", "/permissions");
+  }
+  return request("GET", `/permissions?roleId=${encodeURIComponent(String(roleId).trim())}`);
 }
 
 export function createRolePermissions(payload) {

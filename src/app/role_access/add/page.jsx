@@ -3,123 +3,21 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Check, ShieldCheck, X } from 'lucide-react';
+import { ArrowLeft, Check, Plus, ShieldCheck, X } from 'lucide-react';
 import AppShell from '../../../components/AppShell';
 import Card from '../../../components/Card';
 import PageHeader from '../../../components/PageHeader';
 import { PermissionGate } from '../../../components/AccessControl';
-import { PERMISSION_MODULES } from '../../../lib/rbac';
 import {
   createRolePermissions,
   getAvailablePermissions,
-  getRolePermissions,
   getRoles,
-  updateRolePermissions,
 } from '../../../services/role_access';
 
-const CRUD_ACTIONS = ['view', 'create', 'edit', 'delete'];
-const APPROVAL_ACTIONS = [...CRUD_ACTIONS, 'approve'];
-
-const SIDEBAR_PERMISSION_NAV = [
-  { type: 'link', module: { id: 'dashboard', label: 'Dashboard', actions: ['view'] } },
-  {
-    type: 'group',
-    label: 'Retail',
-    modules: [
-      { id: 'lead-management', label: 'Lead management', actions: APPROVAL_ACTIONS },
-      { id: 'applicant-management', label: 'Customer onboarding', actions: CRUD_ACTIONS },
-      { id: 'loan-applications', label: 'Retail Loan Application', actions: APPROVAL_ACTIONS },
-      { id: 'gold-loan-application', label: 'Gold Loan Application', actions: APPROVAL_ACTIONS },
-    ],
-  },
-  {
-    type: 'group',
-    label: 'Corporate',
-    modules: [
-      { id: 'corporate-lead-management', label: 'Lead management', actions: APPROVAL_ACTIONS },
-      { id: 'corporate-customer-onboarding', label: 'Customer onboarding', actions: [], disabled: true },
-      { id: 'corporate-loan-application', label: 'Retail Loan Application', actions: CRUD_ACTIONS },
-    ],
-  },
-  {
-    type: 'group',
-    label: 'Eligibility & Sanctioning',
-    modules: [
-      { id: 'loan-eligibility', label: 'Loan eligibility', actions: ['view', 'create', 'edit', 'approve'] },
-    ],
-  },
-  {
-    type: 'group',
-    label: 'User management',
-    modules: [
-      { id: 'user-management', label: 'User creation', actions: CRUD_ACTIONS },
-    ],
-  },
-  {
-    type: 'group',
-    label: 'Masters',
-    modules: [
-      { id: 'bank-management', label: 'Product management', actions: CRUD_ACTIONS },
-      { id: 'lookup-management', label: 'Lookup', actions: CRUD_ACTIONS },
-      { id: 'rule-engine', label: 'Rule engine', actions: CRUD_ACTIONS },
-      { id: 'interest-rate-master', label: 'Interest rate master', actions: CRUD_ACTIONS },
-      { id: 'gold-rate-master', label: 'Gold rate master', actions: CRUD_ACTIONS },
-      { id: 'bank-master', label: 'Bank master', actions: CRUD_ACTIONS },
-      { id: 'bank-branch', label: 'Bank branch', actions: CRUD_ACTIONS },
-      { id: 'bank-branch-list', label: 'Bank branch list', actions: CRUD_ACTIONS },
-    ],
-  },
-  { type: 'link', module: { id: 'document-management', label: 'Document management', actions: CRUD_ACTIONS } },
-  { type: 'link', module: { id: 'reports', label: 'Reports', actions: ['view'] } },
-  { type: 'link', module: { id: 'activity-log', label: 'Activity Log', actions: ['view'] } },
-  {
-    type: 'group',
-    label: 'Settings',
-    modules: [
-      { id: 'role-access', label: 'Roles & access', actions: CRUD_ACTIONS },
-      { id: 'profile', label: 'Profile', actions: ['view', 'edit'] },
-      { id: 'settings', label: 'Change password', actions: ['view', 'edit'] },
-    ],
-  },
-];
-
-const ALL_PAGE_MODULES = SIDEBAR_PERMISSION_NAV.flatMap((item) =>
-  item.type === 'link' ? [item.module] : item.modules
-).filter((module) => module.actions.length);
-
-function permissionSlug(label) {
-  return label
-    .toLowerCase()
-    .replace(/&/g, 'and')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
-const API_PERMISSION_KEY_BY_KEY = Object.fromEntries(
-  SIDEBAR_PERMISSION_NAV.flatMap((item) => {
-    const modules = item.type === 'link' ? [item.module] : item.modules;
-    return modules.flatMap((module) =>
-      module.actions.map((action) => {
-        const scope = item.type === 'group' ? permissionSlug(item.label) : '';
-        const moduleCode = scope && module.id.startsWith(`${scope}-`)
-          ? module.id.slice(scope.length + 1)
-          : module.id;
-        const modulePath = scope ? `${scope}.${moduleCode}` : moduleCode;
-        return [`${module.id}.${action}`, `${modulePath}.${action}`];
-      })
-    );
-  })
-);
-
-function createEmptyPermissions() {
-  return Object.fromEntries([
-    ...PERMISSION_MODULES.flatMap((module) =>
-      module.actions.map((action) => [`${module.id}.${action}`, false])
-    ),
-    ...ALL_PAGE_MODULES.flatMap((module) =>
-      module.actions.map((action) => [`${module.id}.${action}`, false])
-    ),
-  ]);
+function createEmptyPermissions(modules) {
+  return Object.fromEntries(
+    modules.flatMap((module) => module.codes.map((code) => [code, false]))
+  );
 }
 
 function getApiRows(result, keys) {
@@ -148,53 +46,86 @@ function normalizePermissionCode(value) {
   return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function getPermissionCandidates(permissionKey) {
-  const configuredCode = API_PERMISSION_KEY_BY_KEY[permissionKey] || '';
-  const [action] = permissionKey.split('.').slice(-1);
-  const moduleId = permissionKey.slice(0, -(action.length + 1));
-  const moduleAliases = {
-    'applicant-management': ['customer.onboarding'],
-    'loan-applications': ['loan.application'],
-    'gold-loan-application': ['gold.loan.application'],
-    'bank-management': ['product.management'],
-    'corporate-loan-application': ['loan.application'],
-  };
-  const scope = configuredCode.split('.')[0];
-  const moduleCode = moduleId.replace(/^(retail|corporate)-/, '');
-  const aliases = moduleAliases[moduleId] || [];
-  const candidates = [
-    configuredCode,
-    `${scope}.${moduleCode}.${action}`,
-    `${moduleId}.${action}`,
-    ...aliases.flatMap((alias) => [
-      `${scope}.${alias}.${action}`,
-      `${alias}.${action}`,
-    ]),
+function getPermissionCodeFromEntry(code) {
+  if (typeof code === 'string') return code.trim();
+  const value = code?.permissionCode
+    ?? code?.permission_code
+    ?? code?.code
+    ?? code?.key
+    ?? code?.name;
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function isPermissionSelected(code) {
+  if (typeof code !== 'object' || code === null) return null;
+  const selected = code.selected
+    ?? code.isSelected
+    ?? code.is_selected
+    ?? code.checked
+    ?? code.assigned
+    ?? code.isAssigned
+    ?? code.is_assigned;
+  return typeof selected === 'boolean' ? selected : null;
+}
+
+function getSelectedPermissionCodes(result) {
+  const data = result?.data !== undefined ? result.data : result;
+  const directKeys = [
+    'selectedPermissionCodes',
+    'selected_permission_codes',
+    'assignedPermissionCodes',
+    'assigned_permission_codes',
+    'permissionCodes',
+    'permission_codes',
+    'selectedCodes',
+    'selected_codes',
   ];
-  return [...new Set(candidates.map(normalizePermissionCode))];
+  for (const key of directKeys) {
+    if (Array.isArray(data?.[key])) {
+      return data[key].map(getPermissionCode).filter(Boolean);
+    }
+  }
+
+  const modules = data?.modules ?? result?.modules;
+  if (!Array.isArray(modules)) return [];
+
+  return modules.flatMap((module) => {
+    if (!Array.isArray(module?.codes)) return [];
+    const selectionStates = module.codes.map(isPermissionSelected);
+    const hasSelectionState = selectionStates.some((selected) => selected !== null);
+    return module.codes
+      .filter((code, index) => !hasSelectionState || selectionStates[index] === true)
+      .map(getPermissionCodeFromEntry)
+      .filter(Boolean);
+  });
 }
 
-function findApiPermission(permissionKey, availablePermissions) {
-  const permissionsByCode = new Map(
-    availablePermissions.map((permission) => [
-      normalizePermissionCode(getPermissionCode(permission)),
-      permission,
-    ])
-  );
-  return getPermissionCandidates(permissionKey)
-    .map((candidate) => permissionsByCode.get(candidate))
-    .find(Boolean);
+function getPermissionModules(result) {
+  const data = result?.data !== undefined ? result.data : result;
+  const modules = data?.modules ?? result?.modules;
+  if (!Array.isArray(modules)) {
+    throw new Error('The backend returned an unsupported permissions response.');
+  }
+
+  return modules
+    .map((module, index) => {
+      const label = typeof module?.module === 'string' ? module.module.trim() : '';
+      const codes = Array.isArray(module?.codes)
+        ? module.codes.map(getPermissionCodeFromEntry).filter(Boolean)
+        : [];
+      return {
+        id: `permission-module-${index}`,
+        label,
+        codes: [...new Set(codes.map((code) => code.trim()))],
+      };
+    })
+    .filter((module) => module.label && module.codes.length);
 }
 
-function getPermissionId(permission) {
-  const id = permission?.permissionId
-    ?? permission?.permission_id
-    ?? permission?.permissionID
-    ?? permission?.id;
-  const numericId = Number(id);
-  return id !== undefined && id !== null && String(id).trim() && Number.isSafeInteger(numericId)
-    ? numericId
-    : null;
+function hasEmptyRolePermissions(result) {
+  const data = result?.data !== undefined ? result.data : result;
+  const modules = data?.modules ?? result?.modules;
+  return Array.isArray(modules) && modules.length === 0;
 }
 
 function getRoleId(role) {
@@ -213,7 +144,10 @@ function AddRoleForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get('edit');
+  const viewId = searchParams.get('view');
+  const roleIdParam = editId ?? viewId;
   const isEditing = Boolean(editId);
+  const isViewing = Boolean(viewId);
   const [existingRole, setExistingRole] = useState(null);
   const [loadingRole, setLoadingRole] = useState(true);
   const [role, setRole] = useState({
@@ -221,11 +155,12 @@ function AddRoleForm() {
     roleId: '',
     description: '',
     isSystem: false,
-    permissions: createEmptyPermissions(),
+    permissions: {},
   });
   const [availableRoles, setAvailableRoles] = useState([]);
-  const [availablePermissions, setAvailablePermissions] = useState([]);
+  const [availableModules, setAvailableModules] = useState([]);
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [rolePermissionsEmpty, setRolePermissionsEmpty] = useState(false);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -234,26 +169,53 @@ function AddRoleForm() {
 
     async function loadRoleForm() {
       try {
-        const [permissionsResult, rolesResult] = await Promise.all([
-          getAvailablePermissions(),
-          getRoles(),
-        ]);
+        let permissionsResult;
+        let rolePermissionsResult = null;
+
+        if (isViewing) {
+          rolePermissionsResult = await getAvailablePermissions(roleIdParam);
+          permissionsResult = rolePermissionsResult;
+        } else {
+          [permissionsResult, rolePermissionsResult] = await Promise.all([
+            getAvailablePermissions(),
+            roleIdParam
+              ? getAvailablePermissions(roleIdParam)
+              : Promise.resolve(null),
+          ]);
+        }
         if (!active) return;
 
-        const permissions = getApiRows(permissionsResult, ['permissions', 'availablePermissions', 'available_permissions', 'items', 'content']);
-        const roles = getApiRows(rolesResult, ['roles', 'items', 'content']);
-        setAvailableRoles(roles);
-        setAvailablePermissions(permissions);
-        if (permissions.length === 0) {
+        const permissionModules = getPermissionModules(permissionsResult);
+        setAvailableModules(permissionModules);
+        setRolePermissionsEmpty(hasEmptyRolePermissions(rolePermissionsResult));
+        if (permissionModules.length === 0) {
           throw new Error('The backend permission catalog is empty; role permissions cannot be assigned.');
         }
         setPermissionsLoaded(true);
-        if (!editId) {
+
+        let roles = [];
+        try {
+          const rolesResult = await getRoles();
+          if (!active) return;
+          roles = getApiRows(rolesResult, ['roles', 'items', 'content']);
+          setAvailableRoles(roles);
+          setFormError('');
+        } catch (error) {
+          if (!active) return;
+          setAvailableRoles([]);
+          setFormError(
+            error instanceof Error
+              ? `Unable to load roles: ${error.message}`
+              : 'Unable to load roles.'
+          );
+        }
+
+        if (!roleIdParam) {
           setLoadingRole(false);
           return;
         }
 
-        const savedRole = roles.find((currentRole) => String(getRoleId(currentRole)) === editId);
+        const savedRole = roles.find((currentRole) => String(getRoleId(currentRole)) === roleIdParam);
         if (!savedRole) {
           setExistingRole(null);
           setFormError('This role could not be found.');
@@ -261,19 +223,15 @@ function AddRoleForm() {
         }
 
         const roleId = getRoleId(savedRole);
-        const assignedResult = await getRolePermissions(roleId);
-        if (!active) return;
-
-        const assignedPermissions = getApiRows(assignedResult, ['permissions', 'permissionCodes', 'permission_codes', 'items', 'content'])
-          .map(getPermissionCode)
-          .filter(Boolean);
-        const assignedCodes = new Set(assignedPermissions.map(normalizePermissionCode));
-        const selectedPermissions = Object.fromEntries(
-          Object.keys(createEmptyPermissions()).map((key) => [
-            key,
-            assignedCodes.has(normalizePermissionCode(getPermissionCode(findApiPermission(key, permissions)))),
-          ])
+        const assignedCodes = new Set(
+          getSelectedPermissionCodes(rolePermissionsResult).map(normalizePermissionCode)
         );
+        const selectedPermissions = createEmptyPermissions(permissionModules);
+        permissionModules.forEach((module) => {
+          module.codes.forEach((code) => {
+            selectedPermissions[code] = assignedCodes.has(normalizePermissionCode(code));
+          });
+        });
 
         setExistingRole({ ...savedRole, roleId });
         setRole({
@@ -299,7 +257,7 @@ function AddRoleForm() {
     return () => {
       active = false;
     };
-  }, [editId]);
+  }, [roleIdParam, isViewing]);
 
   const selectRole = (roleId) => {
     const selectedRole = availableRoles.find(
@@ -325,7 +283,7 @@ function AddRoleForm() {
       ...current,
       permissions: {
         ...current.permissions,
-        ...Object.fromEntries(module.actions.map((action) => [`${module.id}.${action}`, checked])),
+        ...Object.fromEntries(module.codes.map((code) => [code, checked])),
       },
     }));
   };
@@ -336,8 +294,8 @@ function AddRoleForm() {
       permissions: {
         ...current.permissions,
         ...Object.fromEntries(
-          ALL_PAGE_MODULES.flatMap((module) =>
-            module.actions.map((action) => [`${module.id}.${action}`, false])
+          availableModules.flatMap((module) =>
+            module.codes.map((code) => [code, false])
           )
         ),
       },
@@ -349,21 +307,12 @@ function AddRoleForm() {
     if (saving) return;
 
     const name = role.name.trim();
-    const description = role.description.trim();
     if (!name) {
       setFormError('Enter a role name.');
       return;
     }
-    if (!description) {
-      setFormError('Enter a description for this role.');
-      return;
-    }
 
     const roleId = isEditing ? existingRole?.roleId : Number(role.roleId);
-    if (!isEditing && (!Number.isSafeInteger(roleId) || roleId < 1)) {
-      setFormError('Enter a valid positive role ID.');
-      return;
-    }
     if (isEditing && !existingRole) {
       setFormError('The role could not be loaded for editing.');
       return;
@@ -375,37 +324,13 @@ function AddRoleForm() {
 
     setSaving(true);
     try {
-      const selectedPermissionKeys = Object.entries(role.permissions)
+      const selectedPermissionCodes = Object.entries(role.permissions)
         .filter(([, selected]) => selected)
-        .map(([permissionKey]) => permissionKey);
-      const selectedApiPermissions = selectedPermissionKeys.map((permissionKey) =>
-        findApiPermission(permissionKey, availablePermissions)
-      );
-      if (selectedApiPermissions.some((permission) => !permission)) {
-        const unresolvedKey = selectedPermissionKeys[selectedApiPermissions.findIndex((permission) => !permission)];
-        setFormError(`The backend does not provide a permission for ${unresolvedKey}.`);
-        return;
-      }
-      const permissionIds = selectedApiPermissions.map(getPermissionId);
-      const permissionCodes = selectedApiPermissions.map(getPermissionCode);
-      if (permissionIds.some((id) => id === null) || permissionCodes.some((code) => !code)) {
-        setFormError('A selected backend permission is missing its ID or code.');
-        return;
-      }
-      const payload = {
-        roleId,
+        .map(([code]) => code);
+      await createRolePermissions({
         roleName: name,
-        description,
-        totalSelected: permissionIds.length,
-        permissionIds,
-        permissionCodes,
-      };
-
-      if (isEditing) {
-        await updateRolePermissions(payload);
-      } else {
-        await createRolePermissions(payload);
-      }
+        permissionCodes: selectedPermissionCodes,
+      });
       router.push('/role_access');
     } catch (error) {
       setFormError(error instanceof Error ? error.message : 'Unable to save the role.');
@@ -417,18 +342,18 @@ function AddRoleForm() {
   return (
     <PermissionGate
       module="role-access"
-      action={isEditing ? 'edit' : 'create'}
+      action={isViewing ? 'view' : isEditing ? 'edit' : 'create'}
       fallback={(
         <Card className="role-create-denied">
           <ShieldCheck size={24} />
-          <strong>You don’t have permission to {isEditing ? 'edit' : 'create'} roles.</strong>
+          <strong>You don’t have permission to {isViewing ? 'view' : isEditing ? 'edit' : 'create'} roles.</strong>
           <Link href="/role_access">Return to Roles &amp; access</Link>
         </Card>
       )}
     >
       <main className="role-create-page">
         <PageHeader
-          title={isEditing ? 'Edit Role' : 'Add Role'}
+          title={isViewing ? 'View Role' : isEditing ? 'Edit Role' : 'Add Role'}
           action={(
             <Link href="/role_access" className="role-back-link">
               <ArrowLeft size={18} /> Back to roles
@@ -445,7 +370,7 @@ function AddRoleForm() {
                 <select
                   value={role.roleId === '' ? '' : String(role.roleId)}
                   onChange={(event) => selectRole(event.target.value)}
-                  disabled={isEditing}
+                  disabled={isEditing || isViewing}
                   required
                 >
                   <option value="">Select a role</option>
@@ -458,20 +383,6 @@ function AddRoleForm() {
                     );
                   })}
                 </select>
-              </label>
-              <label>
-                <span>Role ID <b>*</b></span>
-                <input type="text" value={role.roleId} readOnly required />
-              </label>
-              <label>
-                <span>Description <b>*</b></span>
-                <textarea
-                  value={role.description}
-                  maxLength={240}
-                  rows={3}
-                  required
-                  readOnly
-                />
               </label>
               {isEditing && (
                 <label>
@@ -490,93 +401,88 @@ function AddRoleForm() {
             <section className="role-access-permissions" aria-labelledby="role-permissions-title">
               <div className="role-permissions-heading">
                 <div>
-                  <span className="role-section-eyebrow">PERMISSIONS</span>
                   <h2 id="role-permissions-title">Module permissions</h2>
-                  <p>Choose the actions permitted for each module.</p>
+                  {!isViewing && <p>Choose the actions permitted for each module.</p>}
                 </div>
-                <div className="role-bulk-actions">
-                  <button type="button" onClick={clearAllPermissions}>
-                    <X size={14} /> Clear all
-                  </button>
-                </div>
+                {!isViewing && (
+                  <div className="role-bulk-actions">
+                    <button type="button" onClick={clearAllPermissions}>
+                      <X size={14} /> Clear all
+                    </button>
+                  </div>
+                )}
               </div>
 
-              <div className="role-sidebar-sections">
-                {SIDEBAR_PERMISSION_NAV.map((item) => {
-                  const modules = item.type === 'link' ? [item.module] : item.modules;
-                  return (
-                    <section className="role-sidebar-section" key={item.type === 'link' ? item.module.id : item.label}>
-                      {item.type === 'group' && <h3>{item.label}</h3>}
-                      <div className="role-permission-list">
-                        {modules.map((module) => {
-                          if (module.disabled) {
-                            return (
-                              <div className="role-disabled-module" key={module.id}>
-                                <strong>{module.label}</strong>
-                                <span>Unavailable</span>
-                              </div>
-                            );
-                          }
+              {rolePermissionsEmpty ? (
+                <div className="role-permissions-empty">
+                  <strong>No permissions added for this role.</strong>
+                  <span>Add permissions to this role from the Add Role page.</span>
+                  <Link href="/role_access/add" className="primary-button">
+                    <Plus size={15} /> Add Role
+                  </Link>
+                </div>
+              ) : (
+                <div className="role-sidebar-sections">
+                  {availableModules.map((module) => {
+                    const selectedCount = module.codes.filter(
+                    (code) => role.permissions[code]
+                  ).length;
+                    const allSelected = selectedCount === module.codes.length;
 
-                          const selectedCount = module.actions.filter(
-                            (action) => role.permissions[`${module.id}.${action}`]
-                          ).length;
-                          const allSelected = selectedCount === module.actions.length;
-
-                          return (
-                            <div
-                              className="role-permission-module"
-                              key={module.id}
-                              role="group"
-                              aria-labelledby={`permission-module-${module.id}`}
-                            >
-                              <div className="role-permission-module-header">
-                                <label className="role-module-title">
-                                  <input
-                                    type="checkbox"
-                                    checked={allSelected}
-                                    ref={(element) => {
-                                      if (element) element.indeterminate = selectedCount > 0 && !allSelected;
-                                    }}
-                                    onChange={(event) => setModulePermissions(module, event.target.checked)}
-                                    aria-label={`Select all ${module.label} permissions`}
-                                  />
-                                  <strong id={`permission-module-${module.id}`}>{module.label}</strong>
-                                </label>
-                                <span className="role-permission-count">{selectedCount}/{module.actions.length}</span>
-                              </div>
-                              <div className="role-action-checkboxes">
-                                {module.actions.map((action) => {
-                                  const key = `${module.id}.${action}`;
-                                  return (
-                                    <label key={key}>
-                                      <input
-                                        type="checkbox"
-                                        checked={Boolean(role.permissions[key])}
-                                        onChange={(event) => setPermission(key, event.target.checked)}
-                                      />
-                                      <span>{action.charAt(0).toUpperCase() + action.slice(1)}</span>
-                                    </label>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
+                    return (
+                      <section
+                      className="role-sidebar-section"
+                      key={module.id}
+                      role="group"
+                      aria-labelledby={`permission-module-${module.id}`}
+                      >
+                        <div className="role-permission-module">
+                          <div className="role-permission-module-header">
+                            <label className="role-module-title">
+                              <input
+                                type="checkbox"
+                                checked={allSelected}
+                                disabled={isViewing}
+                                ref={(element) => {
+                                  if (element) element.indeterminate = selectedCount > 0 && !allSelected;
+                                }}
+                                onChange={(event) => setModulePermissions(module, event.target.checked)}
+                                aria-label={`Select all ${module.label} permissions`}
+                              />
+                              <strong id={`permission-module-${module.id}`}>{module.label}</strong>
+                            </label>
+                            <span className="role-permission-count">{selectedCount}/{module.codes.length}</span>
+                          </div>
+                          <div className="role-action-checkboxes">
+                            {module.codes.map((code) => (
+                              <label key={code}>
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(role.permissions[code])}
+                                  disabled={isViewing}
+                                  onChange={(event) => setPermission(code, event.target.checked)}
+                                />
+                                <span>{code}</span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              )}
             </section>
 
             {formError && <p className="role-form-error" role="alert">{formError}</p>}
-            <footer className="role-create-footer">
-              <Link href="/role_access" className="secondary-button">Cancel</Link>
-              <button type="submit" className="primary-button" disabled={saving || loadingRole || !permissionsLoaded || (isEditing && !existingRole)}>
-                <Check size={15} /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Role'}
-              </button>
-            </footer>
+            {!isViewing && (
+              <footer className="role-create-footer">
+                <Link href="/role_access" className="secondary-button">Cancel</Link>
+                <button type="submit" className="primary-button" disabled={saving || loadingRole || !permissionsLoaded || (isEditing && !existingRole)}>
+                  <Check size={15} /> {saving ? 'Saving…' : isEditing ? 'Save Changes' : 'Create Role'}
+                </button>
+              </footer>
+            )}
           </form>
         </Card>
       </main>
@@ -601,7 +507,10 @@ function AddRoleForm() {
         .role-bulk-actions { display: flex; gap: 10px; }
         .role-bulk-actions button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px; color: #247976; border: 1px solid #cddbd9; border-radius: 6px; background: #fff; font-size: 12px; font-weight: 700; white-space: nowrap; transition: background .15s ease, color .15s ease, border-color .15s ease; }
         .role-bulk-actions button:hover { color: #fff; border-color: #238a57; background: #238a57; }
-        .role-sidebar-sections { display: grid; gap: 14px; }
+        .role-sidebar-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+        .role-permissions-empty { display: grid; justify-items: start; gap: 8px; padding: 18px; color: #718589; border: 1px dashed #b9d8d1; border-radius: 9px; background: #f7faf9; font-size: 12px; }
+        .role-permissions-empty strong { color: #345256; font-size: 13px; }
+        .role-permissions-empty :global(.primary-button) { margin-top: 5px; color: #fff; border-color: #238a57; background: #238a57; box-shadow: none; }
         .role-sidebar-section { display: grid; gap: 10px; padding: 14px; border: 1px solid #b9d8d1; border-radius: 9px; background: #e3efec; }
         .role-sidebar-section > h3 { margin: 0; color: #315357; font: 700 15px Manrope, sans-serif; }
         .role-permission-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -610,11 +519,15 @@ function AddRoleForm() {
         .role-module-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: #345256; font-size: 13px; cursor: pointer; }
         .role-module-title strong { overflow-wrap: anywhere; }
         .role-permission-count { flex: 0 0 auto; color: #75898b; font-size: 11px; }
-        .role-permission-module input { width: 16px; height: 16px; flex: 0 0 auto; accent-color: #177e7a; }
+        .role-permission-module input { width: 16px; height: 16px; flex: 0 0 auto; appearance: none; border: 1px solid #aebdbc; border-radius: 3px; background: #fff; cursor: pointer; }
+        .role-permission-module input:checked { border-color: #238a57; background-color: #238a57; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 8l3 3 7-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-position: center; background-repeat: no-repeat; background-size: 12px; }
+        .role-permission-module input:disabled { cursor: default; opacity: 1; }
         .role-disabled-module { display: flex; min-height: 64px; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; color: #718589; border: 1px dashed #b9d8d1; border-radius: 8px; background: transparent; font-size: 12px; }
         .role-disabled-module span { font-size: 11px; }
-        .role-action-checkboxes { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 0 0 0 24px; }
-        .role-action-checkboxes label { display: inline-flex; align-items: center; gap: 6px; color: #63777a; font-size: 11px; cursor: pointer; }
+        .role-action-checkboxes { display: grid; gap: 0; padding: 0; }
+        .role-action-checkboxes label { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: 10px; padding: 7px 10px; color: #63777a; border-top: 1px solid #e2eae9; font-size: 11px; cursor: pointer; }
+        .role-action-checkboxes label span { order: 1; overflow-wrap: anywhere; }
+        .role-action-checkboxes label input { order: 2; justify-self: end; }
         .role-form-error { margin: 14px 0 0; color: #ae5148; font-size: 13px; }
         .role-create-footer { display: flex; justify-content: flex-end; gap: 9px; margin: 18px -20px -20px; padding: 12px 20px; border-top: 1px solid #d9e3e3; background: #fff; }
         .role-create-footer :global(button), .role-create-footer :global(a) { display: inline-flex; height: 38px; align-items: center; justify-content: center; }
@@ -626,7 +539,7 @@ function AddRoleForm() {
         @media (max-width: 720px) {
           :global(.page-header) { align-items: flex-start; flex-direction: column; }
           :global(.role-create-card) { padding: 16px; }
-          .role-permission-list { grid-template-columns: 1fr; }
+          .role-sidebar-sections { grid-template-columns: 1fr; }
           .role-create-footer { margin-right: -16px; margin-bottom: -16px; margin-left: -16px; padding-right: 16px; padding-left: 16px; }
         }
         @media (max-width: 420px) {

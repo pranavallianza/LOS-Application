@@ -5,18 +5,16 @@ import Link from 'next/link';
 import {
   CircleAlert,
   Eye,
-  KeyRound,
   Pencil,
   Plus,
   Search,
   ShieldCheck,
-  X,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import Card from '../../components/Card';
 import PageHeader from '../../components/PageHeader';
 import { PermissionGate, useAccessControl } from '../../components/AccessControl';
-import { getRolePermissions, getRoles } from '../../services/role_access';
+import { getRoles } from '../../services/role_access';
 
 function getApiRows(result, keys) {
   const data = result?.data !== undefined ? result.data : result;
@@ -30,14 +28,6 @@ function getRoleId(role) {
   return role?.roleId ?? role?.role_id ?? role?.id;
 }
 
-function getPermissionCodes(result) {
-  const rows = getApiRows(result, ['permissions', 'permissionCodes', 'permission_codes', 'items', 'content']);
-  return rows.map((permission) => {
-    if (typeof permission === 'string') return permission;
-    return permission?.permissionCode ?? permission?.permission_code ?? permission?.code ?? '';
-  }).filter(Boolean);
-}
-
 function RoleAccessPageContent() {
   const { hasPermission } = useAccessControl();
   const [roles, setRoles] = useState([]);
@@ -45,9 +35,6 @@ function RoleAccessPageContent() {
   const [searchQuery, setSearchQuery] = useState('');
   const [loadingRoles, setLoadingRoles] = useState(true);
   const [rolesError, setRolesError] = useState('');
-  const [activeRole, setActiveRole] = useState(null);
-  const [loadingRolePermissions, setLoadingRolePermissions] = useState(false);
-  const [rolePermissionsError, setRolePermissionsError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -87,22 +74,6 @@ function RoleAccessPageContent() {
       `${role.name} ${role.description}`.toLowerCase().includes(query)
     );
   }, [roles, searchQuery]);
-
-  const showRole = async (role) => {
-    setActiveRole({ ...role, permissionCodes: [] });
-    setRolePermissionsError('');
-    setLoadingRolePermissions(true);
-    try {
-      const result = await getRolePermissions(getRoleId(role));
-      setActiveRole((current) => current?.id === role.id
-        ? { ...current, permissionCodes: getPermissionCodes(result) }
-        : current);
-    } catch (error) {
-      setRolePermissionsError(error instanceof Error ? error.message : 'Unable to load role permissions.');
-    } finally {
-      setLoadingRolePermissions(false);
-    }
-  };
 
   return (
     <>
@@ -154,9 +125,6 @@ function RoleAccessPageContent() {
               <thead>
                 <tr>
                   <th>Role Name</th>
-                  <th>Description</th>
-                  <th>Permissions</th>
-                  <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -167,22 +135,16 @@ function RoleAccessPageContent() {
                       <strong className="role-name">{role.name}</strong>
                       {role.isSystem && <span className="role-system-label">System role</span>}
                     </td>
-                    <td className="role-description">{role.description}</td>
-                    <td>
-                      <span className="role-permission-count">
-                        <KeyRound size={13} /> {role.totalSelected} permissions
-                      </span>
-                    </td>
-                    <td>
-                      <span className={`role-status ${role.status === 'Active' ? 'active' : 'inactive'}`}>
-                        {role.status}
-                      </span>
-                    </td>
                     <td>
                       <div className="role-row-actions">
-                        <button type="button" onClick={() => showRole(role)} aria-label={`View ${role.name}`} title={`View ${role.name}`}>
+                        <Link
+                          className="role-view-action"
+                          href={`/role_access/add?view=${encodeURIComponent(role.id)}`}
+                          aria-label={`View ${role.name}`}
+                          title={`View ${role.name}`}
+                        >
                           <Eye size={15} />
-                        </button>
+                        </Link>
                         {hasPermission('role-access', 'edit') && (
                           <Link
                             className="role-edit-action"
@@ -211,45 +173,6 @@ function RoleAccessPageContent() {
           </div>
         </Card>
 
-        {activeRole && (
-          <div className="role-drawer-backdrop" onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setActiveRole(null);
-            }
-          }}>
-            <aside className="role-drawer" role="dialog" aria-modal="true" aria-labelledby="role-drawer-title">
-              <header className="role-drawer-header">
-                <div>
-                  <span>ROLE DETAILS</span>
-                  <h2 id="role-drawer-title">
-                    {activeRole.name}
-                  </h2>
-                </div>
-                <button type="button" className="role-close-button" onClick={() => {
-                  setActiveRole(null);
-                }} aria-label="Close role panel"><X size={19} /></button>
-              </header>
-
-              <div className="role-view-content">
-                <dl className="role-detail-list">
-                  <div><dt>Role name</dt><dd>{activeRole.name}</dd></div>
-                  <div><dt>Description</dt><dd>{activeRole.description}</dd></div>
-                  <div><dt>Status</dt><dd>{activeRole.status}</dd></div>
-                </dl>
-                <h3>Permissions</h3>
-                {loadingRolePermissions && <p role="status">Loading permissions…</p>}
-                {rolePermissionsError && <p role="alert">{rolePermissionsError}</p>}
-                {!loadingRolePermissions && !rolePermissionsError && (
-                  activeRole.permissionCodes.length ? (
-                    <div className="role-view-chips">
-                      {activeRole.permissionCodes.map((permission) => <span key={permission}>{permission}</span>)}
-                    </div>
-                  ) : <span className="role-no-permissions">No permissions assigned</span>
-                )}
-              </div>
-            </aside>
-          </div>
-        )}
       </main>
 
       <style jsx>{`
@@ -289,9 +212,11 @@ function RoleAccessPageContent() {
         .role-status.inactive { color: #8b6860; background: #f4eae7; }
         .role-row-actions { display: flex; align-items: center; gap: 12px; }
         .role-row-actions button, .role-row-actions a { display: inline-flex; align-items: center; gap: 4px; color: #247976; font-size: 10px; font-weight: 700; text-decoration: none; }
+        :global(.role-row-actions .role-view-action) { color: #238a57; }
         :global(.role-row-actions .role-edit-action) { color: #238a57; }
         .role-row-actions button:hover, .role-row-actions a:hover { color: #0c5d5d; }
         :global(.role-row-actions .role-edit-action:hover) { color: #176b43; }
+        :global(.role-row-actions .role-view-action:hover) { color: #176b43; }
         .role-row-actions button.delete { color: #b15d52; }
         .role-row-actions button:disabled { cursor: not-allowed; opacity: .45; }
         .role-empty-state { display: grid; min-height: 175px; place-content: center; justify-items: center; gap: 8px; padding: 25px; color: #91a2a3; text-align: center; font-size: 11px; }

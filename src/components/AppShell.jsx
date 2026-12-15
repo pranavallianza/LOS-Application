@@ -1,31 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { usePathname } from 'next/navigation';
+import { useEffect, useMemo, useState } from 'react';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import { AccessContext } from './AccessControl';
-import {
-  DEFAULT_ROLES,
-  getCurrentRole,
-  getRoutePermission,
-  hasRolePermission,
-  readStoredRoles,
-  ROLE_CHANGE_EVENT,
-} from '../lib/rbac';
-import { getUserProfile } from '../services/user_profile';
 import { LOGOUT_PENDING_KEY, logout } from '../services/login';
 import './shell.css';
 
 export default function AppShell({ children, title }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
-  const [roles, setRoles] = useState(DEFAULT_ROLES);
   const [authData, setAuthData] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [accessReady, setAccessReady] = useState(false);
-  const [accessError, setAccessError] = useState('');
-  const pathname = usePathname() || '';
 
   useEffect(() => {
     const redirectIfLoggedOut = () => {
@@ -44,77 +29,23 @@ export default function AppShell({ children, title }) {
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    let currentAuth = null;
-    let currentRoles = DEFAULT_ROLES;
-
     try {
       const storedAuth = window.localStorage.getItem('authData');
-      currentAuth = storedAuth ? JSON.parse(storedAuth) : null;
-      currentRoles = readStoredRoles();
-      setAuthData(currentAuth);
-      setRoles(currentRoles);
+      setAuthData(storedAuth ? JSON.parse(storedAuth) : null);
     } catch (error) {
-      setRoles([]);
-      setAccessError(error instanceof Error ? error.message : 'Saved role settings could not be loaded.');
-      setAccessReady(true);
-      console.error('Unable to initialize role-based access settings.', error);
-      return undefined;
+      console.error('Unable to load saved sign-in data.', error);
     }
-
-    const loadRoleProfile = async () => {
-      try {
-        if (currentAuth?.user?.id && !getCurrentRole(currentAuth, null, currentRoles)) {
-          const currentProfile = await getUserProfile();
-          if (!cancelled) setProfile(currentProfile);
-        } else {
-          setAccessReady(true);
-          return;
-        }
-      } catch (error) {
-        setAccessError(error instanceof Error ? error.message : 'Unable to load the current user role.');
-      } finally {
-        if (!cancelled) setAccessReady(true);
-      }
-    };
-
-    const reloadRoles = () => {
-      try {
-        setRoles(readStoredRoles());
-        setAccessError('');
-      } catch (error) {
-        setRoles([]);
-        setAccessError(error instanceof Error ? error.message : 'Saved roles could not be reloaded.');
-        console.error('Unable to reload saved roles.', error);
-      }
-    };
-
-    window.addEventListener('storage', reloadRoles);
-    window.addEventListener(ROLE_CHANGE_EVENT, reloadRoles);
-    loadRoleProfile();
-
-    return () => {
-      cancelled = true;
-      window.removeEventListener('storage', reloadRoles);
-      window.removeEventListener(ROLE_CHANGE_EVENT, reloadRoles);
-    };
   }, []);
 
-  const currentRole = useMemo(
-    () => getCurrentRole(authData, profile, roles),
-    [authData, profile, roles]
-  );
-  const hasPermission = useCallback(
-    (module, action = 'view') => hasRolePermission(currentRole, module, action),
+  const currentRole = authData?.user?.role
+    || authData?.profile?.role
+    || authData?.role
+    || null;
+  const accessContext = useMemo(
+    () => ({ role: currentRole, loading: false, hasPermission: () => true }),
     [currentRole]
   );
-  const accessContext = useMemo(
-    () => ({ role: currentRole, loading: !accessReady, hasPermission }),
-    [accessReady, currentRole, hasPermission]
-  );
-  const routePermission = getRoutePermission(pathname);
-  const canViewRoute = !routePermission || hasPermission(...routePermission);
-  const currentUser = profile || authData?.user || authData?.profile || authData;
+  const currentUser = authData?.user || authData?.profile || authData;
 
   const handleLogout = async () => {
     try {
@@ -163,22 +94,7 @@ export default function AppShell({ children, title }) {
           />
           <main className="main-content los-main-content">
             <div className="page-wrap los-page-wrap">
-              {!accessReady ? (
-                <div className="los-access-message" role="status" aria-live="polite">
-                  Checking page access…
-                </div>
-              ) : !currentRole || !canViewRoute ? (
-                <section className="los-access-restricted" role="alert">
-                  <h2>Access restricted</h2>
-                  <p>
-                    {accessError
-                      ? `Role-based access could not be initialized: ${accessError}`
-                      : !currentRole
-                        ? 'Your session role does not match an active UI role. Contact an administrator to configure access.'
-                        : 'Your role does not have permission to view this page.'}
-                  </p>
-                </section>
-              ) : children}
+              {children}
             </div>
           </main>
         </div>
