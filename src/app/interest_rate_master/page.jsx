@@ -182,6 +182,22 @@ export default function InterestRateMasterPage() {
     setMessage(null);
   }
 
+  function addBand() {
+    setForm((current) => {
+      const nextId = current.bands.reduce((highestId, band) => Math.max(highestId, Number(band.id) || 0), 0) + 1;
+      return { ...current, bands: [...current.bands, emptyBand(nextId)] };
+    });
+  }
+
+  function removeBand(id) {
+    setForm((current) => current.bands.length > 1
+      ? { ...current, bands: current.bands.filter((band) => band.id !== id) }
+      : current);
+    setErrors((current) => Object.fromEntries(
+      Object.entries(current).filter(([key]) => !key.startsWith(`band-${id}-`)),
+    ));
+  }
+
   async function submit(event) {
     event.preventDefault();
     const nextErrors = validate(form, products);
@@ -435,7 +451,7 @@ export default function InterestRateMasterPage() {
               </div>
               <div className="ir-table-wrap">
                 <table className="ir-table">
-                  <thead><tr><th>Sr.</th><th>Up to Amount (₹)</th><th>Up to Months</th><th>Normal Int. %</th><th>Penal Rate %</th><th>Adhoc Rate %</th></tr></thead>
+                  <thead><tr><th>Sr.</th><th>Up to Amount (₹)</th><th>Up to Months</th><th>Normal Int. %</th><th>Penal Rate %</th><th>Adhoc Rate %</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
                     {form.bands.map((band, index) => (
                       <tr key={band.id}>
@@ -452,13 +468,27 @@ export default function InterestRateMasterPage() {
                             </td>
                           );
                         })}
+                        <td>
+                          <button
+                            className="ir-remove"
+                            type="button"
+                            onClick={() => removeBand(band.id)}
+                            disabled={form.bands.length === 1}
+                            aria-label={`Remove rate tier ${index + 1}`}
+                            title={form.bands.length === 1 ? 'At least one tier is required' : 'Remove rate tier'}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
               {errors.bands && <p className="ir-error" role="alert">{errors.bands}</p>}
-              <div className="ir-tools"><span className="ir-error">One rate tier is allowed for each product.</span></div>
+              <div className="ir-tools">
+                <button className="ir-add" type="button" onClick={addBand}><Plus size={14} /> Add rate tier</button>
+              </div>
               <div className="ir-actions"><button className="ir-btn" type="button" onClick={reset} disabled={saving}>Cancel</button><button className="ir-btn ir-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle className="ir-spin" size={15} /> : <Save size={15} />}{saving ? 'Saving...' : dialog.master ? 'Update master' : 'Create master'}</button></div>
             </form>
           </section>

@@ -10,6 +10,10 @@ function getBankCode() {
       const bankCode =
         authData?.bankCode ||
         authData?.bank_code ||
+        authData?.data?.bankCode ||
+        authData?.data?.bank_code ||
+        authData?.data?.user?.bankCode ||
+        authData?.data?.user?.bank_code ||
         authData?.user?.bankCode ||
         authData?.user?.bank_code;
       if (typeof bankCode === "string" && bankCode.trim()) return bankCode.trim();

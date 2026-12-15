@@ -192,7 +192,7 @@ function validateAssessmentForm(form) {
   const requiredFields = [
     ['leadId', 'Lead ID is required.'],
     ['applicantName', 'Applicant name is required.'],
-    ['productName', 'Loan product is required.'],
+    ['productName', 'Loan product must be available from the selected lead.'],
     ['requestedAmount', 'Loan amount is required.'],
     ['annualInterestRate', 'Interest rate is required.'],
     ['tenureMonths', 'Tenure is required.'],
@@ -273,9 +273,81 @@ function getLeadId(lead) {
   return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id')).trim();
 }
 
-// TEMP (workflow test): the real InPrincipleApprovalLetter component was never committed.
-function InPrincipleApprovalLetter() {
-  return <p>In-principle approval letter template is not implemented yet.</p>;
+function InPrincipleApprovalLetter({ lead, form, assessment }) {
+  const letter = approvalLetter(form, assessment);
+  const generatedAt = assessment.generatedAt ? new Date(assessment.generatedAt) : null;
+  const issueDate = !generatedAt || Number.isNaN(generatedAt.getTime())
+    ? 'Not available'
+    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'long' }).format(generatedAt);
+  const address = [
+    leadValue(lead, 'addressLine1', 'address_line1', 'address', 'residentialAddress', 'residential_address'),
+    leadValue(lead, 'addressLine2', 'address_line2'),
+    leadValue(lead, 'city', 'district'),
+    leadValue(lead, 'state', 'stateName', 'state_name'),
+    leadValue(lead, 'pinCode', 'pin_code', 'postalCode', 'postal_code')
+  ].filter(Boolean).join(', ');
+
+  return (
+    <article className="approval-letter-document">
+      <header className="approval-letter-head">
+        <div>
+          <p className="approval-letter-eyebrow">Loan Origination System</p>
+          <h2>In-Principle Loan Approval</h2>
+          <p>Preliminary eligibility assessment</p>
+        </div>
+        <span className="approval-letter-seal">In-Principle<br />Approval</span>
+      </header>
+      <div className="approval-letter-references">
+        {[
+          ['Lead reference', getLeadId(lead)],
+          ['Assessment reference', assessment.assessmentId],
+          ['Issue date', issueDate]
+        ].map(([label, value]) => (
+          <div key={label}>
+            <span>{label}</span>
+            <strong>{reportText(value)}</strong>
+          </div>
+        ))}
+      </div>
+      <div className="approval-letter-recipient">
+        <div>
+          <span>Prepared for</span>
+          <strong>{getLeadName(lead) || form.applicantName}</strong>
+          {address ? <p>{address}</p> : null}
+        </div>
+        <p className="approval-letter-subject">
+          Subject: In-principle approval for {form.productName}
+        </p>
+      </div>
+      <div className="approval-letter-table-wrap">
+        <table className="approval-letter-table">
+          <tbody>
+            <tr><th>Loan product</th><td>{reportText(form.productName)}</td></tr>
+            <tr><th>Requested loan amount</th><td>{reportCurrency(numberValue(form.requestedAmount))}</td></tr>
+            <tr className="approval-letter-highlight"><th>Indicative eligible amount</th><td>{reportCurrency(assessment.eligibleAmount)}</td></tr>
+            <tr><th>Applicable interest rate</th><td>{rateText(assessment, form)}</td></tr>
+            <tr><th>Indicative monthly EMI</th><td>{reportCurrency(assessment.eligibleEmi)}</td></tr>
+            <tr><th>Repayment tenure</th><td>{form.tenureMonths ? `${form.tenureMonths} months` : 'Not available'}</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div className="approval-letter-body">
+        <p>Dear {getLeadName(lead) || form.applicantName},</p>
+        {letter.introduction.map((paragraph, index) => <p key={`intro-${index}`}>{paragraph}</p>)}
+        <div className="approval-letter-disclaimer">
+          <strong>Important: This is not a final loan sanction</strong>
+          <p>{letter.disclaimer}</p>
+        </div>
+        <h3>Acceptance to Proceed</h3>
+        {letter.acceptance.map((paragraph, index) => <p key={`acceptance-${index}`}>{paragraph}</p>)}
+      </div>
+      <div className="approval-letter-signoff">
+        <p>Yours sincerely,</p>
+        <strong>Authorized Signatory</strong>
+        <span>For and on behalf of the Bank / Financial Institution</span>
+      </div>
+    </article>
+  );
 }
 
 const statusToken = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -342,7 +414,18 @@ function leadStatusToken(status) {
 
 // Leads store the Loan Product Type lookup code; compare and display its name.
 function getLeadProductLabel(lead) {
-  return getLoanProductTypeLabel(leadValue(lead, 'loanProductType', 'loan_product_type', 'product', 'productName', 'product_name'));
+  const productName = leadValue(
+    lead,
+    'loanProductTypeName',
+    'loan_product_type_name',
+    'loanProductName',
+    'loan_product_name',
+    'productName',
+    'product_name'
+  );
+  return getLoanProductTypeLabel(
+    productName || leadValue(lead, 'loanProductType', 'loan_product_type', 'product')
+  );
 }
 
 function getLeadProduct(lead) {
@@ -753,42 +836,38 @@ function normalizeAssessment(result, assessmentId, form) {
 }
 
 function approvalLetter(form, assessment) {
-  return `Dear ${form.applicantName},
-
-With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.
-
-Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of Interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.
-
-The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.
-
-Please note that this communication is an intimation of in-principle approval only and does not constitute a final loan sanction or an unconditional commitment to disburse the loan.
-
-Acceptance to Proceed
-
-If you wish to proceed with the loan application and the subsequent disbursement process for the above-mentioned eligible loan amount of Rs. ${money(assessment.eligibleAmount)}, kindly confirm your acceptance by replying to this email.
-
-Upon receipt of your acceptance, the application will proceed to the next stage, subject to the applicable verification and approval requirements.
-
-The Key Facts Statement (KFS), containing the applicable details of the loan, including the loan terms, charges and fees, EMI amount, and other relevant disclosures, along with the loan sanction terms and loan agreement, as applicable, will be provided to you before final disbursement.
-
-Should you require any further clarification or assistance, please feel free to contact us.
-
-Thank you for your interest in our loan services. We look forward to assisting you.
-
-Yours sincerely,
-<Authorized_Signatory>
-<Designation>
-<Bank/Financial_Institution_Name>
-<Contact_Details>`;
+  return {
+    introduction: [
+      `With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.`,
+      `Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.`,
+      'The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.'
+    ],
+    disclaimer: 'This communication is an intimation of in-principle approval only. It does not constitute a final loan sanction or an unconditional commitment to disburse the loan.',
+    acceptance: [
+      `If you wish to proceed with the loan application and the subsequent disbursement process for the above-mentioned eligible loan amount of Rs. ${money(assessment.eligibleAmount)}, kindly confirm your acceptance by replying to this communication.`,
+      'Upon receipt of your acceptance, the application will proceed to the next stage, subject to the applicable verification and approval requirements.',
+      'The Key Facts Statement (KFS), containing applicable loan terms, charges and fees, EMI details, and other relevant disclosures, along with the loan sanction terms and loan agreement, as applicable, will be provided before final disbursement.',
+      'Should you require any further clarification or assistance, please feel free to contact us.',
+      'Thank you for your interest in our loan services. We look forward to assisting you.'
+    ]
+  };
 }
 
 export default function LoanEligibilityPage() {
-  const [, setLoanProductNamesLoaded] = useState(false);
+  const [loanProductNamesLoaded, setLoanProductNamesLoaded] = useState(false);
+  const [loanProductLookupError, setLoanProductLookupError] = useState('');
   useEffect(() => {
     let active = true;
     loadLoanProductTypeNames()
       .then(() => { if (active) setLoanProductNamesLoaded(true); })
-      .catch(() => {});
+      .catch(error => {
+        if (active) {
+          setLoanProductLookupError(
+            error instanceof Error ? error.message : 'Unable to load loan product names.'
+          );
+          setLoanProductNamesLoaded(true);
+        }
+      });
     return () => { active = false; };
   }, []);
   const router = useRouter();
@@ -815,11 +894,25 @@ export default function LoanEligibilityPage() {
   const [selectedLead, setSelectedLead] = useState(null);
   const [leadStatusMessage, setLeadStatusMessage] = useState('');
 
+  const activeSelectedLead = selectedLead && form.leadId.trim() === getLeadId(selectedLead)
+    ? selectedLead
+    : null;
+  const apiLoanProductName = activeSelectedLead ? getLeadProductLabel(activeSelectedLead) : '';
+  useEffect(() => {
+    if (!loanProductNamesLoaded || !activeSelectedLead) return;
+    const productName = getLeadProduct(activeSelectedLead);
+    if (!productName) return;
+    setForm(current => (
+      current.leadId.trim() === getLeadId(activeSelectedLead) && current.productName !== productName
+        ? { ...current, productName }
+        : current
+    ));
+  }, [activeSelectedLead, loanProductNamesLoaded]);
   const securedProduct = isSecuredProduct(form.productName);
   // The lead's Loan Product Type code is the loan product code in Product Management, so the
   // rate is looked up only while the product shown is still the lead's own.
-  const rateProductCode = selectedLead && form.productName && form.productName === getLeadProduct(selectedLead)
-    ? String(leadValue(selectedLead, 'loanProductType', 'loan_product_type') || '').trim()
+  const rateProductCode = activeSelectedLead && form.productName && form.productName === getLeadProduct(activeSelectedLead)
+    ? String(leadValue(activeSelectedLead, 'loanProductType', 'loan_product_type') || '').trim()
     : '';
   const applicableRate = useApplicableInterestRate({
     productCode: rateProductCode,
@@ -1017,7 +1110,11 @@ export default function LoanEligibilityPage() {
       setVerifiedLeadId('');
       setSelectedLead(null);
     }
-    setForm(current => ({ ...current, [field]: value }));
+    setForm(current => ({
+      ...current,
+      [field]: value,
+      ...(field === 'leadId' ? { productName: '' } : {})
+    }));
     setErrors(current => ({
       ...current,
       [field]: '',
@@ -1368,17 +1465,24 @@ export default function LoanEligibilityPage() {
                   <div className="eligibility-fields loan-fields">
                     <label className="eligibility-field" htmlFor="eligibility-product-name">
                       <span>Loan Product *</span>
-                      <select
+                      <input
                         id="eligibility-product-name"
-                        value={form.productName}
-                        onChange={event => update('productName', event.target.value)}
+                        value={activeSelectedLead ? apiLoanProductName : ''}
+                        placeholder="Select a verified lead to load its loan product"
+                        readOnly
                         required
+                        aria-readonly="true"
                         aria-invalid={Boolean(errors.productName)}
                         aria-describedby={errors.productName ? 'eligibility-product-name-error' : undefined}
-                      >
-                        <option value="">Select product</option>
-                        {LOAN_PRODUCTS.map(product => <option key={product}>{product}</option>)}
-                      </select>
+                      />
+                      {activeSelectedLead ? (
+                        <small className="field-help">From the selected lead record; it cannot be changed here.</small>
+                      ) : null}
+                      {activeSelectedLead && loanProductLookupError ? (
+                        <small className="field-error" role="alert">
+                          Product lookup could not be loaded: {loanProductLookupError}
+                        </small>
+                      ) : null}
                       {errors.productName && (
                         <small className="field-error" id="eligibility-product-name-error">
                           {errors.productName}
@@ -1997,34 +2101,35 @@ function ResultField({ label, value }) {
 
 const styles = `
 .los-page-wrap:has(> .eligibility-page){display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
-.eligibility-page{width:100%;max-width:1360px;min-width:0;margin:0 auto;padding:28px 32px 40px;border-radius:14px;background:#f5f8fb;color:#263548}
+.eligibility-page{width:100%;max-width:1360px;min-width:0;margin:0 auto;padding:28px 32px 40px;border-radius:14px;background:#f5f8f7;color:#294244;font-family:var(--font-sans, "IBM Plex Sans", system-ui, sans-serif)}
 .eligibility-heading{display:flex;min-height:30px;align-items:center;justify-content:space-between;gap:16px;margin:0 0 10px}
-.eligibility-title{margin:0;color:#183748;font-size:26px;font-weight:700;letter-spacing:-.03em}
+.eligibility-title{margin:0;color:#193f42;font-size:28px;font-weight:750;letter-spacing:-.03em}
 .eligibility-status{display:block;max-width:190px;overflow:hidden;padding:5px 11px;border:1px solid #dfe5ec;border-radius:999px;background:#f8fafc;color:#607085;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
-.eligibility-status.checked{border-color:#c8d8e8;background:#edf3f9;color:#345a7e;font-weight:600}
+.eligibility-status.checked{border-color:#cfe3da;background:#edf6f1;color:#2c6c56;font-weight:650}
 .eligibility-status.pending{border-color:#d6dde4;background:#f4f7fa;color:#576675}
 .eligibility-status.review{border-color:#e7d19c;background:#fff8e8;color:#805c12;font-weight:600}
 .eligibility-status.rejected{border-color:#efc4c4;background:#fff3f3;color:#9a3434;font-weight:600}
 .eligibility-form-fields{min-width:0;margin:0;padding:0;border:0}
 .eligibility-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
 .eligibility-main{display:grid;gap:14px;min-width:0}
-.form-panel,.assessment-panel{min-width:0;padding:20px;border:1px solid #e1e9f0;border-radius:14px;background:#fff;box-shadow:0 6px 22px #1a30470b}
+.form-panel,.assessment-panel{min-width:0;padding:20px;border:1px solid #dfe9e6;border-radius:12px;background:#fff;box-shadow:0 5px 18px rgba(29,63,58,.045)}
 .assessment-panel{position:static;top:auto}
-.form-panel h2,.assessment-panel h2{margin:0;color:#203e51;font-size:16px;font-weight:700}
+.form-panel h2,.assessment-panel h2{margin:0;color:#23474c;font-size:17px;font-weight:750}
 .form-panel h2{padding-bottom:11px;border-bottom:1px solid #edf1f5}
 .eligibility-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 18px;align-items:start}
 .applicant-fields{grid-template-columns:minmax(150px,.62fr) minmax(0,1.38fr)}
-.eligibility-field{display:grid;gap:5px;min-width:0;color:#5a6a7d;font-size:11px;font-weight:500;line-height:1.35}
-.form-panel h2+.eligibility-fields{margin-top:12px}
-.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:40px;min-width:0;padding:0 12px;border:1px solid #c9d5e0;border-radius:8px;background:#fff;color:#263548;font:13px Arial,sans-serif;transition:border-color .15s,box-shadow .15s}
-.eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid #426b9520;border-color:#52769c}
+.eligibility-field{display:grid;gap:6px;min-width:0;color:#4c6563;font-size:12px;font-weight:600;line-height:1.4}
+.form-panel h2+.eligibility-fields{margin-top:14px}
+.eligibility-field input,.eligibility-field select,.result-field input{width:100%;height:42px;min-width:0;padding:0 12px;border:1px solid #cbd9d7;border-radius:7px;background:#fff;color:#294244;font:14px var(--font-sans, "IBM Plex Sans", system-ui, sans-serif);transition:border-color .15s,box-shadow .15s}
+.eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid rgba(23,126,122,.12);border-color:#568e88}
+.eligibility-field input[readonly]{background:#f4f8f6;color:#315b54;font-weight:650}
 .eligibility-field input[aria-invalid=true],.eligibility-field select[aria-invalid=true],.score-input[aria-invalid=true],.result-field input[aria-invalid=true]{border-color:#bd4d4d;background:#fffafa}
-.field-help{color:#747d84;font-size:10px;font-weight:400;line-height:1.35}
+.field-help{color:#667d7b;font-size:11px;font-weight:400;line-height:1.45}
 .lead-id-field{max-width:270px}
 .lead-id-control{display:flex;align-items:center;gap:6px;min-width:0}
 .lead-id-control input{flex:1;width:0}
-.lead-search-button{display:grid;flex:0 0 36px;width:36px;height:36px;place-items:center;border:1px solid #c7d4e1;border-radius:6px;background:#f5f8fb;color:#456789;cursor:pointer}
-.lead-search-button:hover{border-color:#829ab5;background:#edf2f7;color:#304e6c}
+.lead-search-button{display:grid;flex:0 0 38px;width:38px;height:38px;place-items:center;border:1px solid #cbd9d7;border-radius:7px;background:#f5f9f7;color:#26766d;cursor:pointer}
+.lead-search-button:hover{border-color:#9bbdb5;background:#edf5f2;color:#176e67}
 .lead-picker-overlay{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:#17283da6}
 .lead-picker-dialog{display:flex;flex-direction:column;width:min(820px,100%);max-height:88vh;overflow:hidden;border:1px solid #dce3eb;border-radius:10px;background:#fff;box-shadow:0 24px 70px #0d262d40}
 .lead-picker-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid #e5eaf0;background:#f8fafc}

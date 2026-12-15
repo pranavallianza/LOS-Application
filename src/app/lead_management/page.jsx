@@ -302,29 +302,29 @@ const leadManagementStyles = `
 .lm-table th,.lm-table td{height:48px;padding:9px 12px;border-bottom:1px solid #edf1f0;text-align:left;white-space:nowrap;font-size:11px}
 .lm-table th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase}
 .lm-table tbody tr:hover{background:#fafcfb}
-.lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover{background:#eff6ff}
-.lm-table tbody tr.lm-status-row-rejected,.lm-table tbody tr.lm-status-row-rejected:hover{background:#fff1f2}
-.lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover{background:#ecfdf3}
-.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover{background:#e9f8ee}
-.lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover{background:#fffbeb}
-.lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover{background:#f5f3ff}
-.lm-table tbody tr.lm-status-row-under-sanction,.lm-table tbody tr.lm-status-row-under-sanction:hover{background:#eef2ff}
-.lm-table tbody tr.lm-status-row-loan-application-pending,.lm-table tbody tr.lm-status-row-loan-application-pending:hover{background:#fff7ed}
-.lm-table tbody tr.lm-status-row-disbursal-pending,.lm-table tbody tr.lm-status-row-disbursal-pending:hover{background:#ecfeff}
+.lm-table tbody tr.lm-status-row-entered,.lm-table tbody tr.lm-status-row-entered:hover,
+.lm-table tbody tr.lm-status-row-rejected,.lm-table tbody tr.lm-status-row-rejected:hover,
+.lm-table tbody tr.lm-status-row-verified,.lm-table tbody tr.lm-status-row-verified:hover,
+.lm-table tbody tr.lm-status-row-disbursed,.lm-table tbody tr.lm-status-row-disbursed:hover,
+.lm-table tbody tr.lm-status-row-customer-approval-pending,.lm-table tbody tr.lm-status-row-customer-approval-pending:hover,
+.lm-table tbody tr.lm-status-row-customer-onboard-pending,.lm-table tbody tr.lm-status-row-customer-onboard-pending:hover,
+.lm-table tbody tr.lm-status-row-under-sanction,.lm-table tbody tr.lm-status-row-under-sanction:hover,
+.lm-table tbody tr.lm-status-row-loan-application-pending,.lm-table tbody tr.lm-status-row-loan-application-pending:hover,
+.lm-table tbody tr.lm-status-row-disbursal-pending,.lm-table tbody tr.lm-status-row-disbursal-pending:hover{background:#fff}
 .lm-table tbody tr:last-child td{border-bottom:0}
 .lm-table td{color:#354d4f}
 .lm-table .lm-id{color:#176e67;font-weight:750}
-.lm-status{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #e1e9e7;border-radius:4px;background:#f6f8f7;color:#536a6c;font-size:10px;font-weight:700}
-.lm-status:before{width:6px;height:6px;border-radius:50%;background:#9bacaa;content:''}
-.lm-status.status-entered{border-color:#bfdbfe;background:#eff6ff;color:#1e3a8a}.lm-status.status-entered:before{background:#2563eb}
-.lm-status.status-verified{border-color:#bbf7d0;background:#ecfdf3;color:#166534}.lm-status.status-verified:before{background:#16a34a}
-.lm-status.status-customer-approval-pending{border-color:#fde68a;background:#fffbeb;color:#854d0e}.lm-status.status-customer-approval-pending:before{background:#d97706}
-.lm-status.status-rejected{border-color:#fecdd3;background:#fff1f2;color:#9f1239}.lm-status.status-rejected:before{background:#e11d48}
-.lm-status.status-customer-onboard-pending{border-color:#ddd6fe;background:#f5f3ff;color:#5b21b6}.lm-status.status-customer-onboard-pending:before{background:#7c3aed}
-.lm-status.status-under-sanction{border-color:#c7d2fe;background:#eef2ff;color:#3730a3}.lm-status.status-under-sanction:before{background:#4f46e5}
-.lm-status.status-loan-application-pending{border-color:#fed7aa;background:#fff7ed;color:#9a3412}.lm-status.status-loan-application-pending:before{background:#ea580c}
-.lm-status.status-disbursal-pending{border-color:#a5f3fc;background:#ecfeff;color:#155e75}.lm-status.status-disbursal-pending:before{background:#0891b2}
-.lm-status.status-disbursed{border-color:#86efac;background:#e9f8ee;color:#14532d}
+.lm-status{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #edf1f0;border-radius:5px;background:#fdfefd;color:#536a6c;font-size:10px;font-weight:700}
+.lm-status:before{width:5px;height:5px;border-radius:50%;background:#b8c3c1;content:''}
+.lm-status.status-entered{border-color:#edf2f7;background:#f8fafc;color:#64748b}.lm-status.status-entered:before{background:#94a3b8}
+.lm-status.status-verified{border-color:#edf4ef;background:#f8fbf9;color:#5f7467}.lm-status.status-verified:before{background:#91ad9b}
+.lm-status.status-customer-approval-pending{border-color:#f2eee4;background:#fdfbf7;color:#776e57}.lm-status.status-customer-approval-pending:before{background:#b7a985}
+.lm-status.status-rejected{border-color:#f3eded;background:#fcfafa;color:#80686c}.lm-status.status-rejected:before{background:#c5a3a8}
+.lm-status.status-customer-onboard-pending{border-color:#efedf4;background:#faf9fc;color:#716a80}.lm-status.status-customer-onboard-pending:before{background:#aea6c0}
+.lm-status.status-under-sanction{border-color:#ededf4;background:#fafafd;color:#6d6d82}.lm-status.status-under-sanction:before{background:#aaaabc}
+.lm-status.status-loan-application-pending{border-color:#f3ede7;background:#fcfaf7;color:#7c6f61}.lm-status.status-loan-application-pending:before{background:#b8aa98}
+.lm-status.status-disbursal-pending{border-color:#edf2f2;background:#f8fbfb;color:#687a7b}.lm-status.status-disbursal-pending:before{background:#9eb1b1}
+.lm-status.status-disbursed{border-color:#edf3ef;background:#f8fbf9;color:#65766b}
 .lm-status.status-disbursed:before{display:none}
 .lm-status.status-unknown{color:#536a6c}
 .lm-actions{display:flex;align-items:center;gap:5px}
@@ -540,6 +540,14 @@ export function LeadManagementPage({ corporate = false }) {
   useEffect(() => {
     setCurrentPage(1);
   }, [searchQuery, statusFilter, fromDate, toDate]);
+
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setCurrentPage(1);
+      setSearchQuery(searchInput.trim().toLowerCase());
+    }, 250);
+    return () => window.clearTimeout(timeoutId);
+  }, [searchInput]);
 
   const handleCreateLead = async (form) => {
     await createRetailLead(form);
@@ -830,6 +838,19 @@ export function LeadManagementPage({ corporate = false }) {
             onCreate={handleCreateLead}
             onUpdate={handleUpdateLead}
           />
+        ) : selectedLead ? (
+          <main className="lm-page">
+            <LeadDetails
+              lead={selectedLead}
+              open
+              onClose={() => setSelectedLead(null)}
+              onEdit={(lead) => {
+                setSelectedLead(null);
+                if (corporate) setEditingCorporateLead(lead);
+                else openLeadEditor(lead);
+              }}
+            />
+          </main>
         ) : (
         <main className="lm-page">
           <PageHeader
@@ -867,7 +888,7 @@ export function LeadManagementPage({ corporate = false }) {
 
           <section className="lm-toolbar" aria-label="Lead filters">
             <label className="lm-filter lm-filter-search" htmlFor="lead-search-text">Search leads
-              <span className="lm-search-box"><Search size={15} aria-hidden="true" /><input id="lead-search-text" type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') handleSearch(); }} onBlur={handleSearch} placeholder="Lead ID, name, mobile or assignee" /></span>
+              <span className="lm-search-box"><Search size={15} aria-hidden="true" /><input id="lead-search-text" type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') handleSearch(); }} placeholder="Lead ID, name, mobile or assignee" /></span>
             </label>
             <label className="lm-filter" htmlFor="lead-status-filter">Status
               <select id="lead-status-filter" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
@@ -973,10 +994,10 @@ export function LeadManagementPage({ corporate = false }) {
                             className="lm-action lm-verify-action"
                             onClick={() => setLeadToVerify(lead)}
                             disabled={Boolean(updatingLeadId)}
-                            aria-label={`Mark lead ${lead.id} as Verified`}
-                            title="Mark as Verified"
+                            aria-label={`Verify lead ${lead.id}`}
+                            title="Verify lead"
                           >
-                            {updatingLeadId === lead.id ? 'Saving...' : 'Verified'}
+                            {updatingLeadId === lead.id ? 'Saving...' : 'Verify'}
                           </button>
                         ) : null}
                       </div></td>
@@ -1050,16 +1071,6 @@ export function LeadManagementPage({ corporate = false }) {
           onSaved={handleCorporateSaved}
         />
       ) : null}
-      <LeadDetails
-        lead={selectedLead}
-        open={Boolean(selectedLead)}
-        onClose={() => setSelectedLead(null)}
-        onEdit={(lead) => {
-          setSelectedLead(null);
-          if (corporate) setEditingCorporateLead(lead);
-          else openLeadEditor(lead);
-        }}
-      />
       {showExportDialog ? (
         <div className="lm-dialog-backdrop" onMouseDown={(event) => {
           if (event.target === event.currentTarget && !isExporting) setShowExportDialog(false);
