@@ -113,6 +113,7 @@ const NAV = [
         href: "/interest_rate_master",
       },
       { label: "Gold rate master", icon: Coins, href: "/gold_rate_master" },
+      { label: "Bank Master", icon: Building2, href: "/bank_master" },
       {
         label: "Bank branch list",
         icon: Building2,
