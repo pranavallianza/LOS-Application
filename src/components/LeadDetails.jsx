@@ -2,13 +2,13 @@
 
 import { useState } from 'react';
 import { getLoanProductTypeLabel } from '../services/retail_lead_management';
-import { Pencil, X } from 'lucide-react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 
 import { Copy, Check } from "lucide-react";
 
 const leadDetailsStyles = `
-.lead-detail-backdrop{padding:clamp(12px,3vw,32px);background:rgba(12,31,34,.62);backdrop-filter:blur(4px)}
-.lead-detail-modal{width:min(1280px,96vw);max-height:min(92dvh,1000px);border:1px solid #dce8e5;border-radius:16px;background:#f5f8f7;box-shadow:0 28px 90px rgba(8,31,34,.34)}
+.lead-detail-page{width:100%;min-height:calc(100vh - 140px);padding:0;background:#f5f8f7}
+.lead-detail-card{width:100%;margin:0;border:0;border-radius:0;background:transparent;box-shadow:none}
 .lead-detail-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 26px;border-bottom:1px solid #e5eeeb;background:#fff}
 .lead-detail-header>div:first-child{min-width:0}
 .lead-detail-eyebrow{color:#66817e;font-size:10px;font-weight:800;letter-spacing:.13em}
@@ -17,7 +17,7 @@ const leadDetailsStyles = `
 .lead-detail-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .lead-detail-actions button{min-height:36px;padding:0 12px;border-radius:6px;font-size:11px;font-weight:700}
 .lead-detail-edit{border:1px solid #177e7a;background:#177e7a;color:#fff}
-.lead-detail-back{display:inline-flex;align-items:center;justify-content:center;gap:5px;border:1px solid #d4e1de;background:#fff;color:#496463}
+.lead-detail-back{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 12px;border:1px solid #d4e1de;border-radius:6px;background:#fff;color:#496463;font-size:11px;font-weight:700}
 .lead-detail-hero{display:flex;align-items:center;gap:16px;margin:18px 22px 0;padding:19px 21px;border:1px solid #dce9e4;border-radius:12px;background:linear-gradient(115deg,#eaf5f1 0%,#fff 72%);box-shadow:0 5px 18px rgba(30,77,70,.05)}
 .lead-detail-avatar{display:grid;width:54px;height:54px;flex:0 0 54px;place-items:center;border:1px solid #bdd9d0;border-radius:15px;background:#d7ece4;color:#28776d;font-size:18px;font-weight:800}
 .lead-detail-identity{min-width:0;flex:1}
@@ -26,21 +26,21 @@ const leadDetailsStyles = `
 .lead-detail-contact span{display:inline-flex;align-items:center;gap:6px}
 .lead-detail-contact strong{color:#3d5b59;font-weight:650}
 .lead-detail-hero .lead-status{flex-shrink:0}
-.lead-detail-body{display:grid;grid-template-columns:minmax(235px,.72fr) minmax(0,2fr);align-items:start;gap:16px;padding:18px 22px 22px;overflow:auto}
-.lead-detail-modal .detail-panel{overflow:hidden;border:1px solid #e0e9e6;border-radius:10px;background:#fff;box-shadow:0 3px 12px rgba(31,68,64,.035)}
-.lead-detail-modal .detail-panel>h3{margin:0;padding:15px 16px;border-bottom:1px solid #e8efed;color:#254b4b;font-size:12px;font-weight:800}
-.lead-detail-modal .detail-grid{display:grid;grid-template-columns:1fr;gap:0;padding:3px 15px}
-.lead-detail-modal .detail-row{grid-template-columns:minmax(0,1fr) 8px minmax(0,1fr);gap:5px;padding:11px 0;border-bottom:1px solid #edf2f0}
-.lead-detail-modal .detail-row:last-child{border-bottom:0}
-.lead-detail-modal .detail-row>span{color:#748987;font-size:10px}
-.lead-detail-modal .detail-row>em{overflow-wrap:anywhere;color:#294849;font-size:10px;font-style:normal;font-weight:650}
-.lead-detail-modal .detail-panel-secondary{min-width:0}
-.lead-detail-modal .lead-detail-section{margin:14px 14px 0;padding:14px;border:1px solid #e8efed;border-radius:8px;background:#fff}
-.lead-detail-modal .lead-detail-section:last-child{margin-bottom:14px}
-.lead-detail-modal .lead-detail-section h3{margin:0 0 7px;color:#28504f;font-size:11px;font-weight:800}
-.lead-detail-modal .detail-grid-secondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;padding:0}
-@media(max-width:760px){.lead-detail-header{padding:16px}.lead-detail-hero{margin:12px 14px 0;padding:15px}.lead-detail-body{grid-template-columns:1fr;gap:12px;padding:12px 14px 16px}.lead-detail-modal .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.lead-detail-modal .detail-grid-secondary{grid-template-columns:1fr}}
-@media(max-width:480px){.lead-detail-header{align-items:flex-start;flex-direction:column}.lead-detail-actions{width:100%;justify-content:flex-end}.lead-detail-header h2{font-size:18px}.lead-detail-hero{align-items:flex-start;flex-wrap:wrap}.lead-detail-hero .lead-status{margin-left:70px}.lead-detail-modal .detail-grid{grid-template-columns:1fr}.lead-detail-modal .detail-row{grid-template-columns:minmax(90px,.8fr) 8px minmax(0,1.2fr)}}
+.lead-detail-body{display:grid;grid-template-columns:minmax(235px,.72fr) minmax(0,2fr);align-items:start;gap:16px;padding:18px 22px 22px}
+.lead-detail-card .detail-panel{overflow:hidden;border:1px solid #e0e9e6;border-radius:10px;background:#fff;box-shadow:0 3px 12px rgba(31,68,64,.035)}
+.lead-detail-card .detail-panel>h3{margin:0;padding:15px 16px;border-bottom:1px solid #e8efed;color:#254b4b;font-size:12px;font-weight:800}
+.lead-detail-card .detail-grid{display:grid;grid-template-columns:1fr;gap:0;padding:3px 15px}
+.lead-detail-card .detail-row{grid-template-columns:minmax(0,1fr) 8px minmax(0,1fr);gap:5px;padding:11px 0;border-bottom:1px solid #edf2f0}
+.lead-detail-card .detail-row:last-child{border-bottom:0}
+.lead-detail-card .detail-row>span{color:#748987;font-size:10px}
+.lead-detail-card .detail-row>em{overflow-wrap:anywhere;color:#294849;font-size:10px;font-style:normal;font-weight:650}
+.lead-detail-card .detail-panel-secondary{min-width:0}
+.lead-detail-card .lead-detail-section{margin:14px 14px 0;padding:14px;border:1px solid #e8efed;border-radius:8px;background:#fff}
+.lead-detail-card .lead-detail-section:last-child{margin-bottom:14px}
+.lead-detail-card .lead-detail-section h3{margin:0 0 7px;color:#28504f;font-size:11px;font-weight:800}
+.lead-detail-card .detail-grid-secondary{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px;padding:0}
+@media(max-width:760px){.lead-detail-header{padding:16px}.lead-detail-hero{margin:12px 14px 0;padding:15px}.lead-detail-body{grid-template-columns:1fr;gap:12px;padding:12px 14px 16px}.lead-detail-card .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}.lead-detail-card .detail-grid-secondary{grid-template-columns:1fr}}
+@media(max-width:480px){.lead-detail-header{align-items:flex-start;flex-direction:column}.lead-detail-actions{width:100%;justify-content:flex-end}.lead-detail-header h2{font-size:18px}.lead-detail-hero{align-items:flex-start;flex-wrap:wrap}.lead-detail-hero .lead-status{margin-left:70px}.lead-detail-card .detail-grid{grid-template-columns:1fr}.lead-detail-card .detail-row{grid-template-columns:minmax(90px,.8fr) 8px minmax(0,1.2fr)}}
 `;
 
 
@@ -168,15 +168,9 @@ export default function LeadDetails({ lead, open, onClose, onEdit, loading = fal
   const initials = customerName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   return (
-    <div className="lead-detail-backdrop" onMouseDown={onClose}>
+    <section className="lead-detail-page" aria-label="Lead details">
       <style>{leadDetailsStyles}</style>
-      <div
-        className="lead-detail-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="lead-detail-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
+      <article className="lead-detail-card" aria-labelledby="lead-detail-title">
         <div className="lead-detail-header">
           <div>
             <span className="lead-detail-eyebrow">LEAD RECORD</span>
@@ -235,10 +229,10 @@ export default function LeadDetails({ lead, open, onClose, onEdit, loading = fal
             <button
               type="button"
               className="lead-detail-back"
-              aria-label="Close lead details"
+              aria-label="Back to leads"
               onClick={onClose}
             >
-              <X size={18} /> Close
+              <ArrowLeft size={16} /> Back to leads
             </button>
           </div>
         </div>
@@ -362,7 +356,7 @@ export default function LeadDetails({ lead, open, onClose, onEdit, loading = fal
             })}
           </div>
         </div>
-      </div>
-    </div>
+      </article>
+    </section>
   );
 }
