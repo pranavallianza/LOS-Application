@@ -392,6 +392,8 @@ const getLeadFormValues = (lead) => {
     referralDate: lead.referralDate || lead.date || '',
     partnerId: lead.partnerId || lead.sourcingAgentPartnerId || '',
     partnerName: lead.partnerName || lead.agentPartnerName || '',
+    employeeId: lead.employeeId ?? '',
+    employeeName: lead.employeeName ?? '',
     status: lead.status || lead.leadStatus || 'Entered',
   };
 };

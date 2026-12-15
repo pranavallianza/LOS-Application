@@ -924,15 +924,8 @@ export default function LoanEligibilityPage() {
       ...(applicantName ? { applicantName } : {}),
       ...(productName ? { productName } : {})
     };
-    // The lead form computes its EMI on the loan amount less the down payment (stored as
-    // "collateral"), so that difference is the amount actually borrowed.
     const leadLoanAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
-    const leadDownPayment = Number(String(leadValue(lead, 'collateral', 'downPayment', 'down_payment') || 0).replace(/,/g, ''));
-    const leadAmountNumber = Number(String(leadLoanAmount).replace(/,/g, ''));
-    const requestedAmount = leadLoanAmount !== '' && Number.isFinite(leadAmountNumber)
-      && Number.isFinite(leadDownPayment) && leadDownPayment > 0 && leadDownPayment < leadAmountNumber
-      ? String(leadAmountNumber - leadDownPayment)
-      : leadLoanAmount;
+    const requestedAmount = leadLoanAmount;
     const annualInterestRate = leadValue(lead, 'annualInterestRate', 'annual_interest_rate', 'interestRate', 'interest_rate');
     let tenureMonths = leadValue(lead, 'tenureMonths', 'tenure_months', 'loanTenureMonths', 'loan_tenure_months');
     if (tenureMonths === '') {
