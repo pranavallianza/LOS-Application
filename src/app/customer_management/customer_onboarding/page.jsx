@@ -1478,6 +1478,14 @@ export default function LoanApplicationPage() {
   const [removedDocumentIds, setRemovedDocumentIds] = useState([]);
   const [openingDocumentIndex, setOpeningDocumentIndex] = useState(null);
 
+  useEffect(() => {
+    document.querySelector('.los-main-content')?.scrollTo({
+      top: 0,
+      left: 0,
+      behavior: 'auto',
+    });
+  }, [currentStep]);
+
   const openLeadPicker = async () => {
     setLeadSearch('');
     setLeadPickerError('');
@@ -1494,6 +1502,9 @@ export default function LoanApplicationPage() {
   };
 
   const matchingLeads = availableLeads.filter((lead) => {
+    const status = String(lead.status || lead.leadStatus || lead.statusKey || '').trim().toLowerCase();
+    if (status !== 'verified') return false;
+
     const query = leadSearch.trim().toLowerCase();
     const leadId = String(lead.leadId || lead.id || '');
     const firstName = [lead.firstName, lead.middleName, lead.lastName].filter(Boolean).join(' ');
@@ -1507,7 +1518,10 @@ export default function LoanApplicationPage() {
     setLeadPickerError('');
     try {
       const fullLead = await getRetailCustomerOnboardingLead(leadId);
-      setForm((previous) => ({ ...previous, ...mapLeadToCustomerForm(fullLead) }));
+      setForm({
+        ...createInitialForm(),
+        ...mapLeadToCustomerForm(fullLead),
+      });
       setLeadPrefilled(true);
       setValidationErrors({});
       setSaveError('');
@@ -1522,7 +1536,7 @@ export default function LoanApplicationPage() {
   const clearLeadForm = () => {
     setForm(createInitialForm());
     setLeadPrefilled(false);
-    setDocumentsLoadedLeadId('');
+    setDocumentsLoadedCustomerId('');
     setCustomerDocumentsError('');
     setValidationErrors({});
     setSaveError('');
@@ -2069,6 +2083,22 @@ export default function LoanApplicationPage() {
         setCurrentStep((previous) => previous + 1);
       }
     } catch (error) {
+      const apiValidationErrors = error instanceof Error && error.validationErrors
+        ? error.validationErrors
+        : {};
+      const currentStepApiErrors = Object.fromEntries(
+        Object.entries(apiValidationErrors)
+          .map(([field, message]) => [field.split('.').pop(), message])
+      );
+      if (Object.keys(currentStepApiErrors).length > 0) {
+        setValidationErrors((previous) => ({
+          ...previous,
+          [currentStep]: {
+            ...(previous[currentStep] || {}),
+            ...currentStepApiErrors,
+          },
+        }));
+      }
       setSaveError(error instanceof Error
         ? `Customer step could not be saved. ${error.message}`
         : 'Customer step could not be saved.');
@@ -3718,7 +3748,7 @@ export default function LoanApplicationPage() {
         <div className="customer-lead-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLeadPickerOpen(false); }}>
           <section className="customer-lead-picker" role="dialog" aria-modal="true" aria-labelledby="customer-lead-picker-title" onKeyDown={(event) => { if (event.key === 'Escape') setLeadPickerOpen(false); }}>
             <header className="customer-lead-picker-head">
-              <div><h2 id="customer-lead-picker-title">Select a lead</h2></div>
+              <div><h2 id="customer-lead-picker-title">Select a verified lead</h2></div>
               <button className="icon-button" type="button" onClick={() => setLeadPickerOpen(false)} aria-label="Close lead search"><X size={18} /></button>
             </header>
             <div className="customer-lead-picker-body">
@@ -3746,7 +3776,7 @@ export default function LoanApplicationPage() {
                             </tr>
                           );
                         })}
-                    {!leadPickerLoading && !leadPickerError && matchingLeads.length === 0 && <tr><td className="customer-lead-picker-empty" colSpan="4">No leads match your search.</td></tr>}
+                    {!leadPickerLoading && !leadPickerError && matchingLeads.length === 0 && <tr><td className="customer-lead-picker-empty" colSpan="4">No verified leads match your search.</td></tr>}
                   </tbody>
                 </table>
               </div>

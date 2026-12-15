@@ -55,10 +55,17 @@ async function requestCustomersApi(path, options = {}) {
   if (!response.ok || result?.success === false) {
     const message = result?.message || result?.error || `Customer request failed (${response.status}).`;
     // Validation responses carry per-field messages in "errors"; show them instead of only the summary.
-    const fieldErrors = result?.errors && typeof result.errors === 'object'
-      ? Object.values(result.errors).filter(Boolean)
-      : [];
-    throw new Error(fieldErrors.length ? `${message}: ${fieldErrors.join('; ')}` : message);
+    const validationErrors = result?.errors && typeof result.errors === 'object'
+      ? Object.fromEntries(
+        Object.entries(result.errors)
+          .filter(([, value]) => Boolean(value))
+          .map(([field, value]) => [field, typeof value === 'string' ? value : String(value)])
+      )
+      : {};
+    const fieldErrors = Object.values(validationErrors);
+    const requestError = new Error(fieldErrors.length ? `${message}: ${fieldErrors.join('; ')}` : message);
+    requestError.validationErrors = validationErrors;
+    throw requestError;
   }
 
   return result;
