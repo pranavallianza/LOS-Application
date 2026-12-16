@@ -29,10 +29,12 @@ import { getLookupTypes } from '../services/lookups';
 import { getBankBranches } from '../services/bank_branch';
 import { getLoanProducts } from '../services/loanProducts';
 import { describeApplicableRate, useApplicableInterestRate } from '../hooks/useApplicableInterestRate';
+import { getSanctionedTerms } from '../services/sanction';
 import {
   getIndividualCustomer,
   getIndividualCustomers,
 } from '../services/individual_customer_onboarding';
+import { confirmAction } from '../lib/confirm';
 
 export const RETAIL_LOAN_STORAGE_KEY = 'los.retailLoanApplications';
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -240,6 +242,25 @@ function applyEmiFixDateDay(value, fixDate) {
     return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   }
   return value;
+}
+
+// Flow: Lead -> Loan Eligibility -> Customer Onboarding -> Sanction -> Retail Loan Application.
+// A sanctioned customer's application starts from the sanctioned terms, in this order so each
+// field's recalculation (EMI, schedule, total rate) sees the ones before it.
+function getSanctionFormValues(terms) {
+  const numberText = (value) => (value === null || value === undefined || value === '' ? '' : String(Number(value)));
+  const authority = String(terms?.sanctioningAuthority || '')
+    .toLowerCase()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return [
+    ['sanctionedDate', terms?.sanctionDate || ''],
+    ['sanctioningAuthority', authority],
+    ['loanAmount', numberText(terms?.sanctionedAmount)],
+    ['tenureMonths', numberText(terms?.tenureMonths)],
+    ['offsetRate', '0'],
+    ['interestRate', numberText(terms?.interestRate)],
+  ].filter(([, value]) => value !== '');
 }
 
 function calculateInstalmentStartDate(sanctionedDate, fixDate) {
@@ -1227,6 +1248,9 @@ export default function RetailLoanApplicationForm({
   const [masterDataError, setMasterDataError] = useState('');
   // Product chosen on the customer's lead: { status: 'loading' | 'loaded' | 'none' | 'error', leadId, code, name, message }.
   const [leadProduct, setLeadProduct] = useState(null);
+  // Sanction of the selected customer: { status: 'loading' | 'loaded' | 'none' | 'error', terms, message }.
+  const [customerSanction, setCustomerSanction] = useState(null);
+  const [pendingSanctionFields, setPendingSanctionFields] = useState([]);
   const [todayDate, setTodayDate] = useState(getTodayDate);
   const submissionLock = useRef(false);
   const customerSelectionController = useRef(null);
@@ -1467,6 +1491,10 @@ export default function RetailLoanApplicationForm({
 
   const updateField = (name, value) => {
     const nextForm = { ...form, [name]: value };
+    if (name === 'customerId' && value !== form.customerId) {
+      setCustomerSanction(null);
+      setPendingSanctionFields([]);
+    }
     if (name === 'productCode') {
       const product = productOptions.find((option) => option.value === value);
       if (product?.name) nextForm.productName = product.name;
@@ -1672,14 +1700,25 @@ export default function RetailLoanApplicationForm({
     enabled: !readOnly,
   });
   const rateFromMaster = applicableRate.status === 'found';
+  // Amount, tenure and rate come from the sanction and are not edited here.
+  const sanctionLocked = customerSanction?.status === 'loaded' && !readOnly;
 
   useEffect(() => {
     if (applicableRate.status !== 'found') return;
+    if (sanctionLocked) return;
     if (String(form.interestRate ?? '').trim() !== '' && Number(form.interestRate) === applicableRate.rate) return;
     updateFieldRef.current('interestRate', String(applicableRate.rate));
     // Only a new lookup result should overwrite the rate.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applicableRate]);
+
+  // Applies the sanctioned terms one field per render, through the latest form state.
+  useEffect(() => {
+    if (!pendingSanctionFields.length) return;
+    const [[name, value], ...rest] = pendingSanctionFields;
+    updateFieldRef.current(name, value);
+    setPendingSanctionFields(rest);
+  }, [pendingSanctionFields]);
 
   const selectPickerCustomer = (customer) => {
     const customerCode = getCustomerPickerCode(customer);
@@ -1759,6 +1798,25 @@ export default function RetailLoanApplicationForm({
         });
         setCustomerPickerOpen(false);
         setCustomerPickerSearch('');
+
+        setCustomerSanction({ status: 'loading' });
+        try {
+          const terms = await getSanctionedTerms(customerCode, controller.signal);
+          if (controller.signal.aborted) return;
+          if (terms) {
+            setCustomerSanction({ status: 'loaded', terms });
+            setPendingSanctionFields(getSanctionFormValues(terms));
+          } else {
+            setCustomerSanction({ status: 'none' });
+          }
+        } catch (sanctionError) {
+          if (!controller.signal.aborted) {
+            setCustomerSanction({
+              status: 'error',
+              message: sanctionError instanceof Error ? sanctionError.message : 'Unable to load the sanction.',
+            });
+          }
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
           setCustomerPickerError(
@@ -2102,8 +2160,13 @@ export default function RetailLoanApplicationForm({
     });
   };
 
-  const cancel = () => {
-    if (dirty && !window.confirm(`Return to the ${backLabel} and discard unsaved changes?`)) return;
+  const cancel = async () => {
+    if (dirty && !(await confirmAction({
+      title: 'Discard changes',
+      message: `Return to the ${backLabel} and discard unsaved changes?`,
+      confirmLabel: 'Discard',
+      tone: 'danger',
+    }))) return;
     onBack?.();
   };
 
@@ -2426,6 +2489,20 @@ export default function RetailLoanApplicationForm({
                         && `The product could not be read from lead ${leadProduct.leadId}: ${leadProduct.message} Select the loan product.`}
                     </p>
                   )}
+                  {customerSanction && !readOnly && (
+                    <p
+                      className={`retail-product-source${customerSanction.status === 'loaded' || customerSanction.status === 'loading' ? '' : ' warning'}`}
+                      role={customerSanction.status === 'loaded' || customerSanction.status === 'loading' ? 'status' : 'alert'}
+                    >
+                      {customerSanction.status === 'loading' && 'Checking the customer\'s sanction...'}
+                      {customerSanction.status === 'loaded'
+                        && `Sanctioned on ${customerSanction.terms.sanctionDate || '—'}: ₹${Number(customerSanction.terms.sanctionedAmount).toLocaleString('en-IN')} for ${customerSanction.terms.tenureMonths} months at ${Number(customerSanction.terms.interestRate)}%. Loan amount, tenure and interest rate are taken from the sanction${customerSanction.terms.expiryDate ? ` (valid until ${customerSanction.terms.expiryDate})` : ''}.`}
+                      {customerSanction.status === 'none'
+                        && 'This customer has no current sanction. Sanction the case on the Sanction page before the loan application.'}
+                      {customerSanction.status === 'error'
+                        && `The customer's sanction could not be checked: ${customerSanction.message}`}
+                    </p>
+                  )}
                   <div className="retail-grid four-column">
                     {input('Mode of Operation', 'modeOfOperation', {
                       options: getRetailLookupOptions('modeOfOperation'),
@@ -2587,16 +2664,16 @@ export default function RetailLoanApplicationForm({
                   <div className="retail-grid four-column">
                     {input('Sanction Date', 'sanctionedDate', { type: 'date', min: form.effectiveDate, required: true })}
                     {input('Sanction Authority', 'sanctioningAuthority', { required: true, maxLength: 50, placeholder: 'e.g. Branch Manager' })}
-                    {input('Loan Amount (₹)', 'loanAmount', { type: 'number', min: '0', step: '0.01', required: true, placeholder: '0.00' })}
-                    {input('Tenure (months)', 'tenureMonths', { type: 'number', min: '1', max: '600', step: '1', required: true, placeholder: 'e.g. 36' })}
+                    {input('Loan Amount (₹)', 'loanAmount', { type: 'number', min: '0', step: '0.01', required: true, placeholder: '0.00', readOnly: sanctionLocked })}
+                    {input('Tenure (months)', 'tenureMonths', { type: 'number', min: '1', max: '600', step: '1', required: true, placeholder: 'e.g. 36', readOnly: sanctionLocked })}
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Interest Rate %', 'interestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, placeholder: 'e.g. 10.50', readOnly: rateFromMaster })}
-                    {input('Offset Rate %', 'offsetRate', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 0.00' })}
+                    {input('Interest Rate %', 'interestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, placeholder: 'e.g. 10.50', readOnly: rateFromMaster || sanctionLocked })}
+                    {input('Offset Rate %', 'offsetRate', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 0.00', readOnly: sanctionLocked })}
                     {input('Total Interest Rate %', 'totalInterestRate', { type: 'number', min: '0', max: '100', step: '0.01', required: true, readOnly: true })}
                     {input('EMI', 'emiApplicable', { options: getRetailLookupOptions('emiApplicable'), required: true })}
                   </div>
-                  {!readOnly && describeApplicableRate(applicableRate) && (
+                  {!readOnly && !sanctionLocked && describeApplicableRate(applicableRate) && (
                     <p
                       className={`retail-product-source${applicableRate.status === 'none' ? ' warning' : ''}`}
                       role={applicableRate.status === 'none' ? 'alert' : 'status'}

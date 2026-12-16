@@ -10,7 +10,7 @@ function isAllowedPath(method, path) {
   }
   if (method === 'PUT') {
     return resource === 'leads'
-      && (path.length === 2 || (path.length === 3 && action === 'assign'));
+      && (path.length === 2 || (path.length === 3 && (action === 'assign' || action === 'verify')));
   }
   return false;
 }

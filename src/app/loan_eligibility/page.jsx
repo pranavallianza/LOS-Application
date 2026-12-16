@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../lib/navigation';
 import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
@@ -14,6 +14,7 @@ import {
   loadLoanProductTypeNames,
   updateRetailLead,
 } from '../../services/retail_lead_management';
+import { confirmAction } from '../../lib/confirm';
 
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -1220,7 +1221,11 @@ export default function LoanEligibilityPage() {
       setApiValidationErrors([]);
       return;
     }
-    if (!window.confirm('Submit this eligibility assessment for calculation?')) return;
+    if (!(await confirmAction({
+      title: 'Submit eligibility assessment',
+      message: 'Submit this eligibility assessment for calculation?',
+      confirmLabel: 'Submit',
+    }))) return;
 
     const localAssessment = calculateAssessment(form);
     setErrors({});
@@ -1378,8 +1383,13 @@ export default function LoanEligibilityPage() {
     }
   }
 
-  function reset() {
-    if (!window.confirm('Cancel this eligibility assessment? All entered details and results will be cleared.')) return;
+  async function reset() {
+    if (!(await confirmAction({
+      title: 'Cancel eligibility assessment',
+      message: 'Cancel this eligibility assessment? All entered details and results will be cleared.',
+      confirmLabel: 'Clear the assessment',
+      tone: 'danger',
+    }))) return;
     setForm(initialForm());
     setVerifiedLeadId('');
     setLeadVerificationWarning(null);
@@ -1768,7 +1778,7 @@ export default function LoanEligibilityPage() {
                 )}
 
                 <div className="eligibility-actions">
-                  <button className="primary-button" type="submit" disabled={saving}>
+                  <button className="primary-button" type="submit" disabled={saving} data-no-confirm="">
                     {saving ? 'Checking eligibility…' : 'Check Eligibility'}
                   </button>
                   <button className="secondary-button" type="button" onClick={reset}>

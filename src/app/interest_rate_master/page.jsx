@@ -11,6 +11,7 @@ import {
   getInterestRateProducts,
   updateInterestRateMaster,
 } from '../../services/interestRateMaster';
+import { ensurePermission } from '../../lib/permissions';
 
 const getToday = () => {
   const date = new Date();
@@ -138,6 +139,7 @@ export default function InterestRateMasterPage() {
   }, [products]);
 
   function openCreate() {
+    if (!ensurePermission('interest_rate_master.create')) return;
     setForm(initialForm());
     setErrors({});
     setMessage(null);
@@ -279,6 +281,7 @@ export default function InterestRateMasterPage() {
   }
 
   async function openEdit(master) {
+    if (!ensurePermission('interest_rate_master.update')) return;
     setSaving(true);
     try {
       const details = await getInterestRateMaster(master.id);
@@ -410,7 +413,7 @@ export default function InterestRateMasterPage() {
                     <td><div className="irm-actions">
                       <button className="irm-icon" type="button" onClick={() => openView(master)} aria-label={`View ${master.productName}`} title="View" disabled={saving}><Eye size={16} /></button>
                       <button className="irm-icon" type="button" onClick={() => openEdit(master)} aria-label={`Edit ${master.productName}`} title="Edit" disabled={saving}><Pencil size={16} /></button>
-                      <button className="irm-icon danger" type="button" onClick={() => setDialog({ type: 'delete', master })} aria-label={`Delete ${master.productName}`} title="Delete" disabled={saving}><Trash2 size={16} /></button>
+                      <button className="irm-icon danger" type="button" onClick={() => setDialog({ type: 'delete', master })} data-no-confirm="" aria-label={`Delete ${master.productName}`} title="Delete" disabled={saving}><Trash2 size={16} /></button>
                     </div></td>
                   </tr>
                 ))}
@@ -547,7 +550,7 @@ export default function InterestRateMasterPage() {
           <section className="irm-dialog narrow" role="dialog" aria-modal="true" aria-labelledby="irm-delete-title">
             <header className="irm-dialog-head"><div><h2 id="irm-delete-title">Delete interest rate master?</h2><p>{dialog.master.productCode} · {dialog.master.productName}</p></div><button className="irm-close" type="button" onClick={() => setDialog(null)} aria-label="Close delete confirmation"><X size={18} /></button></header>
             <div className="irm-tier-view"><p style={{ margin: 0 }}>This permanently deletes the interest rate master from the backend.</p></div>
-            <footer className="irm-dialog-footer"><button className="ir-btn" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="ir-btn ir-submit" type="button" onClick={() => deleteMaster(dialog.master)}>Delete</button></footer>
+            <footer className="irm-dialog-footer"><button className="ir-btn" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="ir-btn ir-submit" type="button" onClick={() => deleteMaster(dialog.master)} data-confirm="single">Delete</button></footer>
           </section>
         </div>
       )}

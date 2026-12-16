@@ -5,6 +5,7 @@ import { CirclePlus, Eye, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { createGoldRateMaster, getGoldRateMasterById, getGoldRateMasters, getGoldRateProducts } from '../../services/gold_rate_master';
 import { fetchLookups } from '../../services/lookups';
+import { ensurePermission } from '../../lib/permissions';
 
 const emptyRate = (id) => ({ id, purityCarat: '', netWeight: '', rate: '', marginPercent: '' });
 const initialForm = () => ({
@@ -314,6 +315,7 @@ export default function GoldRateMasterPage() {
   }, [viewingMasterId]);
 
   function openCreate() {
+    if (!ensurePermission('gold_rate_master.create')) return;
     setForm(initialForm());
     setErrors({});
     setDialog({ type: 'form' });

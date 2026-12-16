@@ -25,6 +25,8 @@ import {
   updateLookupType,
 } from "../../services/lookups";
 import "./lookup-management.css";
+import { ensurePermission } from '../../lib/permissions';
+import { confirmAction } from '../../lib/confirm';
 
 const PAGE_SIZE = 10;
 
@@ -142,6 +144,7 @@ export default function LookupManagementPage() {
   }
 
   function startEditLookup(lookup) {
+    if (!ensurePermission('lookup.update')) return;
     setActiveTab("lookup");
     setEditing({ type: "lookup", id: lookup.id });
     setErrors({});
@@ -158,6 +161,7 @@ export default function LookupManagementPage() {
   }
 
   function startEditSubLookup(lookup, subLookup) {
+    if (!ensurePermission('lookup.update')) return;
     const subLookupCode = String(subLookup.code ?? "");
     const lookupCode = String(lookup.code ?? "");
     setActiveTab("sub");
@@ -186,6 +190,7 @@ export default function LookupManagementPage() {
   }
 
   function startAddSubLookup(lookup) {
+    if (!ensurePermission('lookup.create')) return;
     setActiveTab("sub");
     setEditing(null);
     setErrors({});
@@ -431,20 +436,25 @@ export default function LookupManagementPage() {
     }
   }
 
-  function deleteLookup(lookup) {
-    if (
-      !window.confirm(
-        `Delete "${lookup.name}" and its ${lookup.subLookups.length} sub lookup(s)?`,
-      )
-    )
-      return;
+  async function deleteLookup(lookup) {
+    if (!(await confirmAction({
+      title: 'Delete lookup',
+      message: `Delete "${lookup.name}" and its ${lookup.subLookups.length} sub lookup(s)?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    }))) return;
     setLookups((current) => current.filter((item) => item.id !== lookup.id));
     setExpanded((current) => current.filter((id) => id !== lookup.id));
     setToast("Lookup deleted.");
   }
 
-  function deleteSubLookup(parent, subLookup) {
-    if (!window.confirm(`Delete sub lookup "${subLookup.name}"?`)) return;
+  async function deleteSubLookup(parent, subLookup) {
+    if (!(await confirmAction({
+      title: 'Delete sub lookup',
+      message: `Delete sub lookup "${subLookup.name}"?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    }))) return;
     setLookups((current) =>
       current.map((lookup) =>
         lookup.id === parent.id

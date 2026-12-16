@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
+import { canAccessRoute, readStoredAccess, toAccess } from '../../lib/permissions';
 import {
   getDashboardSummary,
   getLeadWorkflow,
@@ -228,6 +229,7 @@ function getApiError(errors, key) {
 
 export default function DashboardPage() {
   const [greeting, setGreeting] = useState('Good day');
+  const [access, setAccess] = useState(() => toAccess(null));
   const [userName, setUserName] = useState('User');
   const [today, setToday] = useState('');
   const [dashboardSummary, setDashboardSummary] = useState(null);
@@ -246,6 +248,7 @@ export default function DashboardPage() {
     let isMounted = true;
     const now = new Date();
     const storedAuthData = window.localStorage.getItem('authData');
+    setAccess(readStoredAccess());
 
     if (storedAuthData) {
       try {
@@ -619,7 +622,7 @@ export default function DashboardPage() {
               </h2>
             </div>
             <nav className="quick-action-grid" aria-label="Quick actions">
-              {quickActions.map(({ label, href, Icon, color }) => (
+              {quickActions.filter(({ href }) => canAccessRoute(access, href)).map(({ label, href, Icon, color }) => (
                 <Link className={`quick-action ${color}`} href={href} key={label}>
                   <span className="quick-action-icon">
                     <Icon size={16} aria-hidden="true" />

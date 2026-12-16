@@ -17,7 +17,9 @@ import {
   getRetailLeads,
   loadLoanProductTypeNames,
   updateRetailLead,
+  verifyRetailLead,
 } from '../../services/retail_lead_management';
+import { ensurePermission } from '../../lib/permissions';
 import { getLookupTypes } from '../../services/lookups';
 
 const leadStatuses = [
@@ -588,12 +590,7 @@ export function LeadManagementPage({ corporate = false }) {
 
     setUpdatingLeadId(lead.id);
     try {
-      const verifiedOption = statusOptions.find((option) =>
-        normalizeLookupToken(option.name) === 'verified');
-      const verifiedStatusCode = verifiedOption
-        ? resolveStatusCode(verifiedOption.code || verifiedOption.name, statusOptions)
-        : 'Verified';
-      let updatedLead = await updateRetailLead(lead.id, { status: verifiedStatusCode });
+      let updatedLead = await verifyRetailLead(lead.id);
       if (!updatedLead?.leadStatus && !updatedLead?.status) {
         updatedLead = await getRetailLead(lead.id);
       }
@@ -867,8 +864,8 @@ export function LeadManagementPage({ corporate = false }) {
                   setExportError('');
                   setShowExportDialog(true);
                 }}><Download size={16} /> Export Lead</button>
-                <button type="button" className="lm-add-button" onClick={() => corporate ? setEditingCorporateLead({}) : setShowNewLead(true)}><Plus size={16} /> Add Lead</button>
-                <button type="button" className="lm-export-button" onClick={openBulkImport}><Upload size={16} /> Upload Bulk Lead</button>
+                <button type="button" className="lm-add-button" onClick={() => ensurePermission('lead.create') && (corporate ? setEditingCorporateLead({}) : setShowNewLead(true))}><Plus size={16} /> Add Lead</button>
+                <button type="button" className="lm-export-button" onClick={() => ensurePermission('lead.create') && openBulkImport()}><Upload size={16} /> Upload Bulk Lead</button>
               </div>
             }
           />
@@ -987,12 +984,13 @@ export function LeadManagementPage({ corporate = false }) {
                       ))}
                       <td><div className="lm-actions">
                         <button type="button" className="lm-action" onClick={() => loadLeadDetails(lead)} aria-label={`View lead ${lead.id}`} title="View lead"><Eye size={14} /></button>
-                        <button type="button" className="lm-action" onClick={() => corporate ? setEditingCorporateLead(lead) : openLeadEditor(lead)} aria-label={`Edit lead ${lead.id}`} title="Edit lead"><Pencil size={14} /></button>
+                        <button type="button" className="lm-action" onClick={() => ensurePermission('lead.update') && (corporate ? setEditingCorporateLead(lead) : openLeadEditor(lead))} aria-label={`Edit lead ${lead.id}`} title="Edit lead"><Pencil size={14} /></button>
                         {!corporate && getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions) === 'Entered' ? (
                           <button
                             type="button"
                             className="lm-action lm-verify-action"
-                            onClick={() => setLeadToVerify(lead)}
+                            onClick={() => ensurePermission('lead.approve') && setLeadToVerify(lead)}
+                            data-no-confirm=""
                             disabled={Boolean(updatingLeadId)}
                             aria-label={`Verify lead ${lead.id}`}
                             title="Verify lead"
@@ -1054,6 +1052,7 @@ export function LeadManagementPage({ corporate = false }) {
                   setLeadToVerify(null);
                   if (lead) void handleVerifyLead(lead);
                 }}
+                data-confirm="single"
                 disabled={Boolean(updatingLeadId)}
               >
                 Verify Lead

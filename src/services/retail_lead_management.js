@@ -174,6 +174,12 @@ export async function updateRetailLead(leadId, lead) {
   return request('PUT', `/leads/${encodeURIComponent(leadId)}`, { data: lead });
 }
 
+/** Checker step: Entered -> Verified (needs lead.approve). */
+export async function verifyRetailLead(leadId) {
+  if (!leadId) throw new Error('The lead ID is missing.');
+  return request('PUT', `/leads/${encodeURIComponent(leadId)}/verify`);
+}
+
 export async function assignRetailLead(leadId, assignment) {
   if (!leadId) throw new Error('The lead ID is missing.');
   return request('PUT', `/leads/${encodeURIComponent(leadId)}/assign`, { data: assignment });

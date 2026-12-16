@@ -11,6 +11,8 @@ import {
   setRuleActive,
   updateRule,
 } from "../../services/Rule";
+import { ensurePermission } from '../../lib/permissions';
+import { confirmAction } from '../../lib/confirm';
 
 /* Parameters, their units and choice options come from the backend (GET /api/rules/options),
    which reads the Rule Parameter, Rule Operator and Rule Decision lookups. */
@@ -341,6 +343,7 @@ export default function RuleEngine() {
   };
 
   const startEdit = (rule) => {
+    if (!ensurePermission('rule_engine.update')) return;
     setEditingRuleId(rule.id);
     setForm({
       param: rule.param,
@@ -466,7 +469,12 @@ export default function RuleEngine() {
   };
 
   const deleteRule = async (rule) => {
-    if (!window.confirm(`Delete the rule for "${rule.param}"?`)) return;
+    if (!(await confirmAction({
+      title: 'Delete rule',
+      message: `Delete the rule for "${rule.param}"?`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    }))) return;
 
     setRowActionId(rule.id);
     setRulesError("");
@@ -832,6 +840,7 @@ export default function RuleEngine() {
                             r.id === null
                           }
                           onClick={() => deleteRule(r)}
+                          data-no-confirm=""
                         >
                           Delete
                         </button>

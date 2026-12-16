@@ -10,6 +10,7 @@ import {
   updateProductManagementProduct
 } from '../../services/productManagement';
 import { getLookupOptions as fetchLookupOptions, getLookupTypes } from '../../services/lookups';
+import { ensurePermission } from '../../lib/permissions';
 
 const PRODUCT_PAGE_SIZE = 10;
 const STORAGE_KEY = 'los_product_management_records';
@@ -322,6 +323,7 @@ export default function ProductManagementPage() {
   }
 
   function openCreate() {
+    if (!ensurePermission('product_management.create')) return;
     const tenureUnits = lookupOptions.minTenureUnit;
     const defaultUnit = tenureUnits.find((option) => option.value.toLowerCase().startsWith('month'))?.value
       || tenureUnits[0]?.value
@@ -333,6 +335,7 @@ export default function ProductManagementPage() {
   }
 
   function openEdit(product) {
+    if (!ensurePermission('product_management.update')) return;
     setForm({
       ...initialForm,
       ...Object.fromEntries(Object.keys(initialForm).map((field) => [field, String(product[field] ?? initialForm[field])])),
@@ -639,7 +642,7 @@ export default function ProductManagementPage() {
                     <td data-label="Actions"><div className="pm-actions">
                       <button type="button" className="pm-icon" onClick={() => setDialog({ type: 'view', product })} aria-label={`View ${product.productName}`} title="View"><Eye size={16} /></button>
                       <button type="button" className="pm-icon" onClick={() => openEdit(product)} aria-label={`Edit ${product.productName}`} title="Edit"><Pencil size={15} /></button>
-                      <button type="button" className="pm-icon danger" onClick={() => setDialog({ type: 'delete', product })} aria-label={`Delete ${product.productName}`} title="Delete"><Trash2 size={15} /></button>
+                      <button type="button" className="pm-icon danger" onClick={() => setDialog({ type: 'delete', product })} data-no-confirm="" aria-label={`Delete ${product.productName}`} title="Delete"><Trash2 size={15} /></button>
                     </div></td>
                   </tr>
                 ))}
@@ -789,7 +792,7 @@ export default function ProductManagementPage() {
         <div className="pm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
           <section className="pm-dialog narrow" role="alertdialog" aria-modal="true" aria-labelledby="pm-delete-title" aria-describedby="pm-delete-copy">
             <header className="pm-dialog-head"><div><h2 id="pm-delete-title">Delete product?</h2><p id="pm-delete-copy">This will remove {dialog.product.productName} from this product directory.</p></div><button type="button" className="pm-close" onClick={() => setDialog(null)} aria-label="Cancel deletion"><X size={18} /></button></header>
-            <footer className="pm-dialog-actions"><button className="pm-btn" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="pm-btn pm-submit" type="button" onClick={() => deleteProduct(dialog.product)}><Trash2 size={15} /> Delete product</button></footer>
+            <footer className="pm-dialog-actions"><button className="pm-btn" type="button" onClick={() => setDialog(null)}>Cancel</button><button className="pm-btn pm-submit" type="button" onClick={() => deleteProduct(dialog.product)} data-confirm="single"><Trash2 size={15} /> Delete product</button></footer>
           </section>
         </div>
       )}

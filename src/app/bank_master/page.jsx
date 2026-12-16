@@ -17,6 +17,7 @@ import PageHeader from '../../components/PageHeader';
 import { getBankOrganization, getBankProfile } from '../../services/bankProfile';
 import { saveBankMaster } from '../../services/bankmaster';
 import { getLookupOptions, getLookupTypes } from '../../services/lookups';
+import { ensurePermission } from '../../lib/permissions';
 
 const steps = [
   { id: 'bank', label: 'Bank Info', icon: Building2 },
@@ -409,6 +410,7 @@ export default function BankMaster() {
   }
 
   function editAccount(index) {
+    if (!ensurePermission('bank_master.update')) return;
     setAccountDraft({ ...form.accounts[index] });
     setEditingAccountIndex(index);
     setAccountEntryOpen(true);

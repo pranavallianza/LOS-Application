@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../lib/navigation';
 import CustomerProfileView from '../../../components/CustomerProfileView';
 
 const SELECTED_CUSTOMER_KEY = 'customer_management:selectedViewId';

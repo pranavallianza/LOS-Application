@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../lib/navigation';
 import {
   Banknote,
   CheckCircle2,
@@ -43,6 +43,7 @@ import {
   getRetailLoanApplication,
   updateRetailLoanApplication as updateRetailLoanApplicationApi,
 } from '../../services/retail_loan_application';
+import { ensurePermission } from '../../lib/permissions';
 
 const PAGE_SIZE = 10;
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -331,6 +332,7 @@ export default function LoanDashboardPage() {
   ];
 
   const openApplication = (application, index, mode) => {
+    if (mode === 'edit' && !ensurePermission('loan_application.update')) return;
     const id = getApplicationId(application);
     if (id === 'Not available') {
       setPersistenceError('This loan application does not have an application ID and cannot be opened.');
@@ -604,7 +606,7 @@ export default function LoanDashboardPage() {
             <button
               className="primary-button apply-button"
               type="button"
-              onClick={() => setShowRetailForm(true)}
+              onClick={() => ensurePermission('loan_application.create') && setShowRetailForm(true)}
             >
               <FilePlus2 size={16} />
               Apply for Loan

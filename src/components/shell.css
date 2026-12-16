@@ -435,3 +435,63 @@
     transition-duration: 0.01ms;
   }
 }
+
+.los-access-denied {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 64px auto;
+  max-width: 420px;
+  padding: 32px 24px;
+  text-align: center;
+  color: #334155;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.los-access-denied svg {
+  color: #dc2626;
+}
+
+.los-access-denied span {
+  color: #64748b;
+  font-size: 14px;
+}
+
+.los-access-denied a {
+  margin-top: 8px;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+/* "You don't have permission" popup (PermissionDeniedDialog) */
+.los-permission-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;padding:20px;background:rgba(15,32,38,.45)}
+.los-permission-dialog{display:grid;justify-items:center;gap:10px;width:min(420px,100%);padding:28px 28px 22px;border-radius:12px;background:#fff;box-shadow:0 18px 48px rgba(15,32,38,.25);text-align:center;color:#243039;font-family:'DM Sans',sans-serif}
+.los-permission-dialog svg{color:#b42318}
+.los-permission-dialog h2{margin:0;color:#173e46;font:700 18px Manrope,sans-serif}
+.los-permission-dialog p{margin:0 0 8px;color:#4b5d63;font-size:14px;line-height:1.5}
+.los-permission-dialog button{min-width:110px;height:38px;border:1px solid #167c78;border-radius:8px;background:#167c78;color:#fff;font:600 14px 'DM Sans',sans-serif;cursor:pointer}
+.los-permission-dialog button:hover{background:#12655f}
+
+/* Two-step confirmation popup (ConfirmDialog) */
+.los-confirm-backdrop{position:fixed;inset:0;z-index:2100;display:grid;place-items:center;padding:20px;background:rgba(15,32,38,.45)}
+.los-confirm-dialog{display:grid;justify-items:center;gap:10px;width:min(440px,100%);padding:26px 28px 22px;border-radius:12px;background:#fff;box-shadow:0 18px 48px rgba(15,32,38,.25);text-align:center;color:#243039;font-family:'DM Sans',sans-serif}
+.los-confirm-dialog>svg{color:#167c78}
+.los-confirm-dialog.is-danger>svg{color:#b42318}
+.los-confirm-step{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#6b7c82}
+.los-confirm-dialog h2{margin:0;color:#173e46;font:700 18px Manrope,sans-serif}
+.los-confirm-dialog p{margin:0;color:#4b5d63;font-size:14px;line-height:1.5}
+.los-confirm-details{display:grid;gap:6px;width:100%;margin:4px 0 0;padding:12px 14px;border:1px solid #e3eaec;border-radius:8px;background:#f7fafa;text-align:left}
+.los-confirm-details div{display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.los-confirm-details dt{color:#6b7c82}
+.los-confirm-details dd{margin:0;font-weight:600;color:#243039;text-align:right}
+.los-confirm-actions{display:flex;gap:10px;justify-content:center;width:100%;margin-top:8px}
+.los-confirm-actions button{min-width:120px;height:38px;padding:0 16px;border-radius:8px;font:600 14px 'DM Sans',sans-serif;cursor:pointer}
+.los-confirm-cancel{border:1px solid #cfd9dc;background:#fff;color:#243039}
+.los-confirm-cancel:hover{background:#f2f5f6}
+.los-confirm-accept{border:1px solid #167c78;background:#167c78;color:#fff}
+.los-confirm-accept:hover{background:#12655f}
+.los-confirm-dialog.is-danger .los-confirm-accept{border-color:#b42318;background:#b42318}
+.los-confirm-dialog.is-danger .los-confirm-accept:hover{background:#912018}

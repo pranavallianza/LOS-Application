@@ -22,7 +22,7 @@ import { usePathname } from 'next/navigation';
 
 let headerDetailsCache = null;
 
-export default function Header({ menuOpen, onMenu, role }) {
+export default function Header({ menuOpen, onMenu, role, access }) {
   const [details, setDetails] = useState(getInitialHeaderDetails);
   const [bankLogoFailed, setBankLogoFailed] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -30,7 +30,7 @@ export default function Header({ menuOpen, onMenu, role }) {
   const [collapsedSearchSections, setCollapsedSearchSections] = useState([]);
   const searchRef = useRef(null);
   const pathname = usePathname() || '';
-  const searchItems = useMemo(() => getSidebarSearchItems(role), [role]);
+  const searchItems = useMemo(() => getSidebarSearchItems(role, access), [role, access]);
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
   const matchingPages = normalizedQuery
     ? searchItems.filter((item) => item.label.toLocaleLowerCase().includes(normalizedQuery))

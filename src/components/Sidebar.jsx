@@ -27,6 +27,7 @@ import {
   X,
   ScrollText,
 } from "lucide-react";
+import { canAccessRoute, toAccess } from '../lib/permissions';
 import './sidebar.css';
 
 const NAV = [
@@ -146,8 +147,26 @@ const NAV = [
   },
 ];
 
-export function getSidebarSearchItems(role) {
+const NO_ACCESS = toAccess(null);
+
+function canSeeItem(access, item) {
+  if (item.action === 'logout') return true;
+  const href = item.href || item.permissionHref;
+  return href ? canAccessRoute(access, href) : false;
+}
+
+// Only the pages the signed-in user's permissions allow; groups with nothing left are dropped.
+export function filterNavByAccess(access = NO_ACCESS) {
   return NAV.flatMap((item) => {
+    if (item.type === 'link') return canSeeItem(access, item) ? [item] : [];
+    const children = item.children.filter((child) => canSeeItem(access, child));
+    const hasPage = children.some((child) => child.action !== 'logout');
+    return children.length && (hasPage || item.label === 'Settings') ? [{ ...item, children }] : [];
+  });
+}
+
+export function getSidebarSearchItems(role, access = NO_ACCESS) {
+  return filterNavByAccess(access).flatMap((item) => {
     if (item.type === 'link') {
       return [{ label: item.label, href: item.href, section: '', icon: item.icon }];
     }
@@ -190,16 +209,12 @@ export default function Sidebar({
   onClose,
   role,
   user,
+  access = NO_ACCESS,
   onLogout,
 }) {
   const pathname = usePathname() || '';
-  const visibleNav = useMemo(() => NAV.flatMap((item) => {
-    if (item.type === 'link') return [item];
-    const children = item.children.filter((child) =>
-      child.action === 'logout' || child.href
-    );
-    return children.length ? [{ ...item, children }] : [];
-  }), [role]);
+  const visibleNav = useMemo(() => filterNavByAccess(access), [access]);
+  const brandHref = canAccessRoute(access, '/bank_profile') ? '/bank_profile' : '/dashboard';
   const activeItem = findActiveItem(pathname, visibleNav);
   const activeGroup = visibleNav.find((item) =>
     item.type === 'group' && item.children.includes(activeItem)
@@ -247,7 +262,7 @@ export default function Sidebar({
         aria-label="Application sidebar"
       >
         <div className="sb-brand">
-          <Link className="sb-brand-link" href="/bank_profile" onClick={closeAfterNavigation}>
+          <Link className="sb-brand-link" href={brandHref} onClick={closeAfterNavigation}>
             <span className="sb-brand-mark" aria-hidden="true">L</span>
             <span className="sb-brand-copy">
               <strong>LOS</strong>

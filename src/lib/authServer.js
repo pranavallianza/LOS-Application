@@ -28,6 +28,16 @@ export function readSessionAccessToken(value) {
   }
 }
 
+export function readSessionClaims(value) {
+  const token = readSessionAccessToken(value);
+  if (!token) return null;
+  try {
+    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+  } catch {
+    return null;
+  }
+}
+
 export async function forwardAuthRequest(request, path, requireAccessToken = false) {
   let payload;
   try {

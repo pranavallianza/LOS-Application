@@ -2,7 +2,8 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../lib/navigation';
 import { ArrowLeft, Check, Plus, ShieldCheck, X } from 'lucide-react';
 import AppShell from '../../../components/AppShell';
 import Card from '../../../components/Card';

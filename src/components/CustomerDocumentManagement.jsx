@@ -24,6 +24,7 @@ import {
   replaceCustomerDocument,
   uploadCustomerDocument,
 } from "../services/customer_documents";
+import { confirmAction } from '../lib/confirm';
 
 const ACCEPTED_FILES = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png";
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -357,9 +358,12 @@ export default function CustomerDocumentManagement() {
       setError("This document has no ID, so it cannot be deleted.");
       return;
     }
-    const confirmed = window.confirm(
-      `Delete "${document.fileName}" from customer ${loadedCustomerCode}? This action cannot be undone.`,
-    );
+    const confirmed = await confirmAction({
+      title: 'Delete document',
+      message: `Delete "${document.fileName}" from customer ${loadedCustomerCode}? This action cannot be undone.`,
+      confirmLabel: 'Delete',
+      tone: 'danger',
+    });
     if (!confirmed) return;
 
     await runDocumentMutation(
@@ -712,6 +716,7 @@ export default function CustomerDocumentManagement() {
                                     className="customer-documents-button secondary compact"
                                     type="button"
                                     onClick={() => openReplaceDialog(document)}
+                                    data-no-confirm=""
                                     disabled={rowBusy || !document.id}
                                     title="Replace document"
                                   >
@@ -722,6 +727,7 @@ export default function CustomerDocumentManagement() {
                                     className="customer-documents-button danger icon"
                                     type="button"
                                     onClick={() => handleDelete(document)}
+                                    data-no-confirm=""
                                     disabled={rowBusy || !document.id}
                                     aria-label={`Delete ${document.fileName}`}
                                     title="Delete document"

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../lib/navigation';
 import { Banknote, BarChart3, CheckCircle2, FilePlus2, ArrowLeft, ArrowRight, Check, ClipboardList, Landmark, Plus, ShieldCheck, Trash2, Eye, Pencil, UserRound, UsersRound, WalletCards, X } from 'lucide-react';
 import AppShell from './AppShell';
 import Card from './Card';
@@ -9,6 +9,7 @@ import PageHeader from './PageHeader';
 import LeadDatePicker from './LeadDatePicker';
 import { getLoanProducts } from '../services/loanProducts';
 import { getLookupTypes } from '../services/lookups';
+import { confirmAction } from '../lib/confirm';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -2400,12 +2401,15 @@ export function LoanApplicationFormPage({
     setShowFrontendSuccess(false);
   };
 
-  const handleReturnToDashboard = () => {
+  const handleReturnToDashboard = async () => {
     if (
       isFormDirty
-      && !window.confirm(
-        `Return to the ${backLabel} and discard ${isEditMode ? 'unsaved changes' : 'this application'}?`,
-      )
+      && !(await confirmAction({
+        title: 'Discard changes',
+        message: `Return to the ${backLabel} and discard ${isEditMode ? 'unsaved changes' : 'this application'}?`,
+        confirmLabel: 'Discard',
+        tone: 'danger',
+      }))
     ) {
       return;
     }
@@ -2784,6 +2788,7 @@ export function LoanApplicationFormPage({
                                 className="icon-button"
                                 type="button"
                                 onClick={() => setPartyToDelete(party.id)}
+                                data-no-confirm=""
                                 aria-label={`Remove related party ${index + 1}`}
                                 title="Remove related party"
                               >
@@ -3125,6 +3130,7 @@ export function LoanApplicationFormPage({
                   className="loan-delete-confirm"
                   type="button"
                   onClick={confirmRemoveRelatedParty}
+                  data-confirm="single"
                 >
                   Delete
                 </button>

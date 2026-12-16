@@ -1,7 +1,8 @@
 ﻿'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../lib/navigation';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
 
 import AppShell from '../../../../components/AppShell';

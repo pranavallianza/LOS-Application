@@ -1,6 +1,6 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../lib/navigation';
 import { LoanApplicationFormPage, persistGoldLoanApplication } from './GoldLoanApplication';
 
 export default function GoldLoanApplicationApply() {
