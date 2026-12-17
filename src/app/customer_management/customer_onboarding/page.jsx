@@ -195,6 +195,7 @@ const wizardSteps = [
 
 const LOOKUP_NAME_ALIASES = {
   title: ['title', 'salutation'],
+  kycstatus: ['kycstatus', 'status'],
   residentialstatus: ['residentialstatus'],
   residentialtype: ['residentialtype'],
   employmenttype: ['employmenttype'],
@@ -820,6 +821,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
   };
 
   if (stepIndex === 0) {
+    required('leadId', values.leadId, 'Lead ID is required.');
     if (values.leadId) {
       if (values.leadId.length > 50 || !LEAD_ID_REGEX.test(values.leadId)) {
         errors.leadId = 'Lead ID must be 1 to 50 letters or numbers, with hyphens between segments.';
@@ -2390,7 +2392,7 @@ export default function LoanApplicationPage() {
           {currentStep === 0 && (
             <div className="loan-form-section">
               <div className="field-grid three-col">
-                <Field label="Lead ID" value={form.leadId} onChange={(value) => updateField('leadId', value)}>
+                <Field label="Lead ID *" value={form.leadId} onChange={(value) => updateField('leadId', value)} error={currentStepErrors.leadId}>
                   <div className="customer-lead-id-control">
                     <input id="field-lead-id" type="text" value={form.leadId ?? ''} onChange={(event) => updateField('leadId', event.target.value)} aria-label="Lead ID" />
                     <button type="button" className="customer-lead-search-button" onClick={openLeadPicker} aria-label="Search leads"><Search size={21} /></button>
@@ -2607,10 +2609,13 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.email}
                 />
 
-                <Field
+                <SelectField
                   label="KYC Status *"
                   value={form.kycStatus}
                   onChange={(value) => updateField('kycStatus', value)}
+                  options={getLookupOptions(lookupTypes, 'KYC Status')}
+                  placeholder={getLookupPlaceholder(lookupTypes, 'KYC Status')}
+                  error={currentStepErrors.kycStatus}
                 />
 
                 <Field

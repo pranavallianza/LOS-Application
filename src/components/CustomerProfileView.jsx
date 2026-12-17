@@ -96,7 +96,7 @@ function getCustomerForm(customer) {
 
   return {
     ...savedForm,
-    leadId: savedForm.leadId || customer.leadId || '',
+    leadId: personal.leadId ?? savedForm.leadId ?? customer.leadId ?? '',
     panCard: identity.panNumber ?? savedForm.panCard ?? customer.panCard ?? '',
     branch: savedForm.branchName ?? savedForm.branch ?? customer.branch ?? '',
     title: personal.title ?? savedForm.title ?? customer.title ?? '',
