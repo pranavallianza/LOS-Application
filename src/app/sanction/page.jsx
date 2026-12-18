@@ -8,11 +8,16 @@ import {
   ArrowLeft,
   BadgeCheck,
   Briefcase,
+  CheckCircle2,
+  Clock3,
   FileText,
   History,
+  Layers,
+  PauseCircle,
   Search,
   User,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import LeadDatePicker from '../../components/LeadDatePicker';
@@ -29,7 +34,6 @@ import {
 // Flow: Lead -> Loan Eligibility -> Customer Onboarding -> Sanction -> Retail Loan Application.
 // A sanction case is an onboarded customer whose latest eligibility check is Eligible or Refer for Review.
 
-const STATUS_TABS = ['Pending', 'On Hold', 'Sanctioned', 'Rejected', 'All'];
 const PAGE_SIZE = 10;
 
 // ---------- formatting helpers ----------
@@ -158,28 +162,36 @@ function SanctionQueue() {
     return () => controller.abort();
   }, [status, search, page]);
 
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setSearch(searchInput);
+      setPage(0);
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchInput]);
+
   return (
     <div className="sanction-page">
-      <header className="sanction-queue-header">
-        <div>
-          <h1>Sanction</h1>
-          <p>Onboarded customers whose latest loan eligibility check is Eligible or Refer for Review. Sanction, hold or reject each case before the loan application.</p>
-        </div>
-      </header>
-
       <section className="sanction-section sanction-queue">
-        <div className="sanction-tabs" role="tablist" aria-label="Filter by status">
-          {STATUS_TABS.map((tab) => (
+        <div className="sanction-status-cards" role="group" aria-label="Filter sanction cases by status">
+          {[
+            { label: 'Pending', icon: Clock3, tone: 'pending', hint: 'Awaiting review' },
+            { label: 'On Hold', icon: PauseCircle, tone: 'hold', hint: 'Needs follow-up' },
+            { label: 'Sanctioned', icon: CheckCircle2, tone: 'sanctioned', hint: 'Approved cases' },
+            { label: 'Rejected', icon: XCircle, tone: 'rejected', hint: 'Declined cases' },
+            { label: 'All', icon: Layers, tone: 'all', hint: 'View all cases' },
+          ].map(({ label, icon: Icon, tone, hint }) => (
             <button
-              key={tab}
+              key={label}
               type="button"
-              role="tab"
-              aria-selected={status === tab}
-              className={`sanction-tab${status === tab ? ' is-active' : ''}`}
-              onClick={() => { setStatus(tab); setPage(0); }}
+              aria-pressed={status === label}
+              className={`sanction-status-card ${tone}${status === label ? ' is-active' : ''}`}
+              onClick={() => { setStatus(label); setPage(0); }}
             >
-              {tab}
-              {state.counts?.[tab] !== undefined && <span className="sanction-tab-count">{state.counts[tab]}</span>}
+              <span className="sanction-status-card-icon"><Icon size={18} aria-hidden="true" /></span>
+              <span className="sanction-status-card-label">{label === 'All' ? 'All Cases' : label}</span>
+              <strong>{state.counts?.[label] ?? (label === 'All' && status === 'All' ? state.totalElements : '—')}</strong>
+              <span className="sanction-status-card-hint">{hint}</span>
             </button>
           ))}
         </div>
@@ -196,7 +208,7 @@ function SanctionQueue() {
             placeholder="Search by customer ID, name, lead ID or product"
             aria-label="Search sanction cases"
           />
-          <button type="submit" className="sanction-view-button">Search</button>
+          <button type="submit" className="sanction-view-button sanction-search-submit">Search</button>
         </form>
 
         {state.error && <p className="sanction-alert is-error" role="alert">{state.error}</p>}
@@ -646,12 +658,8 @@ const styles = `.los-page-wrap:has(> .sanction-page){display:flex;width:100%;max
 .sanction-customer-section{padding-top:12px!important}
 .sanction-page .sanction-customer-section .sanction-section-title{display:none}
 .sanction-page .sanction-section-title{display:flex;align-items:center;gap:10px;margin:0 0 18px;padding:0 0 12px;border-bottom:1px solid #edf2f1;color:#173e46;font:700 15px Manrope;text-align:left}
-.sanction-field-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;align-items:start}
-.sanction-customer-basic-grid{grid-template-areas:"lead . branch" "customer . effective"}
-.sanction-customer-basic-grid .sanction-field:nth-child(1){grid-area:lead}
-.sanction-customer-basic-grid .sanction-field:nth-child(2){grid-area:branch}
-.sanction-customer-basic-grid .sanction-field:nth-child(3){grid-area:customer}
-.sanction-customer-basic-grid .sanction-field:nth-child(4){grid-area:effective}
+.sanction-field-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px 16px;align-items:start}
+.sanction-customer-basic-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
 .sanction-field{display:grid;min-width:0;gap:6px;color:#2c4751;font-size:12px;font-weight:600;line-height:normal}
 .sanction-field input,.sanction-field select{box-sizing:border-box;width:100%;height:40px;min-height:40px;min-width:0;padding:0 12px;border:1px solid #c6dacf;border-radius:6px;background:#fff;color:#1e3f45;font:12px 'DM Sans',sans-serif;outline:none;transition:border-color .15s,box-shadow .15s}
 .sanction-field input:focus,.sanction-field select:focus{border-color:#177e7a;box-shadow:none}
@@ -691,21 +699,48 @@ const styles = `.los-page-wrap:has(> .sanction-page){display:flex;width:100%;max
 .sanction-actions .secondary-button{min-width:110px}
 .sanction-actions .primary-button,.sanction-actions .secondary-button{border:1px solid #368262;background:#368262;color:#fff;box-shadow:0 6px 18px rgba(54,130,98,.18)}
 .sanction-actions .primary-button:hover,.sanction-actions .secondary-button:hover{border-color:#2d6e52;background:#2d6e52;color:#fff}
-@media(max-width:900px){.los-page-wrap:has(> .sanction-page){padding:32px 24px 40px}.sanction-field-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.sanction-customer-basic-grid{grid-template-areas:"lead branch" "customer effective"}}
-@media(max-width:560px){.los-page-wrap:has(> .sanction-page){padding:24px 16px 32px}.sanction-page{gap:16px}.sanction-page .sanction-section{padding:20px 18px}.sanction-field-grid{grid-template-columns:minmax(0,1fr);gap:16px}.sanction-customer-basic-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"lead branch" "customer effective"}.sanction-actions{justify-content:stretch}.sanction-actions button{flex:1}}
+@media(max-width:1100px){.sanction-field-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:900px){.los-page-wrap:has(> .sanction-page){padding:32px 24px 40px}.sanction-field-grid,.sanction-customer-basic-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}}
+@media(max-width:560px){.los-page-wrap:has(> .sanction-page){padding:24px 16px 32px}.sanction-page{gap:16px}.sanction-page .sanction-section{padding:20px 18px}.sanction-field-grid,.sanction-customer-basic-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sanction-actions{justify-content:stretch}.sanction-actions button{flex:1}}
 
 .sanction-queue-header h1,.sanction-case-title h1{margin:0;color:#173e46;font:700 24px Manrope}
 .sanction-queue-header p{margin:6px 0 0;color:#5b6b70;font-size:14px}
 .sanction-case-header{display:grid;gap:10px}
 .sanction-case-title{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sanction-back{display:inline-flex;align-items:center;gap:6px;width:max-content;color:#167c78;font-weight:600;font-size:13px;text-decoration:none}
-.sanction-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-.sanction-tab{padding:7px 14px;border:1px solid #c6dacf;border-radius:999px;background:#fff;color:#2c4751;font:600 12px 'DM Sans',sans-serif;cursor:pointer}
-.sanction-tab.is-active{border-color:#167c78;background:#167c78;color:#fff}
-.sanction-search{display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:0 6px 0 12px;border:1px solid #c6dacf;border-radius:8px;color:#5b6b70}
-.sanction-search input{flex:1;height:40px;border:0;outline:none;background:transparent;color:#1e3f45;font:13px 'DM Sans',sans-serif}
-.sanction-queue-table{min-width:880px}
+.sanction-status-cards{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.sanction-status-card{display:grid;grid-template-columns:38px minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;column-gap:11px;row-gap:3px;min-width:0;min-height:88px;padding:13px 15px;border:1px solid #e4ebeb;border-radius:11px;background:#fff;text-align:left;cursor:pointer;transition:box-shadow .16s ease,border-color .16s ease,transform .16s ease}
+.sanction-status-card:hover{transform:translateY(-1px);border-color:#cddcda;box-shadow:0 6px 16px rgba(27,65,68,.07)}
+.sanction-status-card:focus-visible{outline:3px solid rgba(23,126,122,.3);outline-offset:2px}
+.sanction-status-card.is-active{border-color:#6eaaa4;box-shadow:0 0 0 2px rgba(23,126,122,.09),0 5px 14px rgba(27,65,68,.06)}
+.sanction-status-card.pending{--status-accent:#5978c5;--status-tint:#edf2ff}
+.sanction-status-card.hold{--status-accent:#a8742b;--status-tint:#fbf3e7}
+.sanction-status-card.sanctioned{--status-accent:#338365;--status-tint:#eaf5ef}
+.sanction-status-card.rejected{--status-accent:#b95c5c;--status-tint:#faeeee}
+.sanction-status-card.all{--status-accent:#287d79;--status-tint:#e9f4f3}
+.sanction-status-card-icon{grid-row:1 / 3;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--status-tint);color:var(--status-accent)}
+.sanction-status-card-icon svg{color:inherit}
+.sanction-status-card-label{overflow:hidden;color:#53686b;font-size:11px;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.sanction-status-card strong{justify-self:end;color:#193e43;font:700 20px Manrope,sans-serif}
+.sanction-status-card-hint{grid-column:2 / 4;color:#7a8a8b;font-size:10px;font-weight:500;white-space:nowrap}
+@media(max-width:1100px){.sanction-status-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){.sanction-status-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.sanction-status-card{min-height:80px;padding:11px}}
+.sanction-search{display:flex;align-items:center;gap:10px;margin-bottom:16px;padding:4px 5px 4px 13px;border:1px solid #e0e8e7;border-radius:10px;background:#f8faf9;color:#708183;transition:border-color .15s,box-shadow .15s}
+.sanction-search:focus-within{border-color:#7eaaa6;box-shadow:0 0 0 3px rgba(23,126,122,.08)}
+.sanction-search input{flex:1;min-width:0;height:38px;border:0;outline:none;background:transparent;color:#1e3f45;font:13px 'DM Sans',sans-serif}
+.sanction-search-submit{min-height:36px;padding:0 16px!important;border-color:#1d7773!important;border-radius:7px!important;background:#1d7773!important;color:#fff!important}
+.sanction-search-submit:hover{border-color:#155e5b!important;background:#155e5b!important}
+.sanction-queue-table{min-width:920px}
 .sanction-history-table{min-width:720px}
+.sanction-queue .sanction-table-scroll{overflow-x:auto;border:1px solid #e3eaea;border-radius:10px;background:#fff}
+.sanction-queue-table{border-collapse:separate;border-spacing:0}
+.sanction-queue-table th,.sanction-queue-table td{height:48px;padding:10px 13px;border-right:0;border-bottom:1px solid #edf1f0}
+.sanction-queue-table th{height:40px;background:#f6f8f8;color:#687b7d;font-size:10px;font-weight:700;letter-spacing:.035em;text-transform:uppercase}
+.sanction-queue-table tbody tr{transition:background .12s ease}
+.sanction-queue-table tbody tr:hover td{background:#f8fbfa}
+.sanction-queue-table tbody tr:last-child td{border-bottom:0}
+.sanction-queue-table td:nth-child(2){color:#176e67;font-weight:700}
+.sanction-queue-table td:nth-child(3){color:#2c4548;font-weight:600}
 .sanction-empty{padding:18px!important;color:#5b6b70;text-align:center}
 .sanction-wrap{white-space:normal!important;max-width:360px}
 .sanction-pager{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;color:#5b6b70;font-size:12px}
@@ -726,8 +761,6 @@ const styles = `.los-page-wrap:has(> .sanction-page){display:flex;width:100%;max
 .sanction-actions .sanction-reject:hover{border-color:#912018!important;background:#912018!important}
 .sanction-actions .sanction-hold{border-color:#3b4cca!important;background:#3b4cca!important}
 .sanction-actions button:disabled{opacity:.6;cursor:wait}
-.sanction-tab-count{display:inline-block;min-width:18px;margin-left:6px;padding:0 6px;border-radius:999px;background:rgba(23,62,70,.08);font-size:11px;line-height:18px;text-align:center}
-.sanction-tab.is-active .sanction-tab-count{background:rgba(255,255,255,.22)}
 .sanction-alert.is-warning{margin-top:14px;border-color:#f5d48a;background:#fff8e6;color:#8a5a00}
 .sanction-reasons{margin:16px 0 0;padding-left:18px;color:#5b6b70;font-size:12px;line-height:1.6}
 `;
