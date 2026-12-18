@@ -423,7 +423,7 @@ export default function ProductManagementPage() {
       product_name: record.productName,
       emi: form.emi.trim(),
       emi_type: form.emiType.trim(),
-      emi_fixed_date: form.emiFixedDate,
+      emi_fixed_date: isYesValue(form.emiFixedDate),
       min_tenure_months: tenureInMonths(form.minTenure, form.minTenureUnit),
       max_tenure_months: tenureInMonths(form.maxTenure, form.maxTenureUnit),
       min_amount: Number(form.minAmount),
@@ -580,21 +580,120 @@ export default function ProductManagementPage() {
         .pm-submit{border-color:#147d78;background:#147d78}
         .pm-status{border-radius:9px}
         .pm-form{background:#f7f9fb}
-        .pm-form-page{max-width:1240px;margin:0 auto;padding:10px 26px 38px;color:var(--ink)}
-        .pm-form-page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:20px}
-        .pm-form-page-eyebrow{margin:0 0 6px;color:#177e7a;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
-        .pm-form-page-header h1{margin:0;color:#1d3b50;font:700 25px Manrope,sans-serif;letter-spacing:-.02em}
-        .pm-form-page-description{max-width:720px;margin:7px 0 0;color:#6c7d8f;font-size:13px;line-height:1.55}
-        .pm-form-card{overflow:hidden;border:1px solid #dce5ed;border-radius:14px;background:#fff;box-shadow:0 8px 28px #1837480d}
-        .pm-form-page .pm-form{overflow:visible;padding:26px;background:#f7f9fb}
-        .pm-form-page .pm-dialog-actions{position:static;margin-top:18px;border:1px solid #e0e8ef;border-radius:10px}
-        .pm-form-sections{display:grid;gap:14px}
-        .pm-form-section{padding:19px 20px;border:1px solid #e0e8ef;border-radius:12px;background:#fff}
-        .pm-form-section-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:17px}
-        .pm-form-section-number{display:grid;flex:0 0 30px;place-items:center;width:30px;height:30px;border-radius:50%;background:#e7f3f0;color:#177e7a;font-size:11px;font-weight:800}
-        .pm-form-section-head h3{margin:1px 0 4px;color:#24465b;font-size:15px}
-        .pm-form-section-head p{margin:0;color:#6c7d8f;font-size:12px;line-height:1.45}
-        .pm-form-section-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 20px;align-items:start}
+        .pm-form-page{max-width:1440px;margin:0 auto;padding:4px 20px 16px;color:var(--ink)}
+        .pm-form-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
+        .pm-form-page-eyebrow{margin:0 0 3px;color:#177e7a;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+        .pm-form-page-header h1{margin:0;color:#1d3b50;font:700 22px Manrope,sans-serif;letter-spacing:-.02em}
+        .pm-form-page-description{max-width:720px;margin:5px 0 0;color:#6c7d8f;font-size:11px;line-height:1.4}
+        .pm-form-card{overflow:hidden;border:1px solid #dce5ed;border-radius:12px;background:#fff;box-shadow:0 8px 28px #1837480d}
+        .pm-form-page .pm-form{overflow:visible;padding:12px 14px;background:#f7f9fb}
+        .pm-form-page .pm-dialog-actions{position:static;margin-top:10px;padding:10px 14px;border:1px solid #e0e8ef;border-radius:9px}
+        .pm-form-sections{display:grid;gap:8px}
+        .pm-form-section{padding:12px 14px;border:1px solid #e0e8ef;border-radius:9px;background:#fff}
+        .pm-form-section-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+        .pm-form-section-number{display:grid;flex:0 0 25px;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f3f0;color:#177e7a;font-size:10px;font-weight:800}
+        .pm-form-section-head h3{margin:0 0 2px;color:#24465b;font-size:13px}
+        .pm-form-section-head p{margin:0;color:#6c7d8f;font-size:10px;line-height:1.35}
+        .pm-form-section-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;align-items:start}
+        .pm-form-section:nth-child(1) .pm-form-section-grid{grid-template-columns:repeat(5,minmax(0,1fr))}
+        .pm-form-section:nth-child(2) .pm-form-section-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+        .pm-form-section:nth-child(3) .pm-form-section-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+        .pm-form-page .pm-field{gap:4px;font-size:10px}
+        .pm-form-page .pm-field label{min-height:15px;line-height:1.25}
+        .pm-form-page .pm-field input,.pm-form-page .pm-field select{height:36px;padding:0 9px;border-radius:6px;font-size:11px}
+        .pm-form-page .pm-tenure-control{grid-template-columns:minmax(0,1fr) 82px;gap:6px}
+        .pm-form-page .pm-dop{margin-top:8px;padding:12px 14px;border-radius:9px}
+        .pm-form-page .pm-dop-heading{margin-bottom:8px}
+        .pm-form-page .pm-dop-heading h3{font-size:13px}
+        .pm-form-page .pm-dop-heading p{font-size:10px}
+        .pm-form-page .pm-dop-add{min-height:32px;padding:0 10px;font-size:10px}
+        .pm-form-page .pm-dop-table th,.pm-form-page .pm-dop-table td{padding:6px 9px;font-size:10px}
+        .pm-form-page .pm-dop-table input,.pm-form-page .pm-dop-table select{height:32px;font-size:11px}
+        .pm-form-page .pm-dop-table input{min-width:90px}
+        .pm-form-page .pm-dop-table select{min-width:140px;padding:0 8px}
+        .pm-form-page .pm-dop-remove{width:28px;height:28px}
+        .pm-table{width:100%;min-width:0;table-layout:fixed}
+        .pm-table th:first-child,.pm-table td:first-child{width:13%}
+        .pm-table th:nth-child(2),.pm-table td:nth-child(2){width:17%}
+        .pm-table th:nth-child(3),.pm-table td:nth-child(3){width:10%}
+        .pm-table th:nth-child(4),.pm-table td:nth-child(4){width:15%}
+        .pm-table th:nth-child(5),.pm-table td:nth-child(5){width:20%}
+        .pm-table th:nth-child(6),.pm-table td:nth-child(6){width:9%}
+        .pm-table th:last-child,.pm-table td:last-child{width:132px}
+        .pm-table th,.pm-table td{padding:9px 12px}
+        .pm-table td{overflow-wrap:anywhere}
+        .pm-table td:last-child{white-space:nowrap}
+        .pm-list-head{min-height:56px;padding:14px 18px}
+        .pm-form-page .pm-status{margin:0 0 8px;padding:8px 10px;font-size:11px}
+        .pm-form-page-header .pm-back-button{display:grid;place-items:center;flex:0 0 34px;width:34px;min-width:34px;height:34px;min-height:34px;padding:0;border-radius:6px}
+        .pm-form-page-header .pm-back-button:hover{border-color:#a9cbc3;background:#f1f8f5;color:#176e67}
+        .pm-form-section:nth-child(3) .pm-form-section-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+        .pm-results-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #e8eeec;color:#738486;font-size:10px}
+        .pm-results-meta strong{color:#355356;font-size:11px}
+        .pm-results-meta span{color:#748789}
+        .pm-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin:0 0 14px;padding:14px;border:1px solid #dfe8e6;border-radius:6px;background:#f8faf9}
+        .pm-search-group{display:grid;gap:6px;width:100%;max-width:none}
+        .pm-filter-label{color:#52696b;font-size:10px;font-weight:700}
+        .pm-search-group .pm-search{width:100%;height:39px;border-color:#cbd9d7;border-radius:5px;background:#fff;box-shadow:none}
+        .pm-search-group .pm-search:focus-within{border-color:#568e88;box-shadow:0 0 0 3px rgba(23,126,122,.1)}
+        .pm-add{min-height:39px;padding:0 15px;border-radius:5px;box-shadow:none;font-size:12px}
+        .pm-list{border-color:#dfe8e6;border-radius:6px;box-shadow:none}
+        .pm-pagination{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:11px 14px;border-top:1px solid #e8eeec;color:#718284;font-size:10px}
+        .pm-pager{display:flex;align-items:center;gap:7px}
+        .pm-pager button{display:grid;place-items:center;width:30px;height:30px;border:1px solid #d8e3e1;border-radius:4px;background:#fff;color:#456567;cursor:pointer}
+        .pm-pager button:hover:not(:disabled){background:#f1f8f5}
+        .pm-pager button:disabled{cursor:not-allowed;opacity:.45}
+        .pm-page-number{min-width:48px;text-align:center;color:#496163;font-weight:700}
+        .pm-table{width:100%;min-width:0;table-layout:fixed}
+        .pm-table th:first-child,.pm-table td:first-child{width:6%}
+        .pm-table th:nth-child(2),.pm-table td:nth-child(2){width:12%}
+        .pm-table th:nth-child(3),.pm-table td:nth-child(3){width:18%}
+        .pm-table th:nth-child(4),.pm-table td:nth-child(4){width:10%}
+        .pm-table th:nth-child(5),.pm-table td:nth-child(5){width:15%}
+        .pm-table th:nth-child(6),.pm-table td:nth-child(6){width:19%}
+        .pm-table th:nth-child(7),.pm-table td:nth-child(7){width:8%}
+        .pm-table th:last-child,.pm-table td:last-child{width:12%;min-width:112px}
+        .pm-table th,.pm-table td{height:48px;padding:9px 12px;border-bottom:1px solid #edf1f0;font-size:11px}
+        .pm-table th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;font-weight:800;letter-spacing:.035em;text-transform:uppercase}
+        .pm-table tbody tr:hover{background:#fafcfb}
+        .pm-table tbody tr:last-child td{border-bottom:0}
+        .pm-table td{color:#354d4f}
+        .pm-code{color:#176e67!important;font-weight:750}
+        .pm-status-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border:1px solid #edf1f0;border-radius:5px;background:#fdfefd;color:#536a6c;font-size:10px;font-weight:700}
+        .pm-status-badge:before{width:5px;height:5px;border-radius:50%;background:#b8c3c1;content:''}
+        .pm-status-badge.yes{border-color:#edf4ef;background:#f8fbf9;color:#5f7467}
+        .pm-status-badge.yes:before{background:#91ad9b}
+        .pm-status-badge.no{border-color:#edf2f7;background:#f8fafc;color:#64748b}
+        .pm-status-badge.no:before{background:#94a3b8}
+        .pm-actions{align-items:center;gap:5px}
+        .pm-icon{width:30px;height:30px;border-color:#d8e3e1;border-radius:4px;background:#fff;color:#315d5b}
+        .pm-icon:hover{border-color:#a9cbc3;background:#f1f8f5;color:#176e67}
+        .los-main-content:has(.pm-form-page){scrollbar-width:none}
+        .los-main-content:has(.pm-form-page)::-webkit-scrollbar{display:none}
+        .los-page-wrap:has(.pm-form-page){padding-top:8px;padding-bottom:12px}
+        @media(max-width:1100px){
+          .pm-form-section:nth-child(1) .pm-form-section-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+          .pm-form-section:nth-child(2) .pm-form-section-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .pm-form-section:nth-child(3) .pm-form-section-grid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+        }
+        @media(max-width:700px){
+          .pm-form-page{padding:8px 16px 24px}
+          .pm-form-page-header{align-items:flex-start;flex-direction:column;gap:10px}
+          .pm-form-page-header .pm-btn:not(.pm-back-button){width:100%}
+          .pm-form-page-header .pm-back-button{align-self:flex-end}
+          .pm-form-page .pm-form{padding:14px}
+          .pm-form-section-grid,.pm-form-section:nth-child(n) .pm-form-section-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+          .pm-form-section{padding:12px}
+          .pm-results-meta{align-items:flex-start;flex-direction:column}
+          .pm-pagination{align-items:flex-start;flex-direction:column}
+        }
+        @media(max-width:540px){
+          .pm-form-section-grid,.pm-form-section:nth-child(n) .pm-form-section-grid{grid-template-columns:1fr}
+          .pm-form-page .pm-tenure-control{grid-template-columns:minmax(0,1fr) 104px}
+          .pm-table{min-width:0}
+          .pm-table th:first-child,.pm-table td:first-child,.pm-table th:nth-child(2),.pm-table td:nth-child(2){width:100%}
+          .pm-table th:last-child,.pm-table td:last-child{width:100%}
+        }
         .pm-dop-title{display:flex;align-items:flex-start;gap:12px}
         .pm-dop-table select{box-sizing:border-box;width:100%;min-width:160px;height:42px;padding:0 11px;border:1px solid #d3dee7;border-radius:8px;background:#fff;color:#263b4d;font-size:13px}
         .pm-dop-table select:focus{border-color:#4f8e93;outline:0;box-shadow:0 0 0 3px #177e7a18}
@@ -604,12 +703,15 @@ export default function ProductManagementPage() {
         @media(max-width:700px){.pm-dialog{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:14px}.pm-dialog-head{padding:17px 19px}.pm-form{padding:20px}.pm-dialog-actions{padding:12px 20px}.pm-form-page{padding:8px 20px 30px}.pm-form-page-header{align-items:flex-start;flex-direction:column;gap:14px}.pm-form-page-header .pm-btn{width:100%}.pm-form-page .pm-form{padding:20px}.pm-dop{padding:15px}}
         @media(max-width:540px){.pm-wrap{padding:4px 14px 24px}.pm-toolbar{gap:10px}.pm-search-group{max-width:none}.pm-list-head{padding:15px}.pm-table{min-width:0}.pm-table th:first-child,.pm-table td:first-child,.pm-table th:nth-child(2),.pm-table td:nth-child(2){width:100%}.pm-table td{min-height:39px}.pm-table td:before{color:#74869a}.pm-grid{grid-template-columns:1fr;gap:14px}.pm-name,.pm-wide,.pm-grid .pm-long-field{grid-column:auto}.pm-form-section-grid{grid-template-columns:1fr;gap:15px}.pm-form-section{padding:16px}.pm-field label{min-height:0}.pm-dop-heading{align-items:flex-start;flex-direction:column}.pm-dop-add{width:100%}.pm-tenure-control{grid-template-columns:minmax(0,1fr) 104px}.pm-form{padding:17px 16px}.pm-dialog-actions{padding:12px 16px}.pm-form-page{padding:4px 14px 24px}.pm-form-page-header h1{font-size:22px}.pm-form-page .pm-form{padding:16px}.pm-form-page .pm-dialog-actions{padding:12px}}
         @media(prefers-reduced-motion:reduce){.pm-table tbody tr{transition:none}}
+        @media(max-width:700px){.pm-form-page-header .pm-back-button{width:34px;align-self:flex-end}}
+        @media(max-width:540px){.pm-toolbar{grid-template-columns:1fr}.pm-toolbar .pm-add{width:100%}}
       `}</style>
       {dialog?.type !== 'form' && <main className="pm-wrap">
         <PageHeader title="Loan Product " description="Configure product terms, repayment rules, pricing, and sanction authority." marquee />
         <div className="pm-toolbar">
           <div className="pm-search-group">
-            <label className="pm-search" htmlFor="pm-search"><Search size={16} aria-hidden="true" /><input id="pm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product code or name" /></label>
+            <label className="pm-filter-label" htmlFor="pm-search">Search products</label>
+            <div className="pm-search"><Search size={16} aria-hidden="true" /><input id="pm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Product code or name" /></div>
           </div>
           <button type="button" className="pm-add" onClick={openCreate} disabled={lookupLoading || listLoading}><Plus size={16} /> Add new product</button>
         </div>
@@ -617,15 +719,17 @@ export default function ProductManagementPage() {
         {listError && <div className="pm-status error" role="alert">{listError}<button type="button" className="pm-btn" onClick={() => setReloadKey((current) => current + 1)}>Retry</button></div>}
 
         <section className="pm-list" aria-labelledby="pm-list-heading">
-          <div className="pm-list-head"><h2 id="pm-list-heading">Product directory</h2><span className="pm-count">{filteredProducts.length} shown / {totalProducts} total products</span></div>
+          <h2 className="pm-sr-only" id="pm-list-heading">Product directory</h2>
+          <div className="pm-results-meta"><strong>{filteredProducts.length} products shown / {totalProducts} total products</strong><span>Search covers product code and product name.</span></div>
           <div className="pm-table-wrap">
             <table className="pm-table">
-              <thead><tr>{directoryFieldList.map(([, label]) => <th scope="col" key={label}>{label}</th>)}<th scope="col">Actions</th></tr></thead>
+              <thead><tr><th scope="col">Sr. No.</th>{directoryFieldList.map(([, label]) => <th scope="col" key={label}>{label}</th>)}<th scope="col">Actions</th></tr></thead>
               <tbody>
-                {listLoading && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 1}><LoaderCircle className="pm-spin" size={18} /> Loading products...</td></tr>}
-                {!listLoading && listError && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 1}>The product list could not be loaded.</td></tr>}
-                {!listLoading && !listError && filteredProducts.map((product) => (
+                {listLoading && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 2}><LoaderCircle className="pm-spin" size={18} /> Loading products...</td></tr>}
+                {!listLoading && listError && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 2}>The product list could not be loaded.</td></tr>}
+                {!listLoading && !listError && filteredProducts.map((product, rowIndex) => (
                   <tr key={product.id}>
+                    <td data-label="Sr. No.">{currentPage * PRODUCT_PAGE_SIZE + rowIndex + 1}</td>
                     {directoryFieldList.map(([field, label]) => {
                       const value = product[field];
                       const displayValue = field === 'minTenure'
@@ -637,7 +741,7 @@ export default function ProductManagementPage() {
                             : field === 'emi'
                               ? normalizeEmiTiming(value) || '—'
                             : value || '—';
-                      return <td className={field === 'productCode' ? 'pm-code' : undefined} data-label={label} key={field}>{displayValue}</td>;
+                      return <td className={field === 'productCode' ? 'pm-code' : undefined} data-label={label} key={field}>{field === 'penalty' ? <span className={`pm-status-badge ${isYesValue(value) ? 'yes' : 'no'}`}>{displayValue}</span> : displayValue}</td>;
                     })}
                     <td data-label="Actions"><div className="pm-actions">
                       <button type="button" className="pm-icon" onClick={() => setDialog({ type: 'view', product })} aria-label={`View ${product.productName}`} title="View"><Eye size={16} /></button>
@@ -646,15 +750,18 @@ export default function ProductManagementPage() {
                     </div></td>
                   </tr>
                 ))}
-                {!listLoading && !listError && filteredProducts.length === 0 && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 1}><div className="pm-empty-icon"><Package size={20} /></div><strong>{search ? 'No matching products' : 'No products yet'}</strong><span>{search ? 'Try a different product code or name.' : 'Add your first loan product to start building the directory.'}</span></td></tr>}
+                {!listLoading && !listError && filteredProducts.length === 0 && <tr><td className="pm-empty" colSpan={directoryFieldList.length + 2}><div className="pm-empty-icon"><Package size={20} /></div><strong>{search ? 'No matching products' : 'No products yet'}</strong><span>{search ? 'Try a different product code or name.' : 'Add your first loan product to start building the directory.'}</span></td></tr>}
               </tbody>
             </table>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '12px 16px' }}>
-            <button type="button" className="pm-btn" onClick={() => setCurrentPage((page) => page - 1)} disabled={listLoading || currentPage <= 0}><ChevronLeft size={15} /> Previous</button>
-            <span className="pm-count">Page {currentPage + 1} of {totalPages}</span>
-            <button type="button" className="pm-btn" onClick={() => setCurrentPage((page) => page + 1)} disabled={listLoading || currentPage + 1 >= totalPages}>Next <ChevronRight size={15} /></button>
-          </div>
+          <footer className="pm-pagination">
+            <span>Showing {filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'} on this page</span>
+            <div className="pm-pager">
+              <button type="button" aria-label="Previous page" onClick={() => setCurrentPage((page) => page - 1)} disabled={listLoading || currentPage <= 0}><ChevronLeft size={15} /></button>
+              <span className="pm-page-number">{currentPage + 1} / {totalPages}</span>
+              <button type="button" aria-label="Next page" onClick={() => setCurrentPage((page) => page + 1)} disabled={listLoading || currentPage + 1 >= totalPages}><ChevronRight size={15} /></button>
+            </div>
+          </footer>
         </section>
       </main>}
 
@@ -662,11 +769,11 @@ export default function ProductManagementPage() {
         <main className="pm-form-page" aria-labelledby="pm-dialog-title">
           <header className="pm-form-page-header">
             <div>
-              <p className="pm-form-page-eyebrow">Product setup</p>
+                {/* <p className="pm-form-page-eyebrow">Product setup</p> */}
               <h1 id="pm-dialog-title">{dialog.product ? 'Edit loan product' : 'Create a loan product'}</h1>
-              <p className="pm-form-page-description">Complete each section to define the product, repayment terms, interest rules, and sanction authorities. Required fields are marked with an asterisk.</p>
+              {/* <p className="pm-form-page-description">Complete each section to define the product, repayment terms, interest rules, and sanction authorities. Required fields are marked with an asterisk.</p> */}
             </div>
-            <button type="button" className="pm-btn" onClick={() => setDialog(null)} disabled={saving}><ChevronLeft size={16} /> Back to products</button>
+            <button type="button" className="pm-btn pm-back-button" onClick={() => setDialog(null)} disabled={saving} aria-label="Back to products" title="Back to products"><ChevronLeft size={14} /></button>
           </header>
           <section className="pm-form-card">
             {status?.type === 'error' && <div className="pm-status error" role="alert">{status.text}</div>}
@@ -683,7 +790,7 @@ export default function ProductManagementPage() {
                         if (field === 'penaltyPercent' && !isYesValue(form.penalty)) return null;
                         const choices = lookupOptions[field] || [];
                         const isLookupField = Object.prototype.hasOwnProperty.call(lookupNamesByField, field);
-                        const isRequired = field !== 'penaltyPercent';
+                        const isRequired = field !== 'penaltyPercent' || isYesValue(form.penalty);
                         const numeric = ['minTenure', 'maxTenure', 'minAmount', 'maxAmount', 'penaltyPercent', 'daysInYear'].includes(field);
                         const longLabel = ['intBaseMethod', 'interestFrequency', 'calculationMode'].includes(field);
                         return (
