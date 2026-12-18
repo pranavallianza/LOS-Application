@@ -2,10 +2,28 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from '../../lib/navigation';
-import { AlertTriangle, CirclePlus, Printer, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Banknote,
+  CalendarDays,
+  CircleCheck,
+  CircleDollarSign,
+  CirclePlus,
+  Clock3,
+  House,
+  Printer,
+  Search,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  UserRound,
+  X,
+} from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { persistRetailLoanApplication } from '../../components/RetailLoanApplicationForm';
 import { assessLoanEligibility, getEligibilityLeads } from '../../services/loanEligibility';
+import { getProductManagementProducts } from '../../services/productManagement';
 import { describeApplicableRate, useApplicableInterestRate } from '../../hooks/useApplicableInterestRate';
 import {
   getLoanProductTypeLabel,
@@ -16,6 +34,8 @@ import {
 } from '../../services/retail_lead_management';
 import { confirmAction } from '../../lib/confirm';
 
+const MAX_FINANCIAL_ROWS = 10;
+const LEADS_PER_PAGE = 10;
 const LOAN_PRODUCTS = [
   'Personal loan',
   'Home loan',
@@ -24,9 +44,6 @@ const LOAN_PRODUCTS = [
   'Gold loan',
   'Other secured loan'
 ];
-
-const MAX_FINANCIAL_ROWS = 10;
-const LEADS_PER_PAGE = 10;
 
 export function isSecuredProduct(productName) {
   return /home|vehicle|gold|secured/i.test(productName);
@@ -193,12 +210,11 @@ function validateAssessmentForm(form) {
   const requiredFields = [
     ['leadId', 'Lead ID is required.'],
     ['applicantName', 'Applicant name is required.'],
-    ['productName', 'Loan product must be available from the selected lead.'],
+    ['productName', 'Loan product name could not be resolved from the selected lead.'],
     ['requestedAmount', 'Loan amount is required.'],
     ['annualInterestRate', 'Interest rate is required.'],
     ['tenureMonths', 'Tenure is required.'],
-    ['cibilScore', 'CIBIL score is required.'],
-    ['existingMonthlyDebt', 'Enter existing monthly debt, or 0 if you have none.']
+    ['cibilScore', 'CIBIL score is required.']
   ];
 
   requiredFields.forEach(([field, message]) => {
@@ -413,9 +429,11 @@ function leadStatusToken(status) {
   return String(status || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-// Leads store the Loan Product Type lookup code; compare and display its name.
-function getLeadProductLabel(lead) {
-  const productName = leadValue(
+const normalizeProductToken = value => String(value ?? '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+const looksLikeProductCode = value => /^[a-z0-9_-]+$/i.test(value) && /\d/.test(value);
+
+function getLeadProductLabel(lead, products) {
+  const directProductName = String(leadValue(
     lead,
     'loanProductTypeName',
     'loan_product_type_name',
@@ -423,14 +441,35 @@ function getLeadProductLabel(lead) {
     'loan_product_name',
     'productName',
     'product_name'
-  );
-  return getLoanProductTypeLabel(
-    productName || leadValue(lead, 'loanProductType', 'loan_product_type', 'product')
-  );
+  ) ?? '').trim();
+  const productCode = String(leadValue(lead, 'loanProductType', 'loan_product_type', 'product') ?? '').trim();
+  const candidates = [directProductName, productCode].filter(Boolean);
+  const matchedProduct = products?.find(product => candidates.some(value => {
+    const token = normalizeProductToken(value);
+    return token === normalizeProductToken(product.productCode)
+      || token === normalizeProductToken(product.productName);
+  }));
+  if (matchedProduct?.productName) return String(matchedProduct.productName).trim();
+
+  for (const value of candidates) {
+    const lookupLabel = getLoanProductTypeLabel(value);
+    if (lookupLabel && normalizeProductToken(lookupLabel) !== normalizeProductToken(value)) {
+      return lookupLabel;
+    }
+  }
+
+  if (products === undefined) {
+    return getLoanProductTypeLabel(directProductName || productCode);
+  }
+
+  return directProductName && !looksLikeProductCode(directProductName)
+    ? directProductName
+    : '';
 }
 
-function getLeadProduct(lead) {
-  const value = String(getLeadProductLabel(lead) || '').trim();
+function getLeadProduct(lead, products) {
+  const value = String(getLeadProductLabel(lead, products) || '').trim();
+  if (products !== undefined) return value;
   const exactMatch = LOAN_PRODUCTS.find(product => product.toLowerCase() === value.toLowerCase());
   if (exactMatch) return exactMatch;
   if (/personal/i.test(value)) return 'Personal loan';
@@ -857,6 +896,9 @@ function approvalLetter(form, assessment) {
 export default function LoanEligibilityPage() {
   const [loanProductNamesLoaded, setLoanProductNamesLoaded] = useState(false);
   const [loanProductLookupError, setLoanProductLookupError] = useState('');
+  const [loanProducts, setLoanProducts] = useState([]);
+  const [loanProductsLoaded, setLoanProductsLoaded] = useState(false);
+  const [loanProductsError, setLoanProductsError] = useState('');
   useEffect(() => {
     let active = true;
     loadLoanProductTypeNames()
@@ -870,6 +912,44 @@ export default function LoanEligibilityPage() {
         }
       });
     return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    const loadProducts = async () => {
+      const pageSize = 100;
+      const firstPage = await getProductManagementProducts({
+        page: 0,
+        size: pageSize,
+        signal: controller.signal,
+      });
+      const products = [...firstPage.items];
+      for (let page = 1; page < firstPage.totalPages; page += 1) {
+        const result = await getProductManagementProducts({
+          page,
+          size: pageSize,
+          signal: controller.signal,
+        });
+        products.push(...result.items);
+      }
+      if (active) setLoanProducts(products);
+    };
+
+    loadProducts()
+      .catch(error => {
+        if (active && !controller.signal.aborted) {
+          setLoanProductsError(error instanceof Error ? error.message : 'Unable to load product names.');
+        }
+      })
+      .finally(() => {
+        if (active && !controller.signal.aborted) setLoanProductsLoaded(true);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, []);
   const router = useRouter();
   const [form, setForm] = useState(initialForm);
@@ -898,21 +978,22 @@ export default function LoanEligibilityPage() {
   const activeSelectedLead = selectedLead && form.leadId.trim() === getLeadId(selectedLead)
     ? selectedLead
     : null;
-  const apiLoanProductName = activeSelectedLead ? getLeadProductLabel(activeSelectedLead) : '';
+  const apiLoanProductName = activeSelectedLead ? getLeadProductLabel(activeSelectedLead, loanProducts) : '';
   useEffect(() => {
-    if (!loanProductNamesLoaded || !activeSelectedLead) return;
-    const productName = getLeadProduct(activeSelectedLead);
+    if (!activeSelectedLead || (!loanProductNamesLoaded && !loanProductsLoaded)) return;
+    const productName = getLeadProduct(activeSelectedLead, loanProducts);
     if (!productName) return;
     setForm(current => (
       current.leadId.trim() === getLeadId(activeSelectedLead) && current.productName !== productName
         ? { ...current, productName }
         : current
     ));
-  }, [activeSelectedLead, loanProductNamesLoaded]);
+    setErrors(current => current.productName ? { ...current, productName: '' } : current);
+  }, [activeSelectedLead, loanProductNamesLoaded, loanProducts, loanProductsLoaded]);
   const securedProduct = isSecuredProduct(form.productName);
   // The lead's Loan Product Type code is the loan product code in Product Management, so the
   // rate is looked up only while the product shown is still the lead's own.
-  const rateProductCode = activeSelectedLead && form.productName && form.productName === getLeadProduct(activeSelectedLead)
+  const rateProductCode = activeSelectedLead && form.productName && form.productName === getLeadProduct(activeSelectedLead, loanProducts)
     ? String(leadValue(activeSelectedLead, 'loanProductType', 'loan_product_type') || '').trim()
     : '';
   const applicableRate = useApplicableInterestRate({
@@ -932,7 +1013,7 @@ export default function LoanEligibilityPage() {
   const displayedCalculation = assessment || localEstimate;
   const decision = assessment
     ? assessment.decision
-    : 'Assessment pending';
+    : 'Assessment Pending';
   const normalizedLeadSearch = leadSearch.trim();
 
   useEffect(() => {
@@ -1012,7 +1093,7 @@ export default function LoanEligibilityPage() {
     setVerifiedLeadId(leadId);
     setSelectedLead(lead);
     const applicantName = getLeadName(lead).trim();
-    const productName = getLeadProduct(lead);
+    const productName = getLeadProduct(lead, loanProducts);
     const nextValues = {
       leadId,
       ...(applicantName ? { applicantName } : {}),
@@ -1244,7 +1325,7 @@ export default function LoanEligibilityPage() {
         annualInterestRate: numberValue(form.annualInterestRate),
         tenureMonths: numberValue(form.tenureMonths),
         securityValue: numberValue(form.securityValue),
-        existingMonthlyDebt: numberValue(form.existingMonthlyDebt),
+        existingMonthlyDebt: numberValue(form.existingMonthlyDebt) ?? 0,
         cibilScore: numberValue(form.cibilScore),
         calculated_metrics: {
           foir: localAssessment.foir,
@@ -1415,7 +1496,14 @@ export default function LoanEligibilityPage() {
       <style>{styles}</style>
       <div className="eligibility-page">
         <header className="eligibility-heading">
-          <h1 className="eligibility-title">Loan Eligibility</h1>
+          <div className="eligibility-brand">
+            <span className="eligibility-brand-icon" aria-hidden="true"><House size={34} /></span>
+            <span className="eligibility-brand-divider" aria-hidden="true" />
+            <div className="eligibility-heading-copy">
+              <h1 className="eligibility-title">Loan Eligibility</h1>
+              <p>Check your loan eligibility instantly</p>
+            </div>
+          </div>
           <output className={`eligibility-status ${
             !assessment
               ? 'pending'
@@ -1425,6 +1513,7 @@ export default function LoanEligibilityPage() {
                   ? 'review'
                   : 'rejected'
           }`}>
+            {!assessment ? <Clock3 size={16} aria-hidden="true" /> : assessment.isEligible ? <CircleCheck size={16} aria-hidden="true" /> : <AlertTriangle size={16} aria-hidden="true" />}
             {decision}
           </output>
         </header>
@@ -1434,7 +1523,10 @@ export default function LoanEligibilityPage() {
             <div className="eligibility-layout">
               <div className="eligibility-main">
                 <section className="form-panel">
-                  <h2>Applicant</h2>
+                  <h2 className="section-title applicant-title">
+                    <span className="section-title-icon"><UserRound size={19} aria-hidden="true" /></span>
+                    Applicant Details
+                  </h2>
                   <div className="eligibility-fields applicant-fields">
                     <label className="eligibility-field lead-id-field" htmlFor="eligibility-lead-id">
                       <span>Lead ID *</span>
@@ -1460,7 +1552,7 @@ export default function LoanEligibilityPage() {
                       {errors.leadId && <small className="field-error" id="eligibility-lead-id-error">{errors.leadId}</small>}
                     </label>
                     <Field
-                      label="Name of the Applicant *"
+                      label="Name of the applicant *"
                       value={form.applicantName}
                       onChange={value => update('applicantName', value)}
                       error={errors.applicantName}
@@ -1471,26 +1563,26 @@ export default function LoanEligibilityPage() {
                 </section>
 
                 <section className="form-panel">
-                  <h2>Loan details</h2>
+                  <h2 className="section-title loan-title">
+                    <span className="section-title-icon"><Banknote size={19} aria-hidden="true" /></span>
+                    Loan Details
+                  </h2>
                   <div className="eligibility-fields loan-fields">
                     <label className="eligibility-field" htmlFor="eligibility-product-name">
                       <span>Loan Product *</span>
                       <input
                         id="eligibility-product-name"
                         value={activeSelectedLead ? apiLoanProductName : ''}
-                        placeholder="Select a verified lead to load its loan product"
+                        placeholder={!activeSelectedLead ? 'Select a verified lead' : loanProductsLoaded ? 'Product name unavailable' : 'Loading product name…'}
                         readOnly
                         required
                         aria-readonly="true"
                         aria-invalid={Boolean(errors.productName)}
                         aria-describedby={errors.productName ? 'eligibility-product-name-error' : undefined}
                       />
-                      {activeSelectedLead ? (
-                        <small className="field-help">From the selected lead record; it cannot be changed here.</small>
-                      ) : null}
-                      {activeSelectedLead && loanProductLookupError ? (
+                      {activeSelectedLead && !apiLoanProductName && (loanProductsError || loanProductLookupError) ? (
                         <small className="field-error" role="alert">
-                          Product lookup could not be loaded: {loanProductLookupError}
+                          Product name could not be loaded: {loanProductsError || loanProductLookupError}
                         </small>
                       ) : null}
                       {errors.productName && (
@@ -1500,7 +1592,7 @@ export default function LoanEligibilityPage() {
                       )}
                     </label>
                     <Field
-                      label="Loan Amount (Rs.) *"
+                      label="Loan Amount (₹) *"
                       value={form.requestedAmount}
                       onChange={value => update('requestedAmount', value)}
                       error={errors.requestedAmount}
@@ -1508,7 +1600,7 @@ export default function LoanEligibilityPage() {
                       required
                     />
                     <Field
-                      label="Application Int. Rate (%) *"
+                      label="Interest Rate (%) *"
                       value={form.annualInterestRate}
                       onChange={value => update('annualInterestRate', value)}
                       error={errors.annualInterestRate}
@@ -1526,27 +1618,28 @@ export default function LoanEligibilityPage() {
                       required
                     />
                     <Field
-                      label="Security Value (Rs.)"
+                      label="Security Value (₹)"
                       value={form.securityValue}
                       onChange={value => update('securityValue', value)}
                       error={errors.securityValue}
                       inputMode="decimal"
                     />
                     <Field
-                      label="Existing Monthly Debt (Rs.) *"
+                      label="Existing Monthly Debt (₹)"
                       value={form.existingMonthlyDebt}
                       onChange={value => update('existingMonthlyDebt', value)}
                       error={errors.existingMonthlyDebt}
                       inputMode="decimal"
-                      required
-                      helpText="Enter total monthly repayments for existing loans. Keep 0 only if you have no existing debt."
                     />
                   </div>
                 </section>
 
                 <section className="form-panel income-panel">
                   <div className="panel-heading">
-                    <h2>Income and expenses</h2>
+                    <h2 className="section-title income-title">
+                      <span className="section-title-icon"><CircleDollarSign size={19} aria-hidden="true" /></span>
+                      Income and Expenses
+                    </h2>
                     <button
                       className="add-row"
                       type="button"
@@ -1570,8 +1663,8 @@ export default function LoanEligibilityPage() {
                         <tr>
                           <th>Type</th>
                           <th>Income / Expense Source</th>
-                          <th>Income Amount (Rs.)</th>
-                          <th>Expense Amount (Rs.)</th>
+                          <th>Income Amount (₹)</th>
+                          <th>Expense Amount (₹)</th>
                           <th aria-label="Actions" />
                         </tr>
                       </thead>
@@ -1679,25 +1772,27 @@ export default function LoanEligibilityPage() {
               </div>
 
               <aside className="assessment-panel">
-                <h2>Assessment</h2>
+                <h2 className="visually-hidden">Assessment</h2>
                 <div className={`eligibility-results ${displayedCalculation ? 'calculated' : 'pending'}`}>
                   <ResultField
+                    icon={CircleCheck}
                     label={displayedCalculation?.eligibleAmountSource === 'frontend' || (!assessment && localEstimate)
-                      ? 'Frontend estimate (Rs.)'
-                      : 'Indicative eligible amount (Rs.)'}
+                      ? 'Frontend estimate'
+                      : 'Indicative eligible amount'}
                     value={displayedCalculation
                       ? Number.isFinite(displayedCalculation.eligibleAmount) ? money(displayedCalculation.eligibleAmount) : 'Not provided'
                       : 'Pending'}
                   />
-                  <ResultField label="Interest (%)" value={displayedCalculation ? `${assessedRate(assessment, form)}%` : 'Pending'} />
-                  <ResultField label="Tenure (mo)" value={displayedCalculation ? form.tenureMonths : 'Pending'} />
+                  <ResultField icon={Banknote} label="Interest" value={displayedCalculation ? `${assessedRate(assessment, form)}%` : '—'} />
+                  <ResultField icon={CalendarDays} label="Tenure" value={displayedCalculation ? `${form.tenureMonths} mo` : '—'} />
                   <ResultField
+                    icon={Tag}
                     label={displayedCalculation?.eligibleEmiSource === 'frontend' || (!assessment && localEstimate)
-                      ? 'Frontend EMI (Rs.)'
-                      : 'EMI (Rs.)'}
+                      ? 'Frontend EMI'
+                      : 'EMI'}
                     value={displayedCalculation
                       ? Number.isFinite(displayedCalculation.eligibleEmi) ? money(displayedCalculation.eligibleEmi) : 'Not provided'
-                      : 'Pending'}
+                      : '—'}
                   />
                 </div>
                 <p className={`assessment-state ${displayedCalculation ? 'calculated' : ''}`} role="status">
@@ -1731,45 +1826,45 @@ export default function LoanEligibilityPage() {
                         <th scope="row" title="Fixed Obligation to Income Ratio: existing monthly debt plus proposed EMI divided by monthly income after regular expenses.">
                           FOIR <span className="ratio-description">Debt + proposed EMI ÷ net income</span>
                         </th>
-                        <td>{displayedCalculation ? percent(displayedCalculation.foir) : 'Pending'}</td>
-                        <td>{displayedCalculation ? displayedCalculation.foirStatus || '—' : 'Pending'}</td>
+                        <td><span className="ratio-value">{displayedCalculation ? percent(displayedCalculation.foir) : 'Pending'}</span></td>
+                        <td>{displayedCalculation ? <span className="ratio-status">{displayedCalculation.foirStatus || '—'}</span> : null}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Debt-to-Income Ratio: existing monthly debt plus proposed EMI divided by gross monthly income.">
                           DTI <span className="ratio-description">Debt + proposed EMI ÷ gross income</span>
                         </th>
-                        <td>{displayedCalculation ? percent(displayedCalculation.dti) : 'Pending'}</td>
-                        <td>{displayedCalculation ? displayedCalculation.dtiStatus || '—' : 'Pending'}</td>
+                        <td><span className="ratio-value">{displayedCalculation ? percent(displayedCalculation.dti) : 'Pending'}</span></td>
+                        <td>{displayedCalculation ? <span className="ratio-status">{displayedCalculation.dtiStatus || '—'}</span> : null}</td>
                       </tr>
                       <tr>
                         <th scope="row" title="Loan-to-Value Ratio: requested loan amount divided by the value of the security offered.">
                           LTV <span className="ratio-description">Requested loan ÷ security value</span>
                         </th>
-                        <td>{displayedCalculation ? percent(displayedCalculation.ltv) : 'Pending'}</td>
-                        <td>{displayedCalculation ? displayedCalculation.ltvStatus || '—' : 'Pending'}</td>
-                      </tr>
-                      <tr>
-                        <th scope="row" title="CIBIL score screening status. The threshold is an indicative legacy assumption, not a regulatory standard.">
-                          CIBIL Score <span className="ratio-description">Indicative screening</span>
-                        </th>
-                        <td>
-                          <input
-                            className="score-input"
-                            aria-label="CIBIL score"
-                            value={form.cibilScore}
-                            onChange={event => update('cibilScore', event.target.value)}
-                            type="number"
-                            inputMode="numeric"
-                            step="any"
-                            required
-                            aria-invalid={Boolean(errors.cibilScore)}
-                            aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : undefined}
-                          />
-                        </td>
-                        <td>{displayedCalculation ? displayedCalculation.cibilStatus || '—' : 'Pending'}</td>
+                        <td><span className="ratio-value">{displayedCalculation ? percent(displayedCalculation.ltv) : 'Pending'}</span></td>
+                        <td>{displayedCalculation ? <span className="ratio-status">{displayedCalculation.ltvStatus || '—'}</span> : null}</td>
                       </tr>
                     </tbody>
                   </table>
+                </div>
+                <div className="cibil-score-entry">
+                  <label className="eligibility-field" htmlFor="eligibility-cibil-score">
+                    <span>CIBIL score</span>
+                    <input
+                      id="eligibility-cibil-score"
+                      className="score-input"
+                      aria-label="CIBIL score"
+                      value={form.cibilScore}
+                      onChange={event => update('cibilScore', event.target.value)}
+                      type="number"
+                      inputMode="numeric"
+                      step="any"
+                      required
+                      aria-invalid={Boolean(errors.cibilScore)}
+                      aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : undefined}
+                    />
+                  </label>
+                  <ShieldCheck className="cibil-score-icon" size={20} aria-hidden="true" />
+                  {displayedCalculation ? <span className="cibil-score-status">{displayedCalculation.cibilStatus || '—'}</span> : null}
                 </div>
                 {errors.cibilScore && (
                   <small className="field-error" id="eligibility-cibil-score-error">
@@ -1779,10 +1874,10 @@ export default function LoanEligibilityPage() {
 
                 <div className="eligibility-actions">
                   <button className="primary-button" type="submit" disabled={saving} data-no-confirm="">
-                    {saving ? 'Checking eligibility…' : 'Check Eligibility'}
+                    {saving ? 'Checking eligibility…' : <><Search size={17} aria-hidden="true" /> Check eligibility <ArrowRight size={17} aria-hidden="true" /></>}
                   </button>
                   <button className="secondary-button" type="button" onClick={reset}>
-                    <RotateCcw size={15} /> Cancel
+                    Cancel
                   </button>
                   {assessment?.isEligible && assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount) && (
                     <button className="continue-button" type="button" onClick={saveAndContinue} disabled={continuing}>
@@ -1946,7 +2041,7 @@ export default function LoanEligibilityPage() {
                           <tr key={leadId || index}>
                             <td className="lead-picker-id">{leadId || '—'}</td>
                             <td>{getLeadName(lead) || '—'}</td>
-                            <td>{getLeadProduct(lead) || getLeadProductLabel(lead) || '—'}</td>
+                            <td>{getLeadProduct(lead, loanProducts) || getLeadProductLabel(lead, loanProducts) || '—'}</td>
                             <td>{leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount') || '—'}</td>
                             <td>
                               <span className={`lead-picker-status ${isVerified ? 'verified' : 'unverified'}`}>
@@ -2100,9 +2195,10 @@ function Field({
   );
 }
 
-function ResultField({ label, value }) {
+function ResultField({ label, value, icon: Icon }) {
   return (
     <div className="result-field">
+      {Icon ? <Icon className="result-field-icon" size={18} aria-hidden="true" /> : null}
       <span>{label}</span>
       <output>{value}</output>
     </div>
@@ -2333,6 +2429,155 @@ const styles = `
   .lead-picker-table tbody td.lead-picker-empty{display:block!important;height:auto!important;padding:25px 12px;text-align:center}
 }
 @media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}.approval-letter-document{padding:26px 20px}.approval-letter-head{gap:10px}.approval-letter-head h2{font-size:17px}.approval-letter-references{grid-template-columns:1fr;gap:8px}.approval-letter-recipient{align-items:flex-start;flex-direction:column}.approval-letter-recipient .approval-letter-subject{text-align:left}.approval-letter-toolbar{align-items:flex-start;flex-direction:column}}
+
+.eligibility-page{position:relative;box-sizing:border-box;width:100%;max-width:none;min-width:0;min-height:calc(100vh - 108px);padding:16px 20px 28px;border-radius:0;background:radial-gradient(760px 360px at 56% -8%,rgba(190,231,255,.42),transparent 72%),linear-gradient(135deg,#f3f5ff 0%,#f8fbff 52%,#eff4ff 100%);color:#182750}
+.los-page-wrap:has(> .eligibility-page){box-sizing:border-box;min-width:0;padding:16px 20px 24px}
+.los-page-wrap .eligibility-page{box-sizing:border-box;width:100%;max-width:none;min-width:0}
+.eligibility-heading{min-height:62px;margin-bottom:12px}
+.eligibility-brand{display:flex;align-items:center;gap:16px;min-width:0}
+.eligibility-brand-icon{display:grid;width:54px;height:54px;flex:0 0 54px;place-items:center;border-radius:15px;background:linear-gradient(145deg,#eee9ff,#dceaff);color:#6652d7}
+.eligibility-brand-divider{width:1px;height:42px;background:#8795cf}
+.eligibility-heading-copy{display:grid;gap:1px}
+.eligibility-title{color:#111c4d;font-size:25px;font-weight:800;letter-spacing:-.035em}
+.eligibility-heading-copy p{margin:0;color:#475988;font-size:13px;font-weight:600}
+.eligibility-status{display:inline-flex;max-width:min(360px,42%);align-items:center;gap:8px;padding:10px 15px;border:1px solid #ffe2cc;border-radius:999px;background:#fff0e4;color:#a33f0b;font-size:12px;font-weight:750}
+.eligibility-status.pending{border-color:#dbe4ff;background:#edf1ff;color:#4554ac}
+.eligibility-status.checked{border-color:#c7efde;background:#e8fbf2;color:#178459}
+.eligibility-status.review{border-color:#dbe4ff;background:#edf1ff;color:#4554ac}
+.assessment-result.review{border-color:#dbe4ff;background:#edf1ff;color:#344a8f}
+.eligibility-status.rejected{border-color:#f2c8ce;background:#fff0f2;color:#b43e50}
+.eligibility-layout{width:100%;min-width:0;grid-template-columns:minmax(0,3fr) minmax(330px,1fr);gap:14px;align-items:stretch}
+.eligibility-main{gap:14px}
+.form-panel,.assessment-panel{padding:14px;border:1px solid #e6e9f8;border-radius:15px;background:rgba(255,255,255,.96);box-shadow:0 6px 18px rgba(67,83,151,.08)}
+.form-panel h2.section-title{display:flex;width:max-content;max-width:100%;align-items:center;gap:8px;margin:0 0 10px;padding:4px 13px 4px 4px;border:0;border-radius:999px;background:#edf1ff;color:#25345d;font-size:14px;font-weight:800;line-height:1.2}
+.section-title-icon{display:grid;width:28px;height:28px;flex:0 0 28px;place-items:center;border-radius:50%;background:linear-gradient(145deg,#7197e5,#6256cf);color:#fff}
+.applicant-title,.loan-title,.income-title{background:#edf1ff!important}
+.applicant-title .section-title-icon,.loan-title .section-title-icon,.income-title .section-title-icon{background:linear-gradient(145deg,#7197e5,#6256cf)}
+.form-panel h2.section-title+.eligibility-fields{margin-top:0}
+.applicant-fields{grid-template-columns:minmax(0,.64fr) minmax(0,1.36fr)}
+.lead-id-field{max-width:none}
+.eligibility-field{color:#58658d;font-size:11px;font-weight:650}
+.eligibility-field input,.eligibility-field select,.result-field input{height:38px;border:1px solid #d9deef;border-radius:8px;background:#f5f6fc;color:#18284b;font-size:12px}
+.eligibility-field input::placeholder{color:#8994b3}
+.eligibility-field input:focus,.eligibility-field select:focus,.score-input:focus,.result-field input:focus{outline:3px solid rgba(98,89,221,.12);border-color:#8b87e5}
+.eligibility-field input[readonly]{background:#f1f3fb;color:#17254d}
+.lead-search-button{width:34px;height:34px;border-color:#d6dcef;border-radius:8px;background:#f6f7fd;color:#4540a5}
+.panel-heading{margin-bottom:4px}
+.panel-heading .section-title{margin:0}
+.add-row{min-height:34px;padding:4px 11px;border-color:#d8e1ff;border-radius:999px;background:#f0f3ff;color:#475caa;font-size:11px;font-weight:750}
+.add-row:hover{border-color:#b9c9f8;background:#e6ecff}
+.table-help{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.table-scroll{border-radius:10px}
+.income-table{min-width:0}
+.eligibility-table{font-size:11px}
+.eligibility-table thead th{height:29px;background:transparent;color:#59668b;font-size:11px;font-weight:700}
+.eligibility-table th,.eligibility-table td{height:42px;padding:4px 6px;border-color:#edf0f7}
+.income-table th:first-child{width:16%}
+.income-table th:nth-child(2){width:27%}
+.income-table th:nth-child(3),.income-table th:nth-child(4){width:27%}
+.income-table th:last-child{width:44px}
+.income-table td input,.income-table td select{height:36px;padding:0 8px;border-color:#d9deef;border-radius:8px;background:#f5f6fc;color:#18284b;font-size:11px}
+.income-table tbody td:nth-child(2){text-align:left}
+.income-table .total-row td{height:38px;border:0;background:#edf1ff;color:#344887;font-size:12px;font-weight:800}
+.income-table .total-row td:first-child{padding-left:15px;border-radius:9px 0 0 9px;text-align:left}
+.income-table .total-row td:last-child{border-radius:0 9px 9px 0}
+.row-remove{width:34px;height:34px;border-radius:9px;background:#fff0f1;color:#db5360}
+.row-remove:hover{background:#ffe0e4}
+.assessment-panel{position:static;display:flex;min-width:0;height:100%;flex-direction:column;padding:14px;border-color:#e5e6f7;border-radius:17px;background:linear-gradient(160deg,#fff 0%,#fbfbff 100%);box-shadow:0 8px 22px rgba(75,77,166,.12)}
+.visually-hidden{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.eligibility-results{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:0 0 10px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.eligibility-results.pending,.eligibility-results.calculated{background:transparent}
+.result-field{justify-items:center;gap:4px;padding:11px 6px;border:1px solid #edf0f8;border-radius:13px;background:#f2f4fb;color:#59658d;font-size:10px;text-align:center}
+.result-field-icon{color:#287994}
+.result-field output,.result-field input{justify-content:center;height:auto;min-height:20px;border:0;background:transparent;color:#17254d;font-size:15px;font-weight:800;text-align:center}
+.eligibility-results .result-field:first-child{position:relative;grid-column:1/-1;grid-template-columns:40px minmax(0,1fr);grid-template-rows:auto auto;justify-items:start;gap:1px 10px;margin-bottom:1px;padding:8px 0 13px;border:0;border-bottom:1px solid #edf0f8;border-radius:0;background:transparent;text-align:left}
+.eligibility-results .result-field:first-child .result-field-icon{grid-column:1;grid-row:1/3;width:38px;height:38px;padding:8px;border-radius:50%;background:#35c983;color:#fff}
+.eligibility-results .result-field:first-child span{grid-column:2;grid-row:1;align-self:end;color:#243456;font-size:13px;font-weight:750;text-align:left}
+.eligibility-results .result-field:first-child output{grid-column:2;grid-row:2;align-self:start;color:#123e48;font-size:29px;font-style:italic;font-weight:850;text-align:left}
+.result-field:not(:first-child) .result-field-icon{width:20px;height:20px;margin-bottom:2px}
+.result-field:not(:first-child) span{color:#58648a;font-size:10px}
+.result-field:not(:first-child) output{color:#263766;font-size:15px}
+.assessment-state{margin:0 0 7px;color:#7983a1;font-size:9px;line-height:1.4}
+.assessment-state.calculated{color:#51689c}
+.assessment-estimate-note{margin:0 0 8px;color:#727d98;font-size:9px;line-height:1.4}
+.ratio-scroll{margin-top:0;overflow:visible}
+.ratio-table{table-layout:fixed}
+.ratio-table thead{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.ratio-table th:first-child{width:62%}
+.ratio-table th:nth-child(2){width:19%}
+.ratio-table th:last-child{width:19%}
+.ratio-table tbody tr{border-bottom:1px solid #edf0f8}
+.ratio-table th,.ratio-table td{height:42px;padding:4px 2px;border:0}
+.ratio-table th[scope=row]{color:#1e2d4d;font-size:12px;font-weight:750;text-align:left}
+.ratio-description{margin-top:1px;color:#687493;font-size:9px;line-height:1.25}
+.ratio-table td:nth-child(2){color:#4d3bd0;font-size:10px;font-weight:750;text-align:right}
+.ratio-table td:nth-child(3){color:#4d3bd0;font-size:10px;font-weight:750;text-align:right}
+.ratio-value,.ratio-status{display:inline-flex;min-height:28px;align-items:center;justify-content:center;padding:0 12px;border-radius:999px;background:#f0edff;color:#4d3bd0;font-size:10px;font-weight:750;white-space:nowrap}
+.ratio-status{background:#e8f7ef;color:#248258}
+.cibil-score-entry{display:grid;grid-template-columns:minmax(0,1fr) 40px auto;align-items:end;gap:8px;margin-top:8px}
+.cibil-score-entry .eligibility-field{gap:5px}
+.cibil-score-entry .eligibility-field input{height:38px;background:#fff}
+.cibil-score-icon{box-sizing:border-box;width:40px;height:40px;padding:9px;border-radius:10px;background:#e3f6f1;color:#30ad8a}
+.cibil-score-status{max-width:100px;padding-bottom:12px;color:#53658d;font-size:10px;font-weight:700}
+.assessment-panel>.field-error{margin:3px 0 0}
+.eligibility-actions{grid-template-columns:minmax(0,1fr);gap:5px;margin-top:auto;padding-top:12px}
+.primary-button{min-height:52px;border:0;border-radius:13px;background:linear-gradient(105deg,#24bfbe 0%,#3e7ae4 57%,#673bd6 100%);box-shadow:0 7px 16px rgba(74,101,215,.18);font-size:14px;font-weight:750}
+.primary-button:hover{border:0;background:linear-gradient(105deg,#19aaa9 0%,#356cce 57%,#5931c2 100%)}
+.primary-button svg:first-child{margin-right:2px}
+.primary-button:disabled{opacity:.68}
+.secondary-button{min-height:34px;border:0;background:transparent;color:#4c37d3;font-size:13px;font-weight:750}
+.secondary-button:hover{border:0;background:#f2f0ff;color:#3522b5}
+.continue-button{min-height:44px;border-radius:10px;background:#177e7a;font-size:12px}
+.continue-button:hover{background:#126965}
+.assessment-result{border-color:#d8e4f4;border-radius:12px;background:#f4f7ff;color:#293d68}
+.eligibility-page{min-height:0;padding:12px 16px 18px;background:#f9fbfd;color:#243247;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.eligibility-page button,.eligibility-page input,.eligibility-page select{font-family:inherit}
+.eligibility-heading{min-height:46px;margin-bottom:8px}
+.eligibility-brand{gap:11px}
+.eligibility-brand-icon{width:42px;height:42px;flex-basis:42px;border-radius:12px}
+.eligibility-brand-divider{height:32px;background:#d7deea}
+.eligibility-title{font-size:21px;font-weight:700;letter-spacing:-.02em;color:#22324a}
+.eligibility-heading-copy p{font-size:11px;font-weight:400;color:#64748b}
+.eligibility-status{padding:7px 11px;font-size:10px;font-weight:650}
+.eligibility-layout{gap:10px}
+.eligibility-main{gap:10px}
+.form-panel,.assessment-panel{padding:11px;border-color:#e8edf3;border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(31,49,71,.035)}
+.form-panel h2.section-title{gap:7px;margin-bottom:7px;padding:3px 10px 3px 3px;background:#f2f6fb;color:#334155;font-size:12px;font-weight:650}
+.section-title-icon{width:24px;height:24px;flex-basis:24px;background:#e8eff8;color:#60758f}
+.applicant-title,.loan-title,.income-title{background:#f2f6fb!important}
+.applicant-title .section-title-icon,.loan-title .section-title-icon,.income-title .section-title-icon{background:#e8eff8;color:#60758f}
+.eligibility-fields{gap:10px 12px}
+.eligibility-field{gap:4px;color:#526174;font-size:10px;font-weight:550;line-height:1.3}
+.eligibility-field input,.eligibility-field select,.result-field input{height:34px;padding:0 9px;border-color:#dce4ec;border-radius:6px;background:#fff;color:#26364b;font-size:12px}
+.eligibility-field input[readonly]{background:#f8fafc;color:#344256}
+.panel-heading{margin-bottom:2px}
+.add-row{min-height:30px}
+.eligibility-table th,.eligibility-table td{height:36px;padding:3px 5px}
+.income-table td input,.income-table td select{height:31px;border-color:#dce4ec;border-radius:6px;background:#fff;font-size:10px}
+.income-table .total-row td{height:32px;background:#f2f6fb;color:#40536d;font-size:11px}
+.assessment-panel{border-color:#e8edf3;background:#fff}
+.eligibility-results{gap:7px;margin-bottom:7px}
+.result-field{padding:8px 5px;border-color:#edf1f5;border-radius:9px;background:#f8fafc}
+.eligibility-results .result-field:first-child{padding:6px 0 9px}
+.eligibility-results .result-field:first-child .result-field-icon{width:32px;height:32px;padding:7px;background:#e8f4ef;color:#43836a}
+.eligibility-results .result-field:first-child span{font-size:11px}
+.eligibility-results .result-field:first-child output{font-size:24px}
+.assessment-state,.assessment-estimate-note{font-size:9px}
+.ratio-table th,.ratio-table td{height:36px}
+.ratio-table th[scope=row]{font-size:11px}
+.ratio-value,.ratio-status{min-height:24px;padding:0 9px;font-size:9px}
+.cibil-score-entry{gap:6px;margin-top:6px}
+.cibil-score-entry .eligibility-field input{height:34px}
+.cibil-score-icon{width:34px;height:34px;padding:7px}
+.cibil-score-status{padding-bottom:10px;font-size:9px}
+.eligibility-actions{padding-top:8px}
+.primary-button{min-height:42px;border-radius:9px;font-size:12px}
+.secondary-button{min-height:30px;font-size:11px}
+@media(max-width:1100px){.eligibility-layout{grid-template-columns:minmax(0,2fr) minmax(310px,1fr)}}
+@media(max-width:920px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static;height:auto}.eligibility-page{max-width:none}}
+@media(max-width:760px){.los-page-wrap:has(> .eligibility-page){padding:10px 10px 14px}.eligibility-page{min-height:0;padding:10px}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{height:auto}.eligibility-brand{gap:9px}.eligibility-brand-icon{width:38px;height:38px;flex-basis:38px}.eligibility-title{font-size:19px}.eligibility-status{max-width:44%;padding:6px 9px;font-size:9px}.form-panel,.assessment-panel{padding:10px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.income-table{min-width:620px}.table-scroll{overflow-x:auto}}
+@media(max-width:480px){.eligibility-heading{align-items:flex-start;flex-wrap:wrap}.eligibility-status{max-width:none}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.eligibility-results{grid-template-columns:repeat(3,minmax(0,1fr))}.assessment-panel{padding:10px}.ratio-description{font-size:8px}}
+@media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:minmax(0,1fr)}}
 @page{size:A4 portrait;margin:14mm}
 @media print{
   body *{visibility:hidden!important}

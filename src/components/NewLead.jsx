@@ -3,18 +3,16 @@
 import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
-  Briefcase,
   ChevronLeft,
   ChevronRight,
-  Home,
-  Landmark,
   Plus,
-  Share2,
   Trash2,
-  User,
 } from 'lucide-react';
+import { State } from 'country-state-city';
 import LeadDatePicker from './LeadDatePicker';
 import { getRetailLookups } from '../services/retail_lead_management';
+import { getUserProfile } from '../services/user_profile';
+import { getProductManagementProducts } from '../services/productManagement';
 
 /*
 const verhoeffMultiplication = [
@@ -90,6 +88,26 @@ const getTodayInputDate = () => {
 };
 
 const normalizeLookupValue = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const getLoginBranchName = (profile) => {
+  const loginBranch = profile?.login_branch;
+  const branch = profile?.branch;
+  const values = [
+    typeof loginBranch === 'string' ? loginBranch : '',
+    loginBranch?.branch_name,
+    loginBranch?.branchName,
+    loginBranch?.name,
+    profile?.login_branch_name,
+    profile?.loginBranch,
+    profile?.loginBranchName,
+    profile?.branch_name,
+    profile?.branchName,
+    typeof branch === 'string' ? branch : '',
+    branch?.branch_name,
+    branch?.branchName,
+    branch?.name,
+  ];
+  return values.find((value) => typeof value === 'string' && value.trim())?.trim() || '';
+};
 const getStatusLookupOptions = (lookups) => {
   const statusLookup = (lookups || []).find((lookup) =>
     normalizeLookupValue(lookup.name) === 'status' || String(lookup.code || '') === '301001');
@@ -136,6 +154,9 @@ const lookupNamesByField = {
 };
 const isBasicAadhaarNumber = (value) => /^[0-9]{12}$/.test(value);
 const EMAIL_PATTERN = '[^\\s@]+@(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+[A-Za-z]{2,63}';
+const INDIAN_STATE_NAMES = State.getStatesOfCountry('IN')
+  .map(({ name }) => name)
+  .sort((left, right) => left.localeCompare(right));
 const normalizeTitle = (title) => {
   const value = String(title || '').trim();
   const normalizedTitle = value.toLowerCase().replace(/\.$/, '');
@@ -399,11 +420,11 @@ const getLeadFormValues = (lead) => {
 };
 
 const steps = [
-  { title: 'Personal Details', icon: User },
-  { title: 'Address Details', icon: Home },
-  { title: 'Loan Details', icon: Landmark },
-  { title: 'Income Profile', icon: Briefcase },
-  { title: 'Referral Details', icon: Share2 },
+  { title: 'Personal Details' },
+  { title: 'Address Details' },
+  { title: 'Loan Details' },
+  { title: 'Income Profile' },
+  { title: 'Referral Details' },
 ];
 const newLeadInlineStyles = `
 .lead-full-page{padding:22px 24px 32px;color:#20383a}
@@ -671,6 +692,74 @@ const newLeadInlineStyles = `
 .lead-full-page .lead-step-panel input[name="interestRate"]{padding-left:34px!important;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23717d79' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m19 5-14 14'/%3E%3Ccircle cx='7.5' cy='7.5' r='2.5'/%3E%3Ccircle cx='16.5' cy='16.5' r='2.5'/%3E%3C/svg%3E")!important;background-position:11px center!important;background-size:14px 14px!important}
 `;
 
+const newLeadCreationStyles = `
+.lead-full-page.lead-create-page{box-sizing:border-box;min-height:0;height:100%;margin-top:0;padding:8px clamp(14px,2vw,28px);align-items:stretch;background:#f8fbfa}
+.los-main-content:has(.lead-full-page.lead-create-page){overflow:hidden}
+.los-page-wrap:has(.lead-full-page.lead-create-page){max-width:none;min-height:0;flex:1;padding:0;background:#f8fbfa;overflow:hidden}
+.lead-full-page.lead-create-page>.loan-onboarding-heading,.lead-full-page.lead-create-page .lead-page-content{width:100%;max-width:1440px;margin-left:auto;margin-right:auto}
+.lead-full-page.lead-create-page>.loan-onboarding-heading{margin-top:0!important;margin-bottom:8px!important}
+.lead-full-page.lead-create-page>.loan-onboarding-heading h1{color:#173b48!important;font-size:22px!important;letter-spacing:-.03em}
+.lead-full-page.lead-create-page>.loan-onboarding-heading .loan-back-button{min-height:38px!important;border:1px solid #c5d6d2!important;border-radius:8px!important;background:#fff!important;color:#234a4d!important;box-shadow:0 2px 6px rgba(34,66,82,.08)}
+.lead-full-page.lead-create-page>.loan-onboarding-heading .lead-back-icon{display:grid;width:38px!important;min-width:38px!important;height:38px!important;min-height:38px!important;place-items:center;padding:0!important}
+.lead-full-page.lead-create-page .lead-page-content,.lead-full-page.lead-create-page .lead-form{width:100%;max-width:none}
+.lead-full-page.lead-create-page .loan-application-card.lead-onboarding-card{display:flex;min-height:0;flex-direction:column;gap:8px;padding:0;border:0;background:transparent;box-shadow:none}
+.lead-full-page.lead-create-page .loan-stepper{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;overflow:visible;margin:0 0 6px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;scrollbar-width:none}
+.lead-full-page.lead-create-page .loan-step{display:flex;min-width:0;min-height:34px;flex:initial;align-items:center;justify-content:center;padding:5px 3px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:#52666a;font-size:12px;font-weight:650;opacity:1}
+.lead-full-page.lead-create-page .loan-step:disabled{opacity:.55}
+.lead-full-page.lead-create-page .loan-step.active{border-bottom-color:#128b7f;background:transparent;color:#08776e;box-shadow:none}
+.lead-full-page.lead-create-page .loan-step.done{color:#267055}
+.lead-full-page.lead-create-page .loan-step-bubble{display:none}
+.lead-full-page.lead-create-page .loan-step-text{display:inline;font-size:12px;line-height:1.2;text-align:center;white-space:nowrap}
+.lead-full-page.lead-create-page .lead-step-panel{min-width:0;padding:14px clamp(16px,2vw,24px);border:1px solid #e6edeb;border-radius:12px;background:#fbfcfd;box-shadow:0 6px 20px rgba(29,59,72,.035)}
+.lead-full-page.lead-create-page .lead-step-panel>h2{display:flex;align-items:center;gap:12px;margin:0 0 12px;padding:0 0 9px;border-bottom:1px solid #e4edf1;color:#173b48;font-size:16px;font-weight:750}
+.lead-full-page.lead-create-page .lead-field{min-width:0;gap:4px;color:#425b68;font-size:10px;font-weight:650}
+.lead-full-page.lead-create-page .lead-field span em{color:#d14b52}
+.lead-full-page.lead-create-page .lead-step-panel input,.lead-full-page.lead-create-page .lead-step-panel select,.lead-full-page.lead-create-page .lead-personal-demographics .lead-calendar-picker .lead-date-picker-trigger{box-sizing:border-box;width:100%;min-width:0;height:36px;min-height:36px;padding:0 10px!important;border:1px solid #ccd9e1;border-radius:6px;background-color:#fff!important;background-image:none!important;color:#203b49;font-size:12px;font-weight:450;box-shadow:none;transition:border-color .15s,box-shadow .15s}
+.lead-full-page.lead-create-page .lead-step-panel input:focus,.lead-full-page.lead-create-page .lead-step-panel select:focus,.lead-full-page.lead-create-page .lead-personal-demographics .lead-calendar-picker .lead-date-picker-trigger:focus-visible{border-color:#168b82;outline:none;box-shadow:0 0 0 3px rgba(22,139,130,.13)}
+.lead-full-page.lead-create-page .lead-step-panel input:disabled,.lead-full-page.lead-create-page .lead-step-panel select:disabled{background:#f1f5f7!important;color:#7a8b94;cursor:not-allowed}
+.lead-full-page.lead-create-page .lead-step-panel input[readonly],.lead-full-page.lead-create-page .lead-computed-field{background:#f4f7f9!important;color:#637681}
+.lead-full-page.lead-create-page .lead-personal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:start;gap:10px 16px;width:100%;max-width:none;margin:0}
+.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-name-first-group,.lead-full-page.lead-create-page .lead-personal-demographics,.lead-full-page.lead-create-page .lead-personal-contact-row,.lead-full-page.lead-create-page .lead-personal-status-row,.lead-full-page.lead-create-page .lead-personal-passport-row{display:contents}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions{grid-column:1/-1;grid-row:auto;justify-content:flex-start;max-width:none;margin:0}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions button,.lead-full-page.lead-create-page .lead-verify-button,.lead-full-page.lead-create-page .lead-otp-verify,.lead-full-page.lead-create-page .lead-table-add{min-height:32px;border:1px solid #c6e1dc;border-radius:6px;background:#edf8f5;color:#12796f;font-size:10px;font-weight:700}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions button:hover,.lead-full-page.lead-create-page .lead-verify-button:hover,.lead-full-page.lead-create-page .lead-otp-verify:hover,.lead-full-page.lead-create-page .lead-table-add:hover{background:#e1f2ed}
+.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-column:1/-1;grid-template-columns:minmax(0,1fr) auto minmax(190px,220px);align-items:end;gap:8px 16px;width:100%;max-width:820px;margin-bottom:6px}
+.lead-full-page.lead-create-page .lead-identity-validation{grid-column:auto;align-self:end}
+.lead-full-page.lead-create-page .lead-otp-combo{grid-column:auto;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.lead-full-page.lead-create-page .lead-personal-contact-row,.lead-full-page.lead-create-page .lead-personal-status-row,.lead-full-page.lead-create-page .lead-personal-passport-row{max-width:none}
+.lead-full-page.lead-create-page .lead-step-panel>.lead-address-content,.lead-full-page.lead-create-page .lead-step-panel>.lead-income-content{display:grid;gap:16px}
+.lead-full-page.lead-create-page .lead-address-row{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:14px;padding:16px;border:1px solid #e1eaef;border-radius:10px;background:#f9fbfc}
+.lead-full-page.lead-create-page .lead-address-row .lead-address-street{grid-column:span 2}
+.lead-full-page.lead-create-page .lead-step-panel>div[style*="grid-template-columns: repeat(2"]{grid-template-columns:repeat(4,minmax(0,1fr))!important;align-items:end;gap:16px!important}
+.lead-full-page.lead-create-page .lead-step-panel>div[style*="grid-template-columns: 1fr 120px"]{grid-template-columns:minmax(0,1fr) 120px!important}
+.lead-full-page.lead-create-page .lead-income-grid,.lead-full-page.lead-create-page .lead-referral-grid{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:10px 16px}
+.lead-full-page.lead-create-page .lead-income-actions{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.lead-full-page.lead-create-page .lead-income-actions button{min-height:40px;border:1px solid #e0e9ed;border-radius:7px;background:#f7fafb;color:#49616d;font-size:11px}
+.lead-full-page.lead-create-page .lead-table-section{min-width:0;gap:8px;padding:10px;border:1px solid #e1eaef;border-radius:8px;background:#fff}
+.lead-full-page.lead-create-page .lead-table-heading h4{color:#244b56;font-size:13px;font-weight:750}
+.lead-full-page.lead-create-page .lead-data-table-wrap{max-width:100%;overflow:visible}
+.lead-full-page.lead-create-page .lead-data-table{width:100%;min-width:0;table-layout:fixed;border-color:#e0e8ec}
+.lead-full-page.lead-create-page .lead-data-table th,.lead-full-page.lead-create-page .lead-data-table td{padding:8px 6px;border-color:#e5ecef;color:#36515d;font-size:10px;overflow-wrap:anywhere}
+.lead-full-page.lead-create-page .lead-data-table th{background:#f3f7f9}
+.lead-full-page.lead-create-page .lead-data-table td input{box-sizing:border-box;width:100%;min-width:0;height:34px;min-height:34px;padding:0 6px!important;border:1px solid #d5e0e6;border-radius:5px;background:#fff!important;font-size:11px}
+.lead-full-page.lead-create-page .lead-data-table td button{max-width:100%;min-height:30px;padding:0 6px;border-color:#dbe6ea;border-radius:6px;font-size:10px}
+.lead-full-page.lead-create-page .lead-modal-footer{justify-content:center;align-items:center;margin-top:0;padding-top:8px;border-top:1px solid #dfe8ed}
+.lead-full-page.lead-create-page .loan-form-actions .loan-back-button,.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button{height:36px;min-width:136px;padding:0 16px;border-radius:7px;font-size:12px}
+.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button{border:1px solid #087c73;background:#087c73;color:#fff;font-weight:750;box-shadow:0 4px 10px rgba(8,124,115,.16)}
+.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button:hover{background:#066d66}
+.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button:disabled{opacity:.65;cursor:wait}
+@media(max-width:900px){.lead-full-page.lead-create-page .lead-personal-grid,.lead-full-page.lead-create-page .lead-income-grid,.lead-full-page.lead-create-page .lead-referral-grid,.lead-full-page.lead-create-page .lead-step-panel>div[style*="grid-template-columns: repeat(2"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}.lead-full-page.lead-create-page .lead-address-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions{grid-column:1/-1}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr) auto minmax(190px,220px)}.lead-full-page.lead-create-page .loan-step{padding-right:3px;padding-left:3px}.lead-full-page.lead-create-page .loan-step-text{font-size:10px}}
+@media(max-width:760px){.lead-full-page.lead-create-page{padding:18px 20px 28px}.lead-full-page.lead-create-page .lead-step-panel{padding:20px}.lead-full-page.lead-create-page .loan-stepper{grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible;justify-content:initial}.lead-full-page.lead-create-page .loan-step{min-width:0;flex:initial;gap:4px;padding:6px 2px}.lead-full-page.lead-create-page .lead-data-table-wrap{overflow:visible}.lead-full-page.lead-create-page .lead-income-table{display:block;width:100%;min-width:0;table-layout:auto}.lead-full-page.lead-create-page .lead-income-table thead{display:none}.lead-full-page.lead-create-page .lead-income-table tbody{display:grid;gap:12px}.lead-full-page.lead-create-page .lead-income-table tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border:1px solid #e1eaef;border-radius:9px;background:#fff}.lead-full-page.lead-create-page .lead-income-table tbody td{display:flex;min-width:0;flex-direction:column;gap:5px;padding:0;border:0}.lead-full-page.lead-create-page .lead-income-table tbody td::before{content:attr(data-label);color:#516a76;font-size:10px;font-weight:700}.lead-full-page.lead-create-page .lead-income-table tbody td:first-child{grid-column:1/-1}.lead-full-page.lead-create-page .lead-income-table tbody td:last-child{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:flex-end}.lead-full-page.lead-create-page .lead-income-table tbody td:last-child::before{margin-right:auto}.lead-full-page.lead-create-page .lead-income-table tbody td input{width:100%;min-width:0}.lead-full-page.lead-create-page .lead-income-table tbody td button{max-width:100%}}
+@media(max-height:820px){.lead-full-page.lead-create-page{padding-top:6px;padding-bottom:6px}.lead-full-page.lead-create-page>.loan-onboarding-heading{margin-bottom:5px!important}.lead-full-page.lead-create-page>.loan-onboarding-heading h1{font-size:19px!important}.lead-full-page.lead-create-page .loan-application-card.lead-onboarding-card{gap:5px}.lead-full-page.lead-create-page .loan-stepper{padding:3px;gap:3px}.lead-full-page.lead-create-page .loan-step{min-height:36px;padding:2px}.lead-full-page.lead-create-page .loan-step-bubble{flex-basis:17px;width:17px;height:17px}.lead-full-page.lead-create-page .loan-step-text{font-size:9px}.lead-full-page.lead-create-page .lead-step-panel{padding-top:9px;padding-bottom:9px}.lead-full-page.lead-create-page .lead-step-panel>h2{margin-bottom:8px;padding-bottom:6px;font-size:15px}.lead-full-page.lead-create-page .lead-personal-grid,.lead-full-page.lead-create-page .lead-income-grid,.lead-full-page.lead-create-page .lead-referral-grid{gap:7px 12px}.lead-full-page.lead-create-page .lead-step-panel input,.lead-full-page.lead-create-page .lead-step-panel select,.lead-full-page.lead-create-page .lead-personal-demographics .lead-calendar-picker .lead-date-picker-trigger{height:32px;min-height:32px}.lead-full-page.lead-create-page .lead-table-section{gap:5px;padding:7px}.lead-full-page.lead-create-page .lead-data-table th,.lead-full-page.lead-create-page .lead-data-table td{padding:5px 4px}.lead-full-page.lead-create-page .lead-modal-footer{padding-top:5px}.lead-full-page.lead-create-page .loan-form-actions .loan-back-button,.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button{height:32px;min-width:120px}}
+@media(max-height:700px),(max-width:760px){.los-main-content:has(.lead-full-page.lead-create-page){overflow-y:auto}.los-page-wrap:has(.lead-full-page.lead-create-page){flex:none;overflow:visible}.lead-full-page.lead-create-page{height:auto;min-height:0}}
+@media(max-width:560px){.lead-full-page.lead-create-page{padding:8px 14px 10px}.lead-full-page.lead-create-page>.loan-onboarding-heading h1{font-size:19px!important}.lead-full-page.lead-create-page .lead-step-panel{padding:12px 14px}.lead-full-page.lead-create-page .loan-stepper{grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:3px}.lead-full-page.lead-create-page .loan-step{min-height:46px;padding:4px 1px}.lead-full-page.lead-create-page .loan-step-bubble{flex-basis:16px;width:16px;height:16px}.lead-full-page.lead-create-page .loan-step-bubble svg{width:10px;height:10px}.lead-full-page.lead-create-page .loan-step-text{font-size:8px;overflow-wrap:anywhere}.lead-full-page.lead-create-page .lead-personal-grid,.lead-full-page.lead-create-page .lead-income-grid,.lead-full-page.lead-create-page .lead-referral-grid,.lead-full-page.lead-create-page .lead-address-row,.lead-full-page.lead-create-page .lead-step-panel>div[style*="grid-template-columns: repeat(2"]{grid-template-columns:1fr!important}.lead-full-page.lead-create-page .lead-step-panel>div[style*="grid-template-columns: 1fr 120px"]{grid-template-columns:minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions{grid-column:1;flex-wrap:wrap}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-identity-validation,.lead-full-page.lead-create-page .lead-otp-combo{grid-column:1}.lead-full-page.lead-create-page .lead-otp-combo{grid-template-columns:minmax(0,1fr) auto}.lead-full-page.lead-create-page .lead-address-row .lead-address-street{grid-column:1}.lead-full-page.lead-create-page .lead-modal-footer{justify-content:stretch}.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button{width:100%;min-width:0}}
+.lead-full-page.lead-create-page .loan-step{min-height:34px;padding:4px 2px}
+.lead-full-page.lead-create-page .lead-prefix-field,.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-otp-combo .lead-field{box-sizing:border-box;width:100%;min-width:0;max-width:none}
+.lead-full-page.lead-create-page .lead-otp-combo{box-sizing:border-box;width:100%;min-width:0;max-width:220px}
+.lead-full-page.lead-create-page .lead-prefix-field select{box-sizing:border-box;width:100%;min-width:0;padding:0 12px!important}
+.lead-full-page.lead-create-page .lead-step-panel .lead-prefix-field select,.lead-full-page.lead-create-page .lead-step-panel input[name="panCard"],.lead-full-page.lead-create-page .lead-step-panel input[name="aadhaarCard"],.lead-full-page.lead-create-page .lead-step-panel input[name="panOtpNumber"],.lead-full-page.lead-create-page .lead-step-panel input[name="otpNumber"],.lead-full-page.lead-create-page .lead-step-panel .lead-calendar-picker .lead-date-picker-trigger{height:42px;min-height:42px}
+`;
+
 export default function NewLead({ open, onClose, onCreate, onUpdate, initialData = null }) {
   const [form, setForm] = useState(initialForm);
   const [activeStep, setActiveStep] = useState(0);
@@ -690,6 +779,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
   const [lookups, setLookups] = useState([]);
   const [isLoadingLookups, setIsLoadingLookups] = useState(false);
   const [lookupError, setLookupError] = useState('');
+  const [branchLookupError, setBranchLookupError] = useState('');
+  const [loanProducts, setLoanProducts] = useState([]);
+  const [isLoadingLoanProducts, setIsLoadingLoanProducts] = useState(false);
+  const [loanProductError, setLoanProductError] = useState('');
 
   useEffect(() => {
     if (!open) return undefined;
@@ -709,7 +802,39 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     setShowValidationErrors(false);
     setInputFeedback({});
     setIsSubmitting(false);
+    setBranchLookupError('');
     return undefined;
+  }, [open, initialData]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    let isCurrent = true;
+    setBranchLookupError('');
+    getUserProfile()
+      .then((profile) => {
+        if (!isCurrent) return;
+
+        const branchName = getLoginBranchName(profile);
+        if (!branchName) {
+          setBranchLookupError('The user profile did not return a login branch. Enter the branch manually.');
+          return;
+        }
+
+        setForm((current) => String(current.branch ?? '').trim()
+          ? current
+          : { ...current, branch: branchName });
+      })
+      .catch((error) => {
+        if (isCurrent) {
+          const message = error instanceof Error ? error.message : 'Unable to load your login branch.';
+          setBranchLookupError(`Unable to load your login branch: ${message} Enter it manually.`);
+        }
+      });
+
+    return () => {
+      isCurrent = false;
+    };
   }, [open, initialData]);
 
   useEffect(() => {
@@ -733,6 +858,65 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
     return () => {
       isCurrent = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const controller = new AbortController();
+    let isCurrent = true;
+    setIsLoadingLoanProducts(true);
+    setLoanProducts([]);
+    setLoanProductError('');
+
+    const loadActiveProducts = async () => {
+      const items = [];
+      const pageSize = 100;
+      const firstPage = await getProductManagementProducts({
+        page: 0,
+        size: pageSize,
+        signal: controller.signal,
+      });
+      items.push(...firstPage.items);
+
+      for (let page = 1; page < firstPage.totalPages; page += 1) {
+        const result = await getProductManagementProducts({
+          page,
+          size: pageSize,
+          signal: controller.signal,
+        });
+        items.push(...result.items);
+      }
+
+      const isEnabled = (value) => ![false, 0].includes(value)
+        && !['false', '0', 'no', 'n', 'inactive'].includes(String(value ?? '').trim().toLowerCase());
+      const activeProducts = items
+        .filter((product) => isEnabled(product.isActive ?? product.is_active ?? product.active)
+          && String(product.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
+        .map((product, index) => ({
+          id: product.id ?? product.productCode ?? `loan-product-${index}`,
+          code: String(product.productCode ?? '').trim(),
+          name: String(product.productName ?? '').trim(),
+        }))
+        .filter((product) => product.code && product.name);
+
+      if (isCurrent) setLoanProducts(activeProducts);
+    };
+
+    loadActiveProducts()
+      .catch((error) => {
+        if (isCurrent && !controller.signal.aborted) {
+          setLoanProductError(error instanceof Error ? error.message : 'Unable to load active loan products.');
+        }
+      })
+      .finally(() => {
+        if (isCurrent && !controller.signal.aborted) setIsLoadingLoanProducts(false);
+      });
+
+    return () => {
+      isCurrent = false;
+      controller.abort();
     };
   }, [open]);
 
@@ -782,13 +966,11 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (!currentValue || options.some(matchesCurrentValue)) return options;
     return [{ id: `current-${field}-${currentValue}`, name: currentValue }, ...options];
   };
-  // Loan Product Type is saved as its lookup code; the dropdown still shows the name.
   const loanProductTypeOptions = (() => {
-    const options = getLookupValues('loanProductType').filter((option) => option.code);
     const current = String(form.loanProductType ?? '').trim();
-    return !current || options.some((option) => option.code === current)
-      ? options
-      : [{ id: `current-loanProductType-${current}`, code: current, name: current }, ...options];
+    return !current || loanProducts.some((option) => option.code === current)
+      ? loanProducts
+      : [{ id: `current-loanProductType-${current}`, code: current, name: current }, ...loanProducts];
   })();
   const getSelectPlaceholder = (field) => {
     const lookup = getLookupType(field);
@@ -1012,15 +1194,17 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     onClose();
   };
 
-  const validateStep = () => {
+  const validateStep = (
+    step = activeStep,
+    activePanel = document.querySelector(`.lead-full-page [data-lead-step="${step}"]`),
+  ) => {
     setShowValidationErrors(true);
-    const activePanel = document.querySelector('.lead-full-page .lead-step-panel');
     if (!activePanel) {
       setSubmissionError('Unable to validate this step. Please try again.');
       return false;
     }
 
-    if (activeStep === 1) {
+    if (step === 1) {
       if (!form.addressDetails.length) return false;
       const invalidAddressIndex = form.addressDetails.findIndex((address) => getAddressError(address));
       if (invalidAddressIndex >= 0) {
@@ -1030,7 +1214,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       }
     }
 
-    if (activeStep === 2) {
+    if (step === 2) {
       const collateralField = activePanel.querySelector('input[name="collateral"]');
       const amount = Number(form.loanAmount);
       const downPayment = Number(form.collateral || 0);
@@ -1043,7 +1227,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       }
     }
 
-    if (activeStep === 0) {
+    if (step === 0) {
       const aadhaarField = activePanel.querySelector('input[name="aadhaarCard"]');
       const aadhaar = form.aadhaarCard;
       /* Previous hardcoded checksum validation:
@@ -1070,7 +1254,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       return false;
     }
 
-    if (activeStep === 0 && !form.dateOfBirth) {
+    if (step === 0 && !form.dateOfBirth) {
       activePanel.querySelector('[data-date-picker-trigger="dateOfBirth"]')?.focus();
       return false;
     }
@@ -1200,6 +1384,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
             }}
             max={todayInputDate}
             required
+            popupPlacement="auto"
             triggerStyle={{ backgroundColor: '#fff', backgroundImage: 'none', borderColor: '#899793', color: '#233c3a', width: '100%', maxWidth: '100%' }}
           />
           {getVisibleFieldError('dateOfBirth', form.dateOfBirth) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('dateOfBirth', form.dateOfBirth)}</p> : null}
@@ -1211,6 +1396,11 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         <label className="lead-field">
           <span>Customer Type</span>
           <input name="customerType" value={computedCustomerType} readOnly className="lead-computed-field" style={{ borderColor: '#899793', background: '#fff', color: '#233c3a', backgroundImage: 'none', paddingLeft: '12px' }} />
+        </label>
+        <label className="lead-field">
+          <span>Branch <em>*</em></span>
+          <input name="branch" value={form.branch} onChange={handleChange} required aria-invalid={Boolean(getVisibleFieldError('branch', form.branch))} />
+          {getVisibleFieldError('branch', form.branch) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('branch', form.branch)}</p> : null}
         </label>
       </div>
 
@@ -1259,11 +1449,6 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           <input name="email" type="email" value={form.email} onChange={handleChange} maxLength={254} pattern={EMAIL_PATTERN} autoComplete="email" title="Enter a valid email address with a complete domain." aria-invalid={Boolean(form.email && getFieldValidationMessage('email', form.email))} />
           {form.email && getFieldValidationMessage('email', form.email) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('email', form.email)}</p> : null}
         </label>
-        <label className="lead-field">
-          <span>Branch <em>*</em></span>
-          <input name="branch" value={form.branch} onChange={handleChange} required aria-invalid={Boolean(getVisibleFieldError('branch', form.branch))} />
-          {getVisibleFieldError('branch', form.branch) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('branch', form.branch)}</p> : null}
-        </label>
       </div>
 
       <div className="lead-personal-status-row">
@@ -1307,6 +1492,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
             value={form.passportExpiryDate}
             onChange={(value) => handleChange({ target: { name: 'passportExpiryDate', value } })}
             min={todayInputDate}
+            popupPlacement="auto"
           />
         </label>
 
@@ -1323,10 +1509,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
   const renderAddressDetails = () => (
     <div className="lead-address-content">
+      <datalist id="lead-indian-state-options">
+        {INDIAN_STATE_NAMES.map((stateName) => <option key={stateName} value={stateName} />)}
+      </datalist>
       <div className="lead-table-section">
-        <div className="lead-table-heading">
-          <h4>Address Details</h4>
-        </div>
         {showValidationErrors && !form.addressDetails.length ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">Add at least one complete address before continuing.</p> : null}
         <div className="lead-address-rows">
           {form.addressDetails.map((address, index) => (
@@ -1361,7 +1547,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
               </label>
               <label className="lead-field">
                 <span>State <em>*</em></span>
-                <input aria-label={`Address ${index + 1} state`} value={address.state} onChange={(event) => updateAddressField(index, 'state', event.target.value)} onBlur={() => setTouchedFields((current) => ({ ...current, [`addressDetails.${index}.state`]: true }))} maxLength={100} required aria-invalid={Boolean(getVisibleAddressError(index, 'state', address.state, 'State'))} />
+                <input aria-label={`Address ${index + 1} state`} list="lead-indian-state-options" autoComplete="address-level1" value={address.state} onChange={(event) => updateAddressField(index, 'state', event.target.value)} onBlur={() => setTouchedFields((current) => ({ ...current, [`addressDetails.${index}.state`]: true }))} maxLength={100} required aria-invalid={Boolean(getVisibleAddressError(index, 'state', address.state, 'State'))} />
                 {getVisibleAddressError(index, 'state', address.state, 'State') || inputFeedback[`addressDetails.${index}.state`] ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleAddressError(index, 'state', address.state, 'State') || inputFeedback[`addressDetails.${index}.state`]}</p> : null}
               </label>
               <label className="lead-field">
@@ -1380,10 +1566,12 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '18px 20px' }}>
       <label className="lead-field" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <span>Loan Product Type <em>*</em></span>
-        <select name="loanProductType" value={form.loanProductType} onChange={handleChange} required={!initialData || Boolean(initialData.loanProductType || initialData.product)}>
+        <select name="loanProductType" value={form.loanProductType} onChange={handleChange} required={!initialData || Boolean(initialData.loanProductType || initialData.product)} disabled={isLoadingLoanProducts}>
           {getSelectPlaceholder('loanProductType')}
           {loanProductTypeOptions.map((option) => <option key={option.id} value={option.code}>{option.name}</option>)}
         </select>
+        {loanProductError ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">Unable to load Product Management loan products: {loanProductError}</p> : null}
+        {!isLoadingLoanProducts && !loanProductError && !loanProducts.length ? <p className="lead-inline-hint" role="status">No active loan products are available in Product Management.</p> : null}
       </label>
 
       <label className="lead-field" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -1451,7 +1639,6 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       <label className="lead-field" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <span>Monthly EMI</span>
         <input name="monthlyEmi" value={computedMonthlyEmi ? formatCurrency(Number(computedMonthlyEmi)) : ''} readOnly style={{ minHeight: '42px', background: '#f6f8fa' }} />
-        {calculatedEmi !== null ? <span style={{ color: '#708087', fontSize: '11px', fontWeight: 400 }}>{`Calculated over ${computedInstalments} months at ${annualInterestRate}% annual interest on the loan amount after down payment.`}</span> : null}
       </label>
       <label className="lead-field" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <span>Total Interest</span>
@@ -1492,20 +1679,20 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
 
         <label className="lead-field">
+          <span>Employment Type</span>
+          <select name="employmentType" value={form.employmentType} onChange={handleChange}>
+            {getSelectPlaceholder('employmentType')}
+            {getLookupValues('employmentType', form.employmentType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
+          </select>
+        </label>
+
+        <label className="lead-field">
           <span>Employer Type</span>
           <select name="employerType" value={form.employerType} onChange={handleChange} aria-invalid={Boolean(getVisibleFieldError('employerType', form.employerType))}>
             {getSelectPlaceholder('employerType')}
             {getLookupValues('employerType', form.employerType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
           {getVisibleFieldError('employerType', form.employerType) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employerType', form.employerType)}</p> : null}
-        </label>
-
-        <label className="lead-field">
-          <span>Employment Type <em>*</em></span>
-          <select name="employmentType" value={form.employmentType} onChange={handleChange} required={!initialData || Boolean(initialData.employmentType)}>
-            {getSelectPlaceholder('employmentType')}
-            {getLookupValues('employmentType', form.employmentType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
-          </select>
         </label>
 
         <label className="lead-field">
@@ -1587,26 +1774,26 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
               <tbody>
                 {form[collection].map((facility, index) => (
                   <tr key={index}>
-                    <td>{index + 1}</td>
+                    <td data-label="Facility">{index + 1}</td>
                     {collection === 'existingBankCreditFacilities' ? (
                       <>
-                        <td><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} outstanding`} type="number" min="0" step="0.01" value={facility.outstanding} onChange={(event) => updateRow(collection, index, 'outstanding', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} DPD`} type="number" min="0" step="1" value={facility.dpd} onChange={(event) => updateRow(collection, index, 'dpd', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} account status`} value={facility.accountStatus} maxLength={50} onChange={(event) => updateRow(collection, index, 'accountStatus', event.target.value)} /></td>
+                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
+                        <td data-label="Loan Type"><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
+                        <td data-label="Limit"><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
+                        <td data-label="EMI"><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
+                        <td data-label="Outstanding"><input aria-label={`${title} ${index + 1} outstanding`} type="number" min="0" step="0.01" value={facility.outstanding} onChange={(event) => updateRow(collection, index, 'outstanding', event.target.value)} /></td>
+                        <td data-label="DPD"><input aria-label={`${title} ${index + 1} DPD`} type="number" min="0" step="1" value={facility.dpd} onChange={(event) => updateRow(collection, index, 'dpd', event.target.value)} /></td>
+                        <td data-label="A/c Status"><input aria-label={`${title} ${index + 1} account status`} value={facility.accountStatus} maxLength={50} onChange={(event) => updateRow(collection, index, 'accountStatus', event.target.value)} /></td>
                       </>
                     ) : (
                       <>
-                        <td><input aria-label={`${title} ${index + 1} bank name`} value={facility.bankName} maxLength={100} onChange={(event) => updateRow(collection, index, 'bankName', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
-                        <td><input aria-label={`${title} ${index + 1} outstanding`} type="number" min="0" step="0.01" value={facility.outstanding} onChange={(event) => updateRow(collection, index, 'outstanding', event.target.value)} /></td>
-                        <td>
+                        <td data-label="Bank Name"><input aria-label={`${title} ${index + 1} bank name`} value={facility.bankName} maxLength={100} onChange={(event) => updateRow(collection, index, 'bankName', event.target.value)} /></td>
+                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
+                        <td data-label="Loan Type"><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
+                        <td data-label="Limit"><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
+                        <td data-label="EMI"><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
+                        <td data-label="Outstanding"><input aria-label={`${title} ${index + 1} outstanding`} type="number" min="0" step="0.01" value={facility.outstanding} onChange={(event) => updateRow(collection, index, 'outstanding', event.target.value)} /></td>
+                        <td data-label="Statement Request">
                           <button
                             type="button"
                             onClick={() => updateRow(collection, index, 'statementRequested', !facility.statementRequested)}
@@ -1616,7 +1803,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
                         </td>
                       </>
                     )}
-                    <td>
+                    <td data-label="Action">
                       <button type="button" onClick={() => removeRow(collection, index)} aria-label={`Delete ${title} ${index + 1}`}>
                         <Trash2 size={13} />
                       </button>
@@ -1629,76 +1816,64 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </div>
       ))}
 
-      <div className="lead-income-actions" aria-label="Income and credit checks">
-        <button type="button">Fixed Obligation to Income Ratio – FOIR</button>
-        <button type="button">Loan-to-Value – LTV</button>
-        <button type="button">Debt-to-Income – DTI</button>
-        <button type="button">CIBIL Check</button>
+    </div>
+  );
+
+  const renderReferralDetails = () => {
+    const acquisitionChannel = normalizeLookupValue(form.acquisitionChannel);
+    const referralEnabled = Boolean(acquisitionChannel);
+
+    return (
+      <div className="lead-referral-grid">
+        <label className="lead-field lead-referral-channel">
+          <span>Lead Acquisition Channel <em>*</em></span>
+          <select
+            name="acquisitionChannel"
+            value={form.acquisitionChannel}
+            onChange={handleChange}
+            required={!initialData || Boolean(initialData.acquisitionChannel || initialData.leadAcquisitionChannel)}
+          >
+            {getSelectPlaceholder('acquisitionChannel')}
+            {getLookupValues('acquisitionChannel', form.acquisitionChannel).map((option) => (
+              <option key={option.id} value={option.name}>{option.name}</option>
+            ))}
+          </select>
+        </label>
+
+        <label className="lead-field lead-referral-date">
+          <span>Date</span>
+          <LeadDatePicker
+            id="lead-referral-date"
+            name="referralDate"
+            label="Referral Date"
+            value={form.referralDate}
+            onChange={(value) => handleChange({ target: { name: 'referralDate', value } })}
+            disabled={!referralEnabled}
+          />
+        </label>
+
+        <label className="lead-field lead-referral-partner-id">
+          <span>Sourcing Agent / Partner ID</span>
+          <input name="partnerId" value={form.partnerId} onChange={handleChange} disabled={!referralEnabled} />
+        </label>
+
+        <label className="lead-field lead-referral-partner-name">
+          <span>Agent / Partner Name</span>
+          <input name="partnerName" value={form.partnerName} onChange={handleChange} disabled={!referralEnabled} />
+        </label>
+
+        <label className="lead-field lead-referral-employee-id">
+          <span>Emp ID</span>
+          <input name="employeeId" value={form.employeeId} onChange={handleChange} disabled={!referralEnabled} />
+        </label>
+
+        <label className="lead-field lead-referral-employee-name">
+          <span>Emp Name</span>
+          <input name="employeeName" value={form.employeeName} onChange={handleChange} disabled={!referralEnabled} />
+        </label>
       </div>
-    </div>
-  );
-
-  const renderReferralDetails = () => (
-    <div className="lead-referral-grid">
-      {(() => {
-        const acquisitionChannel = normalizeLookupValue(form.acquisitionChannel);
-        const referralEnabled = acquisitionChannel === 'bankgenerated' || acquisitionChannel === 'branch';
-        return <>
-      <label className="lead-field lead-referral-channel">
-        <span>Lead Acquisition Channel <em>*</em></span>
-  
-<select
-  name="acquisitionChannel"
-  value={form.acquisitionChannel}
-  onChange={handleChange}
-  required={!initialData || Boolean(initialData.acquisitionChannel || initialData.leadAcquisitionChannel)}
->
-  {getSelectPlaceholder('acquisitionChannel')}
-  {getLookupValues('acquisitionChannel', form.acquisitionChannel).map((option) => (
-    <option key={option.id} value={option.name}>
-      {option.name}
-    </option>
-  ))}
-</select>
-
-      </label>
-
-      <label className="lead-field lead-referral-date">
-        <span>Date</span>
-        <LeadDatePicker
-          id="lead-referral-date"
-          name="referralDate"
-          label="Referral Date"
-          value={form.referralDate}
-          onChange={(value) => handleChange({ target: { name: 'referralDate', value } })}
-          disabled={!referralEnabled}
-        />
-      </label>
-
-      <label className="lead-field lead-referral-partner-id">
-        <span>Sourcing Agent / Partner ID</span>
-        <input name="partnerId" value={form.partnerId} onChange={handleChange} disabled={!referralEnabled} />
-      </label>
-
-      <label className="lead-field lead-referral-partner-name">
-        <span>Agent / Partner Name</span>
-        <input name="partnerName" value={form.partnerName} onChange={handleChange} disabled={!referralEnabled} />
-      </label>
-
-      <label className="lead-field lead-referral-employee-id">
-        <span>Emp ID</span>
-        <input name="employeeId" value={form.employeeId} onChange={handleChange} disabled={!referralEnabled} />
-      </label>
-
-      <label className="lead-field lead-referral-employee-name">
-        <span>Emp Name</span>
-        <input name="employeeName" value={form.employeeName} onChange={handleChange} disabled={!referralEnabled} />
-      </label>
-
-         </>;
-      })()}
-    </div>
-  );
+    );
+  };
 
   const renderFooter = () => (
     <div className={`loan-form-actions lead-modal-footer${activeStep === 0 ? ' first-step' : ''}`}>
@@ -1714,21 +1889,37 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </button>
       ) : (
         <button type="button" className="loan-continue-button" onClick={handleSubmit} disabled={isSubmitting}>
-        {isSubmitting ? 'Submitting...' : initialData ? 'Save Changes' : 'Save and Submit'}
+          {isSubmitting ? 'Submitting...' : initialData ? 'Save Changes' : 'Save and Submit'}
         </button>
       )}
     </div>
   );
 
+  const renderStepPanel = (stepIndex) => (
+    <section
+      key={stepIndex}
+      className="lead-step-panel loan-form-section"
+      aria-label={steps[stepIndex].title}
+      data-lead-step={stepIndex}
+    >
+      {stepIndex === 0 && renderPersonalDetails()}
+      {stepIndex === 1 && renderAddressDetails()}
+      {stepIndex === 2 && renderLoanDetails()}
+      {stepIndex === 3 && renderIncomeProfile()}
+      {stepIndex === 4 && renderReferralDetails()}
+      {renderFooter()}
+    </section>
+  );
+
   useEffect(() => {
     const current = String(form.loanProductType ?? '').trim();
     if (!current) return;
-    const options = getLookupValues('loanProductType');
-    if (options.some((option) => option.code === current)) return;
-    const match = options.find((option) => normalizeLookupValue(option.name) === normalizeLookupValue(current));
-    if (match?.code) setForm((previous) => ({ ...previous, loanProductType: match.code }));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lookups, form.loanProductType]);
+    const match = loanProducts.find((option) => option.code === current
+      || normalizeLookupValue(option.name) === normalizeLookupValue(current));
+    if (match?.code && match.code !== current) {
+      setForm((previous) => ({ ...previous, loanProductType: match.code }));
+    }
+  }, [loanProducts, form.loanProductType]);
 
   const handleSubmit = async () => {
     if (isSubmitting) return;
@@ -1742,6 +1933,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     const statusCode = resolveStatusCode(statusValue, statusLookupOptions);
     const leadData = {
       ...form,
+      noOfBounce: form.emiBounce === 'Yes' ? Number(form.noOfBounce) : form.noOfBounce,
       annualIncome: monthlyToAnnualIncome(form.annualIncome),
       customerName,
       name: customerName,
@@ -1771,21 +1963,22 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
   };
 
   return (
-    <main className="loan-application-shell lead-full-page">
+    <main className="loan-application-shell lead-full-page lead-create-page">
       <style>{newLeadInlineStyles}</style>
-      <div className="loan-onboarding-heading" style={{ marginTop: '-15px', marginBottom: '26px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <style>{newLeadCreationStyles}</style>
+      <div className="loan-onboarding-heading" style={{ marginTop: '0px', marginBottom: '8px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>
-          {initialData ? `Edit Lead ${initialData.id}` : 'Add Lead'}
+          {steps[activeStep].title}
         </h1>
         <button
           type="button"
-          className="loan-back-button"
-          style={{ height: '32px', minWidth: 'auto', padding: '0 10px', gap: '5px', fontSize: '13px', background: '#368262', borderColor: '#368262', color: '#fff' }}
+          className="loan-back-button lead-back-icon"
           onClick={() => resetAndClose()}
           disabled={isSubmitting}
+          aria-label="Go back"
+          title="Go back"
         >
-          <ArrowLeft size={14} />
-          Back 
+          <ArrowLeft size={16} aria-hidden="true" />
         </button>
       </div>
       <div className="lead-page-content">
@@ -1794,37 +1987,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           {lookupError ? <p className="lead-submit-error" role="alert">{lookupError}</p> : null}
           {submissionError ? <p className="lead-submit-error" role="alert">{submissionError}</p> : null}
           <div className="loan-application-card lead-onboarding-card">
-            <nav className="loan-stepper" aria-label="Lead form steps">
-              {steps.map((step, index) => {
-                const Icon = step.icon;
-                return (
-                  <button
-                    type="button"
-                    key={step.title}
-                    className={`loan-step${index === activeStep ? ' active' : ''}${index < activeStep ? ' done' : ''}`}
-                    onClick={() => index < activeStep && setActiveStep(index)}
-                    aria-current={index === activeStep ? 'step' : undefined}
-                    aria-label={`Step ${index + 1}: ${step.title}`}
-                    disabled={index > activeStep}
-                  >
-                    <span className="loan-step-bubble">
-                      <Icon size={16} aria-hidden="true" />
-                    </span>
-                    <span className="loan-step-text">{step.title}</span>
-                  </button>
-                );
-              })}
-            </nav>
-
-            <section className="lead-step-panel loan-form-section" aria-labelledby="lead-step-title">
-              <h2 id="lead-step-title">{steps[activeStep].title}</h2>
-              {activeStep === 0 && renderPersonalDetails()}
-              {activeStep === 1 && renderAddressDetails()}
-              {activeStep === 2 && renderLoanDetails()}
-              {activeStep === 3 && renderIncomeProfile()}
-              {activeStep === 4 && renderReferralDetails()}
-              {renderFooter()}
-            </section>
+            {renderStepPanel(activeStep)}
           </div>
         </form>
       </div>

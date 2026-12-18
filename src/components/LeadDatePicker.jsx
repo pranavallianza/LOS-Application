@@ -65,6 +65,8 @@ export default function LeadDatePicker({
   const [popoverPosition, setPopoverPosition] = useState(null);
   const useViewportPopover =
     popupPlacement === 'side' ||
+    popupPlacement === 'above' ||
+    popupPlacement === 'auto' ||
     className.includes('document-expiry-date-picker') ||
     className.includes('previous-employment-date-picker') ||
     className.includes('loan-history-date-picker');
@@ -115,14 +117,24 @@ export default function LeadDatePicker({
         const width = Math.min(350, window.innerWidth - 32);
         const estimatedHeight = 400;
         const gap = 8;
+        const isSidePopover = popupPlacement === 'side';
+        const maxTop = Math.max(16, window.innerHeight - estimatedHeight - 16);
+        const spaceAbove = rect.top - gap - 16;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - 16;
+        const placeAbove = popupPlacement === 'above'
+          || (popupPlacement === 'auto' && spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
         const hasRoomOnRight = window.innerWidth - rect.right >= width + gap + 16;
-        const left = hasRoomOnRight
-          ? rect.right + gap
-          : Math.max(16, rect.left - width - gap);
-        const top = Math.max(
-          16,
-          Math.min(rect.top, window.innerHeight - estimatedHeight - 16)
-        );
+        const left = isSidePopover
+          ? hasRoomOnRight
+            ? rect.right + gap
+            : Math.max(16, rect.left - width - gap)
+          : Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
+        const requestedTop = isSidePopover
+          ? rect.top
+          : placeAbove
+            ? rect.top - estimatedHeight - gap
+            : rect.bottom + gap;
+        const top = Math.max(16, Math.min(requestedTop, maxTop));
         setPopoverPosition({
           position: 'fixed',
           left,
