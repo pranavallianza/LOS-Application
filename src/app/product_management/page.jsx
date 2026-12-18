@@ -301,6 +301,17 @@ export default function ProductManagementPage() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    if (status?.type !== 'success' || dialog?.type !== 'form') return undefined;
+
+    const timer = window.setTimeout(() => {
+      setDialog(null);
+      setStatus(null);
+    }, 2400);
+
+    return () => window.clearTimeout(timer);
+  }, [status, dialog?.type]);
+
   const lookupOptions = useMemo(() => Object.keys(lookupNamesByField).reduce((options, field) => {
     options[field] = getLookupOptions(lookupTypes, field);
     return options;
@@ -453,12 +464,14 @@ export default function ProductManagementPage() {
         storeProducts([record, ...products]);
         setSearch('');
       }
-      setDialog(null);
+      if (editingProduct) setDialog(null);
       setCurrentPage(0);
       setReloadKey((current) => current + 1);
       setStatus({
         type: 'success',
-        text: result.result?.message || (editingProduct ? 'Product updated successfully.' : 'Product saved successfully.')
+        text: editingProduct
+          ? result.result?.message || 'Product updated successfully.'
+          : 'Product created successfully.'
       });
     } catch (error) {
       const message = error.message || 'Unable to save product.';
@@ -502,6 +515,7 @@ export default function ProductManagementPage() {
         .pm-dop-table{width:100%;min-width:620px;border-collapse:collapse}
         .pm-dop-table th,.pm-dop-table td{padding:9px 11px;border-bottom:1px solid #edf1f0;text-align:left;color:#354d4f;font-size:12px}
         .pm-dop-table th{background:#f6f9f8;color:#607577;font-size:10px;font-weight:800;text-transform:uppercase}
+        .pm-dop-table th em{color:#b24545;font-style:normal}
         .pm-dop-table tr:last-child td{border-bottom:0}
         .pm-dop-table th:first-child,.pm-dop-table td:first-child{width:60px;text-align:center}
         .pm-dop-table th:last-child,.pm-dop-table td:last-child{width:56px;text-align:center}
@@ -579,6 +593,8 @@ export default function ProductManagementPage() {
         .pm-btn{min-height:40px;border-color:#d6e0e8;border-radius:8px;font-size:12px}
         .pm-submit{border-color:#147d78;background:#147d78}
         .pm-status{border-radius:9px}
+        .pm-create-success{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:10px 12px;border:1px solid #b9daca;border-radius:9px;background:#f1fbf4;color:#286746;font-size:12px;font-weight:700;animation:pm-success-rise .35s ease-out}
+        @keyframes pm-success-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
         .pm-form{background:#f7f9fb}
         .pm-form-page{max-width:1440px;margin:0 auto;padding:4px 20px 16px;color:var(--ink)}
         .pm-form-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
@@ -831,13 +847,13 @@ export default function ProductManagementPage() {
                 </div>
                 <div className="pm-dop-table-wrap">
                   <table className="pm-dop-table">
-                    <thead><tr><th scope="col">Sr.</th><th scope="col">Limit (₹)</th><th scope="col">Power / Approving Designation</th><th scope="col"><span className="pm-sr-only">Actions</span></th></tr></thead>
+                    <thead><tr><th scope="col">Sr.</th><th scope="col">Limit (₹) <em aria-hidden="true">*</em></th><th scope="col">Power / Approving Designation <em aria-hidden="true">*</em></th><th scope="col"><span className="pm-sr-only">Actions</span></th></tr></thead>
                     <tbody>
                       {form.delegationPower.map((row, index) => (
                         <tr key={row.id}>
                           <td data-label="Sr.">{index + 1}</td>
                           <td data-label="Limit (₹)">
-                            <input id={`pm-delegation-${row.id}-limit`} aria-label={`Sanction limit, row ${index + 1}`} type="number" min="0.01" step="0.01" value={row.limit} onChange={(event) => changeDelegationPower(row.id, 'limit', event.target.value)} aria-invalid={Boolean(errors[`delegation-${row.id}-limit`])} aria-describedby={errors[`delegation-${row.id}-limit`] ? `pm-delegation-${row.id}-limit-error` : undefined} />
+                            <input id={`pm-delegation-${row.id}-limit`} aria-label={`Sanction limit, row ${index + 1}`} type="number" min="0.01" step="0.01" value={row.limit} onChange={(event) => changeDelegationPower(row.id, 'limit', event.target.value)} aria-required="true" aria-invalid={Boolean(errors[`delegation-${row.id}-limit`])} aria-describedby={errors[`delegation-${row.id}-limit`] ? `pm-delegation-${row.id}-limit-error` : undefined} />
                             {errors[`delegation-${row.id}-limit`] && <small className="pm-field-error" id={`pm-delegation-${row.id}-limit-error`}>{errors[`delegation-${row.id}-limit`]}</small>}
                           </td>
                           <td data-label="Power / Approving Designation">
@@ -855,6 +871,7 @@ export default function ProductManagementPage() {
                 </div>
                 {errors.delegationPower && <p className="pm-field-error" id="pm-delegationPower-error" role="alert">{errors.delegationPower}</p>}
               </section>
+              {status?.type === 'success' && <div className="pm-create-success" role="status"><Check size={16} />{status.text}</div>}
               <div className="pm-dialog-actions"><button className="pm-btn" type="button" onClick={() => setDialog(null)} disabled={saving}>Cancel</button><button className="pm-btn pm-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle className="pm-spin" size={15} /> : null}{saving ? 'Saving...' : dialog.product ? 'Save changes' : 'Create product'}</button></div>
             </form>
           </section>

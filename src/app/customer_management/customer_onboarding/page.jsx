@@ -1240,7 +1240,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
         errors[`${prefix}relation`] = 'Enter a valid relation.';
       }
       if (reference.contactNo && !/^\d{10}$/.test(reference.contactNo)) {
-        errors[`${prefix}contactNo`] = 'Contact number must contain 10 digits.';
+        errors[`${prefix}contactNo`] = 'Contact No. must be 10 digits.';
       }
       if (reference.email && !EMAIL_REGEX.test(reference.email)) {
         errors[`${prefix}email`] = 'Enter a valid email address.';

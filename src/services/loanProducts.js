@@ -61,6 +61,19 @@ const getProductRows = (result) => [
   result?.content,
 ].find(Array.isArray);
 
+const getTotalPages = (result, pageSize) => {
+  const totalPages = Number(result?.data?.totalPages ?? result?.totalPages);
+  if (Number.isFinite(totalPages) && totalPages > 0) return totalPages;
+
+  const totalElements = Number(
+    result?.data?.totalElements
+      ?? result?.totalElements,
+  );
+  return Number.isFinite(totalElements) && totalElements > 0
+    ? Math.ceil(totalElements / pageSize)
+    : 1;
+};
+
 export async function getLoanProducts(signal, providedAccessToken) {
   const headers = {
     Accept: "application/json",
@@ -69,13 +82,16 @@ export async function getLoanProducts(signal, providedAccessToken) {
   const bankCode = getBankCode();
   if (bankCode) headers["X-Bank-Code"] = bankCode;
 
-  let response;
+  const pageSize = 10;
+  const fetchPage = (page) => axios.get("/api/loan-products", {
+    headers,
+    signal,
+    params: { page, size: pageSize },
+  });
+
+  let firstResponse;
   try {
-    response = await axios.get("/api/loan-products", {
-      headers,
-      signal,
-      params: { page: 0, size: 10 },
-    });
+    firstResponse = await fetchPage(0);
   } catch (error) {
     if (axios.isAxiosError(error)) {
       const message =
@@ -87,9 +103,38 @@ export async function getLoanProducts(signal, providedAccessToken) {
     throw error;
   }
 
-  const result = response.data;
-  const rows = getProductRows(result);
-  if (!rows) throw new Error('The backend returned an unsupported loan product response.');
+  const firstResult = firstResponse.data;
+  const firstRows = getProductRows(firstResult);
+  if (!firstRows) throw new Error('The backend returned an unsupported loan product response.');
+
+  const totalPages = getTotalPages(firstResult, pageSize);
+  let rows = firstRows;
+  if (totalPages > 1) {
+    try {
+      const remainingResponses = await Promise.all(
+        Array.from({ length: totalPages - 1 }, (_, index) => fetchPage(index + 1)),
+      );
+      rows = remainingResponses.reduce(
+        (allRows, response) => {
+          const pageRows = getProductRows(response.data);
+          if (!pageRows) {
+            throw new Error('The backend returned an unsupported loan product response.');
+          }
+          return [...allRows, ...pageRows];
+        },
+        [...firstRows],
+      );
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const message =
+          error.response?.data?.message ||
+          error.response?.data?.error ||
+          (error.response ? "Unable to load loan products from the backend." : "Unable to reach the loan product service.");
+        throw new Error(message);
+      }
+      throw error;
+    }
+  }
 
   return rows
     .filter((product) => product && product.active !== false && product.status?.toUpperCase() !== 'INACTIVE')

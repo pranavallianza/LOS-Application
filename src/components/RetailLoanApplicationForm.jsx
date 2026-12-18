@@ -926,6 +926,8 @@ function RetailField({
   className = '',
   inputPattern,
   invalidInputMessage,
+  scrollable = false,
+  maxVisibleOptions = 10,
   ...inputProps
 }) {
   const [inputError, setInputError] = useState('');
@@ -956,7 +958,22 @@ function RetailField({
         <span>{label}</span>
         {required && <span className="retail-required" aria-hidden="true"> *</span>}
       </label>
-      {options ? (
+      {options ? scrollable ? (
+        <ScrollableRetailSelect
+          id={inputId}
+          name={name}
+          value={value}
+          options={options}
+          placeholder={placeholder || (lookupCode ? `Select ${lookupCode}` : 'Select')}
+          disabled={readOnly || disabled}
+          required={required}
+          invalid={Boolean(fieldError)}
+          describedBy={fieldError ? `${inputId}-error` : undefined}
+          maxVisibleOptions={maxVisibleOptions}
+          onBlur={inputProps.onBlur}
+          onChange={(nextValue) => onChange(name, nextValue)}
+        />
+      ) : (
         <div className="retail-select-wrapper">
           <select
             id={inputId}
@@ -1024,6 +1041,104 @@ function RetailField({
         <span className="retail-field-error-text" id={`${inputId}-error`} role="alert">
           {fieldError}
         </span>
+      )}
+    </div>
+  );
+}
+
+function ScrollableRetailSelect({
+  id,
+  name,
+  value,
+  options,
+  placeholder,
+  disabled,
+  required,
+  invalid,
+  describedBy,
+  maxVisibleOptions,
+  onBlur,
+  onChange,
+}) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+  const normalizedOptions = options.map((option) => (
+    typeof option === 'object'
+      ? option
+      : { value: option, label: option }
+  ));
+  const selectedOption = normalizedOptions.find((option) => option.value === value);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleOutsideClick = (event) => {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [open]);
+
+  const selectOption = (nextValue) => {
+    onChange(nextValue);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="retail-select-wrapper retail-scrollable-select">
+      <button
+        id={id}
+        name={name}
+        type="button"
+        role="combobox"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        aria-invalid={invalid}
+        aria-describedby={describedBy}
+        aria-required={required}
+        disabled={disabled}
+        className="retail-select-control retail-scrollable-select-trigger"
+        onClick={() => setOpen((current) => !current)}
+        onBlur={onBlur}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false);
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            setOpen((current) => !current);
+          }
+        }}
+      >
+        <span>{selectedOption?.label || placeholder}</span>
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          className="retail-scrollable-select-menu"
+          role="listbox"
+          aria-label={placeholder}
+          style={{ maxHeight: `${maxVisibleOptions * 36 + 8}px` }}
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={!value}
+            className="retail-scrollable-select-option"
+            onClick={() => selectOption('')}
+          >
+            {placeholder}
+          </button>
+          {normalizedOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className="retail-scrollable-select-option"
+              onClick={() => selectOption(option.value)}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -2457,6 +2572,8 @@ export default function RetailLoanApplicationForm({
                       options: withCurrentLookupValue(productOptions, form.productCode),
                       placeholder: productOptions.length ? 'Select loan product' : 'No loan products configured',
                       disabled: leadProductLoaded || leadProduct?.status === 'loading',
+                      scrollable: true,
+                      maxVisibleOptions: 6,
                     })}
                     {input('Product Description', 'productName', {
                       required: true,
@@ -3937,6 +4054,50 @@ export default function RetailLoanApplicationForm({
           place-items: center;
           color: #60747a;
           pointer-events: none;
+        }
+
+        :global(.retail-scrollable-select-trigger) {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          text-align: left;
+        }
+
+        :global(.retail-scrollable-select-menu) {
+          position: absolute;
+          top: calc(100% + 6px);
+          left: 0;
+          z-index: 20;
+          box-sizing: border-box;
+          width: 100%;
+          overflow-y: auto;
+          padding: 4px;
+          border: 1px solid #c8d8dc;
+          border-radius: 8px;
+          background: #fff;
+          box-shadow: 0 8px 24px rgba(27, 53, 65, 0.16);
+          scrollbar-width: thin;
+        }
+
+        :global(.retail-scrollable-select-option) {
+          display: block;
+          width: 100%;
+          height: 36px;
+          padding: 0 10px;
+          border: 0;
+          border-radius: 5px;
+          background: #fff;
+          color: #1b3541;
+          font: inherit;
+          font-size: 12px;
+          text-align: left;
+          cursor: pointer;
+        }
+
+        :global(.retail-scrollable-select-option:hover),
+        :global(.retail-scrollable-select-option[aria-selected="true"]) {
+          background: #eff8f2;
+          color: #177e7a;
         }
 
         :global(.retail-field-error-text) {
