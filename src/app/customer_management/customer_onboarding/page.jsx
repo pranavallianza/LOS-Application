@@ -112,7 +112,7 @@ function getCustomerFormData(customer) {
     ...savedForm,
     branchId: String(savedForm.branchId ?? ''),
     branch: savedForm.branchName ?? savedForm.branch ?? '',
-    leadId: savedForm.leadId ?? '',
+    leadId: personal.leadId ?? savedForm.leadId ?? '',
     title: personal.title ?? savedForm.title ?? '',
     fullName: personal.firstName ?? savedForm.fullName ?? '',
     middleName: personal.middleName ?? savedForm.middleName ?? '',
@@ -894,8 +894,8 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       errors.title = 'Select a valid title.';
     }
 
-    // Spouse details are required only for a married customer, as the customer API enforces.
-    if (values.maritalStatus === 'Married') {
+    // Spouse details are required only when the married customer's title is Mr.
+    if (isSpouseFieldVisible(values)) {
       required('spouseTitle', values.spouseTitle, "Spouse's title is required.");
       required('spouseFirstName', values.spouseFirstName, "Spouse's first name is required.");
       required('spouseLastName', values.spouseLastName, "Spouse's last name is required.");
@@ -2323,9 +2323,9 @@ export default function LoanApplicationPage() {
         }}
       >
         <div className="loan-onboarding-heading" style={{ marginTop: '-15px', marginBottom: '26px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: '18px' }}>
             <h1 style={{ margin: 10, color: '#23474C', font: '700 23px Manrope' }}>{isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}</h1>
-            {isEditMode && <p className="customer-edit-id">Customer ID: {customerId}</p>}
+            {isEditMode && <p className="customer-edit-id" style={{ margin: 0, color: '#4f686c', font: '500 15px Manrope' }}>Customer ID: {customerId}</p>}
           </div>
           <Link href="/customer_management" className="loan-back-button" style={{ height: '32px', minWidth: 'auto', padding: '0 10px', gap: '5px', fontSize: '13px', background: '#368262', borderColor: '#368262', color: '#fff', textDecoration: 'none' }}>
             <ArrowLeft size={14} />
@@ -2394,8 +2394,8 @@ export default function LoanApplicationPage() {
               <div className="field-grid three-col">
                 <Field label="Lead ID *" value={form.leadId} onChange={(value) => updateField('leadId', value)} error={currentStepErrors.leadId}>
                   <div className="customer-lead-id-control">
-                    <input id="field-lead-id" type="text" value={form.leadId ?? ''} onChange={(event) => updateField('leadId', event.target.value)} aria-label="Lead ID" />
-                    <button type="button" className="customer-lead-search-button" onClick={openLeadPicker} aria-label="Search leads"><Search size={21} /></button>
+                    <input id="field-lead-id" type="text" value={form.leadId ?? ''} onChange={(event) => updateField('leadId', event.target.value)} aria-label="Lead ID" readOnly={isEditMode} />
+                    {!isEditMode && <button type="button" className="customer-lead-search-button" onClick={openLeadPicker} aria-label="Search leads"><Search size={21} /></button>}
                     {leadPrefilled && form.leadId && <button type="button" className="customer-lead-clear-button" onClick={clearLeadForm} aria-label="Clear lead and onboarding form" title="Clear form"><X size={18} /></button>}
                   </div>
                 </Field>
@@ -2411,25 +2411,33 @@ export default function LoanApplicationPage() {
                   maxLength={10}
                   error={currentStepErrors.panCard}
                 />
-                <SelectField
-                  label="Branch"
-                  value={form.branchId}
-                  onChange={(value) => updateField('branchId', value)}
-                  options={bankBranches
-                    .filter((branch) =>
-                      branch.id !== undefined
-                      && branch.id !== null
-                      && typeof branch.branchName === 'string'
-                      && branch.branchName.trim(),
-                    )
-                    .map((branch) => ({
-                      value: String(branch.id),
-                      label: branch.branchName,
-                    }))}
-                  placeholder={branchesLoading ? 'Loading branches...' : 'Select branch'}
-                  error={branchLoadError || currentStepErrors.branch}
-                  disabled={branchesLoading || Boolean(branchLoadError)}
-                />
+                {leadPrefilled ? (
+                  <Field
+                    label="Branch"
+                    value={form.branch}
+                    readOnly
+                  />
+                ) : (
+                  <SelectField
+                    label="Branch"
+                    value={form.branchId}
+                    onChange={(value) => updateField('branchId', value)}
+                    options={bankBranches
+                      .filter((branch) =>
+                        branch.id !== undefined
+                        && branch.id !== null
+                        && typeof branch.branchName === 'string'
+                        && branch.branchName.trim(),
+                      )
+                      .map((branch) => ({
+                        value: String(branch.id),
+                        label: branch.branchName,
+                      }))}
+                    placeholder={branchesLoading ? 'Loading branches...' : 'Select branch'}
+                    error={branchLoadError || currentStepErrors.branch}
+                    disabled={branchesLoading || Boolean(branchLoadError)}
+                  />
+                )}
               </div>
 
               <div className="field-grid name-four-col customer-title-row">
@@ -2562,37 +2570,39 @@ export default function LoanApplicationPage() {
                 />
               </div>
 
-              <div className="field-grid name-four-col customer-title-row">
-                <SelectField
-                  label={form.maritalStatus === 'Married' ? 'Title *' : 'Title'}
-                  value={form.spouseTitle}
-                  onChange={(value) => updateField('spouseTitle', value)}
-                  options={getLookupOptions(lookupTypes, 'Title')}
-                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
-                  error={currentStepErrors.spouseTitle}
-                />
-                <Field
-                  label={form.maritalStatus === 'Married' ? 'Spouse First Name *' : 'Spouse First Name'}
-                  value={form.spouseFirstName}
-                  onChange={(value) => updateField('spouseFirstName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseFirstName}
-                />
-                <Field
-                  label="Spouse Middle Name"
-                  value={form.spouseMiddleName}
-                  onChange={(value) => updateField('spouseMiddleName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseMiddleName}
-                />
-                <Field
-                  label={form.maritalStatus === 'Married' ? 'Spouse Last Name *' : 'Spouse Last Name'}
-                  value={form.spouseLastName}
-                  onChange={(value) => updateField('spouseLastName', value)}
-                  maxLength={NAME_MAX_LENGTH}
-                  error={currentStepErrors.spouseLastName}
-                />
-              </div>
+              {isSpouseFieldVisible(form) && (
+                <div className="field-grid name-four-col customer-title-row">
+                  <SelectField
+                    label="Title *"
+                    value={form.spouseTitle}
+                    onChange={(value) => updateField('spouseTitle', value)}
+                    options={getLookupOptions(lookupTypes, 'Title')}
+                    placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
+                    error={currentStepErrors.spouseTitle}
+                  />
+                  <Field
+                    label="Spouse First Name *"
+                    value={form.spouseFirstName}
+                    onChange={(value) => updateField('spouseFirstName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseFirstName}
+                  />
+                  <Field
+                    label="Spouse Middle Name"
+                    value={form.spouseMiddleName}
+                    onChange={(value) => updateField('spouseMiddleName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseMiddleName}
+                  />
+                  <Field
+                    label="Spouse Last Name *"
+                    value={form.spouseLastName}
+                    onChange={(value) => updateField('spouseLastName', value)}
+                    maxLength={NAME_MAX_LENGTH}
+                    error={currentStepErrors.spouseLastName}
+                  />
+                </div>
+              )}
 
               <div className="field-grid name-four-col customer-identity-row">
                 <Field

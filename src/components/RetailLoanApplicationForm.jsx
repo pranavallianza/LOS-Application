@@ -149,7 +149,7 @@ const RETAIL_STEP_ICONS = [
   WalletCards,
   Landmark,
 ];
-const REPAYMENT_PAGE_SIZE = 12;
+const REPAYMENT_PAGE_SIZE = 10;
 
 let nextPartySequence = 1;
 const blankRelatedParty = () => ({
@@ -165,7 +165,7 @@ const blankRelatedParty = () => ({
 
 const RELATED_PARTY_FIELDS = ['nameType', 'relation', 'customerNo', 'salutation', 'firstName', 'middleName', 'lastName'];
 
-// A related party is optional: an untouched row (every field blank) is neither validated nor saved.
+// A blank related-party row is omitted when the form is saved.
 const isBlankRelatedParty = (party) => RELATED_PARTY_FIELDS.every((field) => !String(party?.[field] ?? '').trim());
 
 function isValidDate(value) {
@@ -602,7 +602,6 @@ function validateDate(value, label, required = false) {
 
 function validateRelatedParty(party, index, lookupOptions) {
   const errors = {};
-  if (isBlankRelatedParty(party)) return errors;
   const prefix = `relatedParties.${index}.`;
   if (!lookupOptions.nameType?.some((option) => option.value === party.nameType)) {
     errors[`${prefix}nameType`] = 'Select a valid name type.';
@@ -618,19 +617,6 @@ function validateRelatedParty(party, index, lookupOptions) {
   errors[`${prefix}middleName`] = validateText(party.middleName, 'Middle name', { pattern: NAME_PATTERN });
   errors[`${prefix}lastName`] = validateText(party.lastName, 'Last name', { required: true, pattern: NAME_PATTERN });
   return Object.fromEntries(Object.entries(errors).filter(([, error]) => error));
-}
-
-function getRelatedPartyFieldLabel(field) {
-  const labels = {
-    nameType: 'Name Type',
-    relation: 'Relation',
-    customerNo: 'Customer No',
-    salutation: 'Salutation',
-    firstName: 'First Name',
-    middleName: 'Middle Name',
-    lastName: 'Last Name',
-  };
-  return labels[field] || field;
 }
 
 function validateDisbursementField(form, field, fieldValue = form[field], lookupOptions = {}) {
@@ -1275,12 +1261,6 @@ export default function RetailLoanApplicationForm({
         .includes(query)
     ));
   }, [customerPickerCustomers, customerPickerSearch]);
-  const lastRelatedPartyIndex = form.relatedParties.length - 1;
-  const lastRelatedParty = form.relatedParties[lastRelatedPartyIndex];
-  const canAddRelatedParty = Boolean(
-    lastRelatedParty
-      && Object.keys(validateRelatedParty(lastRelatedParty, lastRelatedPartyIndex, lookupOptions)).length === 0,
-  );
   const totalScheduledInterest = repaymentRows.reduce(
     (total, row) => total + row.interest + (row.capitalizedInterest || 0),
     0,
@@ -1687,6 +1667,21 @@ export default function RetailLoanApplicationForm({
       return next;
     });
   };
+
+  const clearCustomerDetails = () => {
+    customerSelectionController.current?.abort();
+    customerSelectionController.current = null;
+    setForm(createInitialRetailLoanForm());
+    setCurrentStep(0);
+    setRepaymentPage(0);
+    setCustomerSelectionLoading(false);
+    setCustomerSanction(null);
+    setPendingSanctionFields([]);
+    setDirty(false);
+    setSaveMessage('');
+    setErrors({});
+  };
+
   // Lets the rate lookup below apply its result through the latest form state.
   const updateFieldRef = useRef(updateField);
   updateFieldRef.current = updateField;
@@ -1920,7 +1915,7 @@ export default function RetailLoanApplicationForm({
     };
 
     if (step === 0) {
-      putError('loanAccountNumber', validateCode(values.loanAccountNumber, 'Loan account number', { required: true }));
+      putError('loanAccountNumber', validateCode(values.loanAccountNumber, 'Loan account number'));
       putError('effectiveDate', validateDate(values.effectiveDate, 'Effective date', true));
       if (!String(values.customerId ?? '').trim()) next.customerId = 'Customer ID is required.';
       if (!hasRetailLookupValue('title', values.title)) next.title = 'Select a valid title.';
@@ -2390,7 +2385,7 @@ export default function RetailLoanApplicationForm({
               {currentStep === 0 && (
                 <section className="retail-section-card retail-form-rows">
                   <div className="retail-grid four-column">
-                    {input('Loan Account No', 'loanAccountNumber', { required: true, maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
+                    {input('Loan Account No', 'loanAccountNumber', { maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
                     {input('Branch', 'branch', {
                       required: true,
                       options: withCurrentLookupValue(branchOptions, form.branch),
@@ -2410,9 +2405,9 @@ export default function RetailLoanApplicationForm({
                           <button
                             type="button"
                             className="customer-id-clear-trigger"
-                            aria-label="Clear customer ID"
-                            title="Clear customer ID"
-                            onClick={() => updateField('customerId', '')}
+                            aria-label="Clear customer details"
+                            title="Clear customer details"
+                            onClick={clearCustomerDetails}
                           >
                             <X size={15} aria-hidden="true" />
                           </button>
@@ -2527,8 +2522,25 @@ export default function RetailLoanApplicationForm({
                     <button
                       type="button"
                       className="retail-btn-secondary add-btn"
-                      disabled={readOnly || !canAddRelatedParty}
+                      disabled={readOnly}
                       onClick={() => {
+                        const lastPartyIndex = form.relatedParties.length - 1;
+                        const partyErrors = validateRelatedParty(
+                          form.relatedParties[lastPartyIndex],
+                          lastPartyIndex,
+                          lookupOptions,
+                        );
+                        if (Object.keys(partyErrors).length > 0) {
+                          setErrors((current) => ({
+                            ...Object.fromEntries(
+                              Object.entries(current).filter(
+                                ([field]) => !field.startsWith('relatedParties.'),
+                              ),
+                            ),
+                            ...partyErrors,
+                          }));
+                          return;
+                        }
                         setForm((current) => ({
                           ...current,
                           relatedParties: [...current.relatedParties, blankRelatedParty()],
@@ -2570,59 +2582,61 @@ export default function RetailLoanApplicationForm({
                               ['middleName', null, false],
                               ['lastName', null, true],
                             ].map(([field, options, required]) => (
-                              <td key={field}>
-                                {options ? (
-                                  <div className="table-select-wrapper">
-                                    <select
+                              <td key={field} className="related-party-cell">
+                                <div className="related-party-field">
+                                  {options ? (
+                                    <div className="table-select-wrapper">
+                                      <select
+                                        aria-label={`${field} for related party ${index + 1}`}
+                                        value={party[field] || ''}
+                                        onChange={(event) => updateRelatedParty(index, field, event.target.value)}
+                                        onBlur={() => blurRelatedPartyField(index, field)}
+                                        disabled={readOnly || lookupsLoading || !lookupOptions[field === 'salutation' ? 'title' : field]?.length}
+                                        aria-required={required}
+                                        aria-invalid={Boolean(errors[`relatedParties.${index}.${field}`])}
+                                        aria-describedby={errors[`relatedParties.${index}.${field}`]
+                                          ? `related-party-${index}-${field}-error`
+                                          : undefined}
+                                        className="table-select"
+                                      >
+                                        <option value="">
+                                          {lookupCodes[field === 'salutation' ? 'title' : field]
+                                            ? `Select ${lookupCodes[field === 'salutation' ? 'title' : field]}`
+                                            : 'Select'}
+                                        </option>
+                                        {options.map((option) => (
+                                          <option key={option.value} value={option.value}>{option.label}</option>
+                                        ))}
+                                      </select>
+                                      <ChevronDown size={13} className="table-chevron" />
+                                    </div>
+                                  ) : (
+                                    <input
                                       aria-label={`${field} for related party ${index + 1}`}
                                       value={party[field] || ''}
+                                      aria-invalid={Boolean(errors[`relatedParties.${index}.${field}`])}
+                                      aria-required={required}
+                                      disabled={readOnly}
                                       onChange={(event) => updateRelatedParty(index, field, event.target.value)}
                                       onBlur={() => blurRelatedPartyField(index, field)}
-                                      disabled={readOnly || lookupsLoading || !lookupOptions[field === 'salutation' ? 'title' : field]?.length}
-                                      aria-required={required}
-                                      aria-invalid={Boolean(errors[`relatedParties.${index}.${field}`])}
+                                      className="table-input"
+                                      placeholder={field}
+                                      maxLength={field === 'customerNo' ? 30 : 50}
                                       aria-describedby={errors[`relatedParties.${index}.${field}`]
                                         ? `related-party-${index}-${field}-error`
                                         : undefined}
-                                      className="table-select"
+                                    />
+                                  )}
+                                  {errors[`relatedParties.${index}.${field}`] && (
+                                    <small
+                                      className="retail-field-error-text"
+                                      id={`related-party-${index}-${field}-error`}
+                                      role="alert"
                                     >
-                                      <option value="">
-                                        {lookupCodes[field === 'salutation' ? 'title' : field]
-                                          ? `Select ${lookupCodes[field === 'salutation' ? 'title' : field]}`
-                                          : 'Select'}
-                                      </option>
-                                      {options.map((option) => (
-                                        <option key={option.value} value={option.value}>{option.label}</option>
-                                      ))}
-                                    </select>
-                                    <ChevronDown size={13} className="table-chevron" />
-                                  </div>
-                                ) : (
-                                  <input
-                                    aria-label={`${field} for related party ${index + 1}`}
-                                    value={party[field] || ''}
-                                    aria-invalid={Boolean(errors[`relatedParties.${index}.${field}`])}
-                                    aria-required={required}
-                                    disabled={readOnly}
-                                    onChange={(event) => updateRelatedParty(index, field, event.target.value)}
-                                    onBlur={() => blurRelatedPartyField(index, field)}
-                                    className="table-input"
-                                    placeholder={field}
-                                    maxLength={field === 'customerNo' ? 30 : 50}
-                                    aria-describedby={errors[`relatedParties.${index}.${field}`]
-                                      ? `related-party-${index}-${field}-error`
-                                      : undefined}
-                                  />
-                                )}
-                                {errors[`relatedParties.${index}.${field}`] && (
-                                  <small
-                                    className="retail-field-error-text"
-                                    id={`related-party-${index}-${field}-error`}
-                                    role="alert"
-                                  >
-                                    {`Enter valid ${getRelatedPartyFieldLabel(field)}.`}
-                                  </small>
-                                )}
+                                      {errors[`relatedParties.${index}.${field}`]}
+                                    </small>
+                                  )}
+                                </div>
                               </td>
                             ))}
                             <td>
@@ -2818,6 +2832,20 @@ export default function RetailLoanApplicationForm({
                             </td>
                           </tr>
                         )}
+                        {repaymentRows.length > 0 && Array.from(
+                          { length: REPAYMENT_PAGE_SIZE - visibleRepaymentRows.length },
+                          (_, index) => (
+                            <tr key={`placeholder-${index}`} aria-hidden="true">
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                              <td>&nbsp;</td>
+                            </tr>
+                          ),
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -2828,27 +2856,29 @@ export default function RetailLoanApplicationForm({
                   )}
                   {repaymentPageCount > 1 && (
                     <nav className="retail-repayment-pagination" aria-label="Repayment schedule pages">
-                      <button
-                        type="button"
-                        className="retail-btn-secondary"
-                        onClick={() => setRepaymentPage((page) => Math.max(0, page - 1))}
-                        disabled={repaymentPageIndex === 0}
-                      >
-                        Previous
-                      </button>
                       <span aria-live="polite">
                         Showing {repaymentPageStart + 1}-
                         {Math.min(repaymentPageStart + REPAYMENT_PAGE_SIZE, repaymentRows.length)}
                         {' '}of {repaymentRows.length}
                       </span>
-                      <button
-                        type="button"
-                        className="retail-btn-secondary"
-                        onClick={() => setRepaymentPage((page) => Math.min(repaymentPageCount - 1, page + 1))}
-                        disabled={repaymentPageIndex >= repaymentPageCount - 1}
-                      >
-                        Next
-                      </button>
+                      <div className="retail-repayment-pagination-controls">
+                        <button
+                          type="button"
+                          className="retail-btn-secondary"
+                          onClick={() => setRepaymentPage((page) => Math.max(0, page - 1))}
+                          disabled={repaymentPageIndex === 0}
+                        >
+                          Previous
+                        </button>
+                        <button
+                          type="button"
+                          className="retail-btn-secondary"
+                          onClick={() => setRepaymentPage((page) => Math.min(repaymentPageCount - 1, page + 1))}
+                          disabled={repaymentPageIndex >= repaymentPageCount - 1}
+                        >
+                          Next
+                        </button>
+                      </div>
                     </nav>
                   )}
                 </section>
@@ -3043,9 +3073,11 @@ export default function RetailLoanApplicationForm({
               {/* Bottom Navigation */}
               <div className="retail-form-actions">
                 <div className="retail-actions-group">
-                  <button type="button" className="retail-btn-secondary" onClick={cancel}>
-                    {readOnly ? 'Back' : 'Cancel'}
-                  </button>
+                  {(!readOnly || currentStep === 0) && (
+                    <button type="button" className="retail-btn-secondary" onClick={cancel}>
+                      {readOnly ? 'Back' : 'Cancel'}
+                    </button>
+                  )}
                   {currentStepPosition > 0 && (
                     <button
                       type="button"
@@ -3058,8 +3090,8 @@ export default function RetailLoanApplicationForm({
                 </div>
 
                 <div className="retail-actions-group">
-                  {(currentStep === 5 || currentStep === 6 || currentStep === 7) && (
-                    <button type="button" className="retail-btn-secondary" onClick={clearStep} disabled={readOnly}>
+                  {!readOnly && (currentStep === 5 || currentStep === 6 || currentStep === 7) && (
+                    <button type="button" className="retail-btn-secondary" onClick={clearStep}>
                       Clear
                     </button>
                   )}
@@ -3071,12 +3103,12 @@ export default function RetailLoanApplicationForm({
                     >
                       Next <ChevronRight size={16} aria-hidden="true" />
                     </button>
-                  ) : (
+                  ) : !readOnly ? (
                     <button type="submit" className="retail-btn-primary" disabled={isSubmitting || readOnly}>
                       {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
                       <Check size={16} aria-hidden="true" />
                     </button>
-                  )}
+                  ) : null}
                 </div>
               </div>
             </form>
@@ -3993,12 +4025,19 @@ export default function RetailLoanApplicationForm({
 
         .retail-repayment-pagination {
           display: flex;
-          align-items: center;
+          flex-direction: column;
+          align-items: flex-end;
           justify-content: flex-end;
           gap: 12px;
           margin-top: 14px;
           color: #708087;
           font-size: 12px;
+        }
+
+        .retail-repayment-pagination-controls {
+          display: flex;
+          align-items: center;
+          gap: 12px;
         }
 
         .retail-repayment-pagination .retail-btn-secondary {
@@ -4069,6 +4108,14 @@ export default function RetailLoanApplicationForm({
         .table-input:focus {
           border-color: #177e7a;
           background: #fff;
+        }
+
+        .related-party-cell {
+          vertical-align: top;
+        }
+
+        .related-party-field {
+          min-height: 72px;
         }
 
         .retail-icon-btn {
