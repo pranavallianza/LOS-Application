@@ -160,13 +160,6 @@ function SanctionQueue() {
 
   return (
     <div className="sanction-page">
-      <header className="sanction-queue-header">
-        <div>
-          <h1>Sanction</h1>
-          <p>Onboarded customers whose latest loan eligibility check is Eligible or Refer for Review. Sanction, hold or reject each case before the loan application.</p>
-        </div>
-      </header>
-
       <section className="sanction-section sanction-queue">
         <div className="sanction-tabs" role="tablist" aria-label="Filter by status">
           {STATUS_TABS.map((tab) => (

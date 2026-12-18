@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CirclePlus, Eye, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, CirclePlus, Eye, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import { createGoldRateMaster, getGoldRateMasterById, getGoldRateMasters, getGoldRateProducts } from '../../services/gold_rate_master';
 import { fetchLookups } from '../../services/lookups';
@@ -195,6 +195,7 @@ export default function GoldRateMasterPage() {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [dialog, setDialog] = useState(null);
+  const [search, setSearch] = useState('');
   const [message, setMessage] = useState(null);
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState([]);
@@ -358,6 +359,10 @@ export default function GoldRateMasterPage() {
   const filteredProducts = productSearchRows.filter((product) => (
     `${product.code} ${product.name} ${product.effectiveDates.join(' ')}`.toLowerCase().includes(productSearch.trim().toLowerCase())
   ));
+  const filteredMasters = masters.filter((master) => {
+    const productName = products.find((product) => product.code.toUpperCase() === master.productCode.toUpperCase())?.name || '';
+    return `${master.productCode} ${productName} ${master.effectiveDate}`.toLowerCase().includes(search.trim().toLowerCase());
+  });
 
   function updateRate(id, field, value) {
     setForm((current) => ({
@@ -443,11 +448,87 @@ export default function GoldRateMasterPage() {
   return (
     <AppShell title="">
       <style>{styles}</style>
-      <main className="grm-wrap">
+      <style>{`
+        .grm-wrap{max-width:1440px;padding:8px 26px 30px;color:#213547}
+        .grm-heading{margin:8px 0 14px}
+        .grm-heading h1{color:#1d3b50!important;font-size:25px!important;letter-spacing:-.03em}
+        .grm-page-description{margin:5px 0 0;color:#6b7c8f;font-size:12px;line-height:1.45}
+        .grm-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin:0 0 14px;padding:14px;border:1px solid #dfe8e6;border-radius:6px;background:#f8faf9}
+        .grm-search-group{display:grid;gap:6px;max-width:none}
+        .grm-search-label{color:#52696b;font-size:10px;font-weight:700}
+        .grm-search{display:flex;align-items:center;gap:8px;height:39px;padding:0 10px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#78898a}
+        .grm-search:focus-within{border-color:#568e88;box-shadow:0 0 0 3px rgba(23,126,122,.1)}
+        .grm-search input{width:100%;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#203c42;font:inherit;font-size:12px}
+        .grm-create{min-height:39px;padding:0 15px;border-radius:5px;box-shadow:none;font-size:12px;cursor:pointer}
+        .grm-directory{border-color:#dfe8e6;border-radius:6px;box-shadow:none}
+        .grm-results-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #e8eeec;color:#738486;font-size:10px}
+        .grm-results-meta strong{color:#355356;font-size:11px}
+        .grm-list{width:100%;min-width:0;table-layout:fixed}
+        .grm-list th:first-child,.grm-list td:first-child{width:7%}
+        .grm-list th:nth-child(2),.grm-list td:nth-child(2){width:17%}
+        .grm-list th:nth-child(3),.grm-list td:nth-child(3){width:26%}
+        .grm-list th:nth-child(4),.grm-list td:nth-child(4){width:20%}
+        .grm-list th:nth-child(5),.grm-list td:nth-child(5){width:16%}
+        .grm-list th:last-child,.grm-list td:last-child{width:14%;text-align:center}
+        .grm-list th,.grm-list td{height:48px;padding:9px 12px;border-color:#edf1f0;font-size:11px}
+        .grm-list th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;letter-spacing:.035em}
+        .grm-list tbody tr:hover{background:#fafcfb}
+        .grm-results-footer{padding:11px 14px;border-top:1px solid #e8eeec;color:#718284;font-size:10px}
+        .grm-form-page{max-width:1440px;margin:0 auto;padding:4px 20px 16px;color:var(--ink)}
+        .grm-form-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
+        .grm-form-page-eyebrow{margin:0 0 3px;color:#177e7a;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+        .grm-form-page-header h1{margin:0;color:#1d3b50;font:700 22px Manrope,sans-serif;letter-spacing:-.02em}
+        .grm-form-page-description{margin:5px 0 0;color:#6c7d8f;font-size:11px;line-height:1.4}
+        .grm-form-card{overflow:hidden;border:1px solid #dce5ed;border-radius:12px;background:#fff;box-shadow:0 8px 28px #1837480d}
+        .grm-form-page .grm-form{overflow:visible;padding:14px;background:#f7f9fb}
+        .grm-form-section{margin-bottom:9px;padding:13px 15px;border:1px solid #e0e8ef;border-radius:9px;background:#fff}
+        .grm-form-section:last-of-type{margin-bottom:0}
+        .grm-form-section-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+        .grm-form-section-number{display:grid;flex:0 0 25px;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f3f0;color:#177e7a;font-size:10px;font-weight:800}
+        .grm-form-section-head h2{margin:0 0 2px;color:#24465b;font-size:13px}
+        .grm-form-section-head p{margin:0;color:#6c7d8f;font-size:10px;line-height:1.35}
+        .grm-form-page .grm-fields{gap:12px 16px;margin:0;max-width:none}
+        .grm-form-page .grm-field{gap:4px;font-size:10px}
+        .grm-form-page .grm-field input,.grm-form-page .grm-field select{box-sizing:border-box;height:36px;border-color:#d3dee7;border-radius:6px;background:#fff;font:inherit;font-size:11px}
+        .grm-form-page .grm-product-search{flex-basis:36px;height:36px;border-color:#d3dee7;border-radius:6px}
+        .grm-form-page .grm-table-wrap{border-color:#e0e8ef;border-radius:8px;background:#fff}
+        .grm-form-page .grm-table th,.grm-form-page .grm-table td{height:42px;padding:6px 8px;border-color:#edf1f5;font-size:10px}
+        .grm-form-page .grm-cell input,.grm-form-page .grm-cell select{height:32px;border-color:#d3dee7;border-radius:5px;font-size:11px}
+        .grm-form-page .grm-tools{margin-top:8px}
+        .grm-form-page .grm-add{min-height:32px;border-radius:6px;font-size:10px;cursor:pointer}
+        .grm-form-page .grm-actions-footer{margin-top:10px;padding-top:10px}
+        .grm-form-page .grm-btn{min-height:36px;border-radius:6px;font-size:11px;cursor:pointer}
+        .grm-back{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:0;border-radius:6px}
+        .los-main-content:has(.grm-form-page){scrollbar-width:none}
+        .los-main-content:has(.grm-form-page)::-webkit-scrollbar{display:none}
+        .los-page-wrap:has(.grm-form-page){padding-top:8px;padding-bottom:12px}
+        @media(max-width:700px){
+          .grm-wrap{padding:4px 16px 24px}
+          .grm-toolbar{grid-template-columns:1fr}
+          .grm-create{width:100%}
+          .grm-results-meta{align-items:flex-start;flex-direction:column}
+          .grm-form-page{padding:8px 16px 24px}
+          .grm-form-page-header{align-items:flex-start}
+          .grm-form-page .grm-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+        }
+        @media(max-width:540px){
+          .grm-form-page-header{align-items:flex-start;flex-direction:column}
+          .grm-back{align-self:flex-end}
+          .grm-form-page .grm-fields{grid-template-columns:1fr}
+          .grm-results-footer{font-size:10px}
+        }
+      `}</style>
+      {dialog?.type !== 'form' && <main className="grm-wrap">
         <div className="grm-heading">
-          <div style={{ marginTop: '-15px', marginBottom: '26px' }}>
-            <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>Gold Rate Mater</h1>
+          <div>
+            <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>Gold Rate Master</h1>
             <p className="grm-page-description">Manage effective-dated gold rates by product and purity.</p>
+          </div>
+        </div>
+        <div className="grm-toolbar">
+          <div className="grm-search-group">
+            <label className="grm-search-label" htmlFor="grm-search">Search gold rates</label>
+            <div className="grm-search"><Search size={15} aria-hidden="true" /><input id="grm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Product code, name or effective date" /></div>
           </div>
           <button className="grm-create" type="button" onClick={openCreate}><Plus size={16} /> Add gold rate</button>
         </div>
@@ -459,19 +540,23 @@ export default function GoldRateMasterPage() {
         )}
 
         <section className="grm-directory" aria-labelledby="grm-directory-title">
-          <div className="grm-directory-head">
-            <h2 id="grm-directory-title">Rate configurations</h2>
-            <span className="grm-count">{loading ? 'Loading…' : `${masters.length} ${masters.length === 1 ? 'master' : 'masters'}`}</span>
+          <h2 className="sr-only" id="grm-directory-title">Gold rate configurations</h2>
+          <div className="grm-results-meta">
+            <strong>{loading ? 'Loading gold rates…' : `${filteredMasters.length} masters shown / ${masters.length} total`}</strong>
+            <span>Search covers product code, product name and effective date.</span>
           </div>
           <div className="grm-list-wrap">
             <table className="grm-list">
               <thead>
-                <tr><th scope="col">Product code</th><th scope="col">Effective date</th><th scope="col">Purity rates</th><th scope="col">Actions</th></tr>
+                <tr><th scope="col">Sr. No.</th><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date</th><th scope="col">Purity rates</th><th scope="col">Actions</th></tr>
               </thead>
               <tbody>
-                {masters.map((master) => (
+                {loading && <tr><td className="grm-empty" colSpan="6">Loading gold rate masters...</td></tr>}
+                {!loading && filteredMasters.map((master, index) => (
                   <tr key={master.id}>
+                    <td data-label="Sr. No.">{index + 1}</td>
                     <td className="grm-code" data-label="Product code">{master.productCode}</td>
+                    <td data-label="Product name">{products.find((product) => product.code.toUpperCase() === master.productCode.toUpperCase())?.name || '—'}</td>
                     <td data-label="Effective date">{master.effectiveDate}</td>
                     <td data-label="Purity rates">{master.rates.length}</td>
                     <td data-label="Actions">
@@ -489,30 +574,35 @@ export default function GoldRateMasterPage() {
                     </td>
                   </tr>
                 ))}
-                {!loading && masters.length === 0 && (
+                {!loading && filteredMasters.length === 0 && (
                   <tr>
-                    <td className="grm-empty" colSpan="4">
-                      <strong>No gold rate masters yet</strong>
-                      <span>Create a master to manage effective-dated gold rates by purity.</span>
+                    <td className="grm-empty" colSpan="6">
+                      <strong>{search ? 'No matching gold rate masters' : 'No gold rate masters yet'}</strong>
+                      <span>{search ? 'Try another product code, name or effective date.' : 'Create a master to manage effective-dated gold rates by purity.'}</span>
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
+          <div className="grm-results-footer">Showing {filteredMasters.length} {filteredMasters.length === 1 ? 'master' : 'masters'}</div>
         </section>
-      </main>
+      </main>}
 
       {dialog?.type === 'form' && (
-        <div className="grm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeDialog(); }}>
-          <section className="grm-dialog" role="dialog" aria-modal="true" aria-labelledby="grm-form-title">
-            <header className="grm-dialog-head">
-              <div><h2 id="grm-form-title">Create gold rate master</h2><p>Set the product, effective date, and rate details by purity.</p></div>
-              <button className="grm-close" type="button" onClick={closeDialog} aria-label="Close form"><X size={18} /></button>
-            </header>
+        <main className="grm-form-page" aria-labelledby="grm-form-title">
+          <header className="grm-form-page-header">
+            <div>
+              <h1 id="grm-form-title">Create gold rate master</h1>
+            </div>
+            <button className="grm-btn grm-back" type="button" onClick={closeDialog} disabled={submitting} aria-label="Back to gold rates" title="Back to gold rates"><ChevronLeft size={14} /></button>
+          </header>
+          <section className="grm-form-card">
             {message?.type === 'error' && <div className="grm-message error" role="alert">{message.text}</div>}
             <form className="grm-form" onSubmit={submit} noValidate>
-              <div className="grm-fields">
+              <section className="grm-form-section" aria-labelledby="grm-info-heading">
+                <div className="grm-form-section-head"><span className="grm-form-section-number">01</span><div><h2 id="grm-info-heading">Product and effective date</h2><p>Select the product and when its gold rates take effect.</p></div></div>
+                <div className="grm-fields">
                 <div className="grm-field">
                   <label htmlFor="gr-productCode">Product Code *</label>
                   <div className="grm-product-control">
@@ -548,9 +638,12 @@ export default function GoldRateMasterPage() {
                   />
                   {errors.effectiveDate && <small className="grm-error" id="gr-effectiveDate-error">{errors.effectiveDate}</small>}
                 </label>
-              </div>
+                </div>
+              </section>
 
-              <div className="grm-table-wrap">
+              <section className="grm-form-section" aria-labelledby="grm-rates-heading">
+                <div className="grm-form-section-head"><span className="grm-form-section-number">02</span><div><h2 id="grm-rates-heading">Gold rates by purity</h2><p>Enter weight, rate and margin for each purity level.</p></div></div>
+                <div className="grm-table-wrap">
                 <table className="grm-table">
                   <thead>
                     <tr><th scope="col">Sr.</th><th scope="col">Assessed Purity Carat</th><th scope="col">Net Weight (g)</th><th scope="col">Rate</th><th scope="col">Margin %</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
@@ -614,16 +707,17 @@ export default function GoldRateMasterPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-              {errors.rates && <p className="grm-error" role="alert">{errors.rates}</p>}
-              <div className="grm-tools"><button className="grm-add" type="button" onClick={addRate}><CirclePlus size={15} /> Add purity rate</button></div>
+                </div>
+                {errors.rates && <p className="grm-error" role="alert">{errors.rates}</p>}
+                <div className="grm-tools"><button className="grm-add" type="button" onClick={addRate}><CirclePlus size={15} /> Add purity rate</button></div>
+              </section>
               <div className="grm-actions-footer">
                 <button className="grm-btn" type="button" onClick={closeDialog}>Cancel</button>
                 <button className="grm-btn grm-submit" type="submit" disabled={submitting}><Save size={15} /> {submitting ? 'Saving…' : 'Create master'}</button>
               </div>
             </form>
           </section>
-        </div>
+        </main>
       )}
 
       {productPickerOpen && dialog?.type === 'form' && (

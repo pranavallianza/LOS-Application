@@ -2,6 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import "./rule.css";
 
+import {
+  ChevronLeft,
+  Pencil,
+  Search,
+  ToggleLeft,
+  ToggleRight,
+  Trash2,
+} from "lucide-react";
 import AppShell from "../../components/AppShell";
 import {
   createRule,
@@ -38,8 +46,6 @@ const todayInputDate = () => {
   return `${year}-${month}-${day}`;
 };
 /* ---------- Helpers ---------- */
-const unitOf = (paramOptions, param) =>
-  paramOptions.find((option) => option.name === param)?.unit || "";
 const normalizeOption = (value) =>
   String(value ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 const getOperatorValue = (option) => {
@@ -167,6 +173,7 @@ const Plus = () => (
 export default function RuleEngine() {
   const [rules, setRules] = useState([]);
   const [form, setForm] = useState(EMPTY);
+  const [showForm, setShowForm] = useState(false);
   const [checkOptions, setCheckOptions] = useState([]);
   const [operatorOptions, setOperatorOptions] = useState([]);
   const [decisionOptions, setDecisionOptions] = useState([]);
@@ -200,16 +207,14 @@ export default function RuleEngine() {
     getRules({ status: statusFilter, page: 0, size: 100 }, controller.signal)
       .then(({ items }) => {
         if (controller.signal.aborted) return;
-        setRules(
-          items.map((rule) =>
-            normalizeRule(
-              rule,
-              checkOptions,
-              operatorOptions,
-              decisionOptions,
-            ),
+        setRules(items.map((rule) =>
+          normalizeRule(
+            rule,
+            checkOptions,
+            operatorOptions,
+            decisionOptions,
           ),
-        );
+        ));
       })
       .catch((requestError) => {
         if (!controller.signal.aborted) {
@@ -342,6 +347,16 @@ export default function RuleEngine() {
     setError("");
   };
 
+  const openCreate = () => {
+    resetForm();
+    setShowForm(true);
+  };
+
+  const closeForm = () => {
+    resetForm();
+    setShowForm(false);
+  };
+
   const startEdit = (rule) => {
     if (!ensurePermission('rule_engine.update')) return;
     setEditingRuleId(rule.id);
@@ -355,10 +370,7 @@ export default function RuleEngine() {
       effectiveDate: rule.effectiveDate || todayInputDate(),
     });
     setError("");
-    document.getElementById("rule-form-section")?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
-    });
+    setShowForm(true);
   };
 
   const save = async () => {
@@ -437,6 +449,7 @@ export default function RuleEngine() {
         say("Rule created");
       }
       resetForm();
+      setShowForm(false);
       setReloadKey((current) => current + 1);
     } catch (requestError) {
       setError(
@@ -501,26 +514,90 @@ export default function RuleEngine() {
           (fDecision === "All" || r.decision === fDecision) &&
           `${r.param} ${label(r)} ${r.decision}`
             .toLowerCase()
-            .includes(q.toLowerCase()),
+            .includes(q.trim().toLowerCase()),
       ),
     [rules, q, fParam, fDecision],
   );
   return (
     <AppShell>
       <div className="rl-page">
-        <header className="rl-head">
-          <div style={{ marginTop: "-15px", marginBottom: "26px" }}>
-            <h1
-              style={{ margin: 0, color: "#23474C", font: "700 23px Manrope" }}
+        {showForm ? (
+          <header className="rl-form-head">
+            <div>
+              <p className="rl-eyebrow">Rule configuration</p>
+              <h1>{editingRuleId === null ? "Create a rule" : "Edit rule"}</h1>
+              <p>Define what to check, when it applies, and the resulting decision.</p>
+            </div>
+            <button
+              className="rl-back"
+              type="button"
+              onClick={closeForm}
+              disabled={isSubmitting}
+              aria-label="Back to rules"
+              title="Back to rules"
             >
-              Rule Engine
-            </h1>
-          </div>
-          <span className="rl-badge big">{rules.length} rules</span>
-        </header>
+              <ChevronLeft size={15} />
+            </button>
+          </header>
+        ) : (
+          <>
+            <header className="rl-head">
+              <div>
+                <h1>Rule Engine</h1>
+                <p>Manage decision rules used to evaluate applications.</p>
+              </div>
+              <span className="rl-badge big">{rules.length} rules</span>
+            </header>
+            <div className="rl-toolbar">
+              <div className="rl-search-group">
+                <label className="rl-search-label" htmlFor="rule-search">Search rules</label>
+                <div className="rl-search">
+                  <Search size={15} aria-hidden="true" />
+                  <input
+                    id="rule-search"
+                    type="search"
+                    value={q}
+                    onChange={(event) => setQ(event.target.value)}
+                    placeholder="Check, value or decision"
+                  />
+                </div>
+              </div>
+              <label className="inline">
+                Check
+                <select value={fParam} onChange={(event) => setFParam(event.target.value)}>
+                  <option>All</option>
+                  {checkOptions.map((option) => (
+                    <option key={option.id} value={option.name}>{option.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline">
+                Decision
+                <select value={fDecision} onChange={(event) => setFDecision(event.target.value)}>
+                  <option>All</option>
+                  {decisionOptions.map((option) => (
+                    <option key={option.id} value={option.value}>{option.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="inline">
+                Status
+                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
+                  <option value="ALL">All</option>
+                </select>
+              </label>
+              <button className="rl-create" type="button" onClick={openCreate}>
+                <Plus />
+                Create a rule
+              </button>
+            </div>
+          </>
+        )}
 
-        <section className="rl-card" id="rule-form-section">
-          <h2>{editingRuleId === null ? "Create a rule" : "Edit rule"}</h2>
+        {showForm && <section className="rl-card rl-form-card" id="rule-form-section">
+          <h2>Rule details</h2>
           <p className="rl-sub">
             Pick what to check, set the range and effective date, then choose what happens.
           </p>
@@ -534,7 +611,7 @@ export default function RuleEngine() {
             >
               <div className="rl-grid">
                 <label className="span2">
-                  Check *
+                  <span>Check <i>*</i></span>
                   <select
                     value={form.param}
                     onChange={(e) => changeParam(e.target.value)}
@@ -564,7 +641,7 @@ export default function RuleEngine() {
                 )}
                 {!isChoice && (
                   <label>
-                    When value is *
+                    <span>When value is <i>*</i></span>
                     <select
                       value={form.op}
                       onChange={(e) => set("op", e.target.value)}
@@ -578,12 +655,14 @@ export default function RuleEngine() {
                   </label>
                 )}
                 <label>
-                  {isChoice
-                    ? "Result"
-                    : form.op === "between"
-                      ? "From"
-                      : "Value"}{" "}
-                  *
+                  <span>
+                    {isChoice
+                      ? "Result"
+                      : form.op === "between"
+                        ? "From"
+                        : "Value"}{" "}
+                    <i>*</i>
+                  </span>
                   {isChoice ? (
                     <select
                       value={form.a}
@@ -598,7 +677,7 @@ export default function RuleEngine() {
                   ) : (
                     <input
                       type="number"
-                      placeholder={`e.g. 400${unitOf(checkOptions, form.param)}`}
+                      placeholder={`${form.op === "between" ? "Minimum" : "Enter"} ${form.param}${selectedParam?.unit ? ` (${selectedParam.unit})` : ""}`}
                       value={form.a}
                       onChange={(e) => set("a", e.target.value)}
                     />
@@ -606,7 +685,7 @@ export default function RuleEngine() {
                 </label>
                 {form.op === "between" && !isChoice && (
                   <label>
-                    To <i>*</i>
+                    <span>To <i>*</i></span>
                     <input
                       type="number"
                       placeholder="e.g. 500"
@@ -616,7 +695,7 @@ export default function RuleEngine() {
                   </label>
                 )}
                 <label>
-                  Effective date *
+                  <span>Effective date <i>*</i></span>
                   <input
                     type="date"
                     value={form.effectiveDate}
@@ -631,7 +710,7 @@ export default function RuleEngine() {
                   />
                 </label>
                 <label>
-                  Then *
+                  <span>Then <i>*</i></span>
                   <select
                     value={form.decision}
                     onChange={(e) => set("decision", e.target.value)}
@@ -647,7 +726,7 @@ export default function RuleEngine() {
                 </label>
                 {form.decision === "Override" && (
                   <label>
-                    Add to rate (%) *
+                    <span>Add to rate (%) <i>*</i></span>
                     <input
                       type="number"
                       step="0.5"
@@ -669,16 +748,14 @@ export default function RuleEngine() {
                 </p>
               )}
               <div className="rl-actions">
-                {editingRuleId !== null && (
-                  <button
-                    className="btn ghost"
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={resetForm}
-                  >
-                    Cancel
-                  </button>
-                )}
+                <button
+                  className="btn ghost"
+                  type="button"
+                  disabled={isSubmitting}
+                  onClick={closeForm}
+                >
+                  Cancel
+                </button>
                 <button
                   className="btn primary"
                   type="submit"
@@ -702,62 +779,15 @@ export default function RuleEngine() {
                 </button>
               </div>
             </form>
-        </section>
+        </section>}
 
-        <section className="rl-card flush">
-          <div className="rl-listhead">
+        {!showForm && <section className="rl-card flush" aria-labelledby="rule-list-title">
+          <div className="rl-results-meta">
             <div>
-              <h2>Rule list</h2>
-              <p className="rl-sub">Browse and manage rules.</p>
+              <h2 id="rule-list-title">Rule list</h2>
+              <p>{rulesLoading ? "Loading rules..." : `${visible.length} rules shown / ${rules.length} total`}</p>
             </div>
-            <span className="rl-badge">{visible.length} records</span>
-          </div>
-          <div className="rl-toolbar">
-            <input
-              className="search"
-              placeholder="Search check, value or rule"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <label className="inline">
-              Check
-              <select
-                value={fParam}
-                onChange={(e) => setFParam(e.target.value)}
-              >
-                <option>All</option>
-                {checkOptions.map((option) => (
-                  <option key={option.id} value={option.name}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline">
-              Rule
-              <select
-                value={fDecision}
-                onChange={(e) => setFDecision(e.target.value)}
-              >
-                <option>All</option>
-                {decisionOptions.map((option) => (
-                  <option key={option.id} value={option.value}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="inline">
-              Status
-              <select
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-                <option value="ALL">All</option>
-              </select>
-            </label>
+            <span>Search and filters apply to the loaded rules.</span>
           </div>
           {rulesError && (
             <p className="rl-error rl-list-error" role="alert">
@@ -775,39 +805,43 @@ export default function RuleEngine() {
             <table className="rl-table">
               <thead>
                 <tr>
-                  <th>Sr</th>
-                  <th>Check</th>
-                  <th>Result</th>
-                  <th>Rule</th>
-                  <th>Rate offset</th>
-                  <th>Effective date</th>
-                  <th>Actions</th>
+                  <th scope="col">Sr. No.</th>
+                  <th scope="col">Check</th>
+                  <th scope="col">Rule</th>
+                  <th scope="col">Decision</th>
+                  <th scope="col">Rate offset</th>
+                  <th scope="col">Effective date</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {rulesLoading ? (
                   <tr>
-                    <td colSpan="7" className="empty" role="status">
+                    <td colSpan="8" className="empty" role="status">
                       Loading rules...
                     </td>
                   </tr>
-                ) : visible.map((r) => (
+                ) : visible.map((r, index) => (
                   <tr key={r.id}>
-                    <td>{rules.indexOf(r) + 1}</td>
-                    <td className="strong">{r.param}</td>
-                    <td>{label(r)}</td>
-                    <td>
-                      <span className={`pill ${r.decision.toLowerCase()}`}>
-                        {r.decision}
+                    <td data-label="Sr. No.">{index + 1}</td>
+                    <td className="strong" data-label="Check">{r.param}</td>
+                    <td data-label="Rule">{label(r)}</td>
+                    <td data-label="Decision">{r.decision}</td>
+                    <td data-label="Rate offset">{r.decision === "Override" ? `+${r.offset}%` : "-"}</td>
+                    <td data-label="Effective date">{r.effectiveDate || "—"}</td>
+                    <td data-label="Status">
+                      <span className={`rl-status-pill ${r.active ? "active" : "inactive"}`}>
+                        {r.active ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    <td>{r.decision === "Override" ? `+${r.offset}%` : "-"}</td>
-                    <td>{r.effectiveDate || "—"}</td>
-                    <td className="rl-action-cell">
+                    <td className="rl-action-cell" data-label="Actions">
                       <div className="rl-row-actions">
                         <button
                           className="rl-edit"
                           type="button"
+                          aria-label={`Edit ${r.param} rule`}
+                          title="Edit rule"
                           disabled={
                             rowActionId === r.id ||
                             r.id === undefined ||
@@ -815,10 +849,12 @@ export default function RuleEngine() {
                           }
                           onClick={() => startEdit(r)}
                         >
-                          Edit
+                          <Pencil size={15} />
                         </button>
                         <button
                           className="rl-status"
+                          aria-label={`${r.active ? "Deactivate" : "Activate"} ${r.param} rule`}
+                          title={r.active ? "Deactivate rule" : "Activate rule"}
                           type="button"
                           disabled={
                             rowActionId === r.id ||
@@ -827,7 +863,7 @@ export default function RuleEngine() {
                           }
                           onClick={() => toggleRuleStatus(r)}
                         >
-                          {r.active ? "Deactivate" : "Activate"}
+                          {r.active ? <ToggleRight size={18} /> : <ToggleLeft size={18} />}
                         </button>
                         <button
                           className="rl-remove"
@@ -842,7 +878,7 @@ export default function RuleEngine() {
                           onClick={() => deleteRule(r)}
                           data-no-confirm=""
                         >
-                          Delete
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     </td>
@@ -850,7 +886,7 @@ export default function RuleEngine() {
                 ))}
                 {!rulesLoading && visible.length === 0 && (
                   <tr>
-                    <td colSpan="7" className="empty">
+                    <td colSpan="8" className="empty">
                       {rulesError
                         ? "Rules could not be loaded."
                         : "No rules match. Clear the search or create a new rule."}
@@ -860,7 +896,10 @@ export default function RuleEngine() {
               </tbody>
             </table>
           </div>
-        </section>
+          <div className="rl-results-footer">
+            Showing {visible.length} {visible.length === 1 ? "rule" : "rules"}
+          </div>
+        </section>}
 
         {toast && (
           <div className="rl-toast" role="status">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Eye, LoaderCircle, Pencil, Plus, Save, Search, Trash2, X } from 'lucide-react';
+import { ChevronLeft, Eye, LoaderCircle, Pencil, Plus, Save, Search, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import {
   createInterestRateMaster,
@@ -82,6 +82,7 @@ export default function InterestRateMasterPage() {
   const [masters, setMasters] = useState([]);
   const [loadingMasters, setLoadingMasters] = useState(true);
   const [dialog, setDialog] = useState(null);
+  const [search, setSearch] = useState('');
   const [products, setProducts] = useState([]);
   const [productsLoading, setProductsLoading] = useState(true);
   const [productPickerOpen, setProductPickerOpen] = useState(false);
@@ -177,6 +178,9 @@ export default function InterestRateMasterPage() {
   }));
   const filteredProducts = productSearchRows.filter((product) => (
     `${product.code} ${product.name} ${product.effectiveDates.join(' ')}`.toLowerCase().includes(productSearch.trim().toLowerCase())
+  ));
+  const filteredMasters = masters.filter((master) => (
+    `${master.productCode} ${master.productName} ${master.effectiveDate}`.toLowerCase().includes(search.trim().toLowerCase())
   ));
   function updateBand(id, field, value) {
     setForm((current) => ({ ...current, bands: current.bands.map((band) => band.id === id ? { ...band, [field]: value } : band) }));
@@ -376,61 +380,145 @@ export default function InterestRateMasterPage() {
         .irm-list{min-width:1050px}
         @media(max-width:850px){.irm-form .ir-top-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
         @media(max-width:520px){.irm-form .ir-top-fields{grid-template-columns:1fr}}
+        .irm-wrap{max-width:1440px;padding:8px 26px 30px;color:#213547}
+        .irm-heading{margin:8px 0 14px}
+        .irm-heading h1{color:#1d3b50!important;font-size:25px!important;letter-spacing:-.03em}
+        .irm-page-description{margin:5px 0 0;color:#6b7c8f;font-size:12px;line-height:1.45}
+        .irm-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px;margin:0 0 14px;padding:14px;border:1px solid #dfe8e6;border-radius:6px;background:#f8faf9}
+        .irm-search-group{display:grid;gap:6px}
+        .irm-search-label{color:#52696b;font-size:10px;font-weight:700}
+        .irm-search{display:flex;align-items:center;gap:8px;height:39px;padding:0 10px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#78898a}
+        .irm-search:focus-within{border-color:#568e88;box-shadow:0 0 0 3px rgba(23,126,122,.1)}
+        .irm-search input{width:100%;min-width:0;height:100%;border:0;outline:0;background:transparent;color:#203c42;font:inherit;font-size:12px}
+        .irm-create{min-height:39px;padding:0 15px;border-radius:5px;box-shadow:none;font-size:12px;cursor:pointer}
+        .irm-directory{border-color:#dfe8e6;border-radius:6px;box-shadow:none}
+        .irm-results-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid #e8eeec;color:#738486;font-size:10px}
+        .irm-results-meta strong{color:#355356;font-size:11px}
+        .irm-list{width:100%;min-width:0;table-layout:fixed}
+        .irm-list th:first-child,.irm-list td:first-child{width:7%}
+        .irm-list th:nth-child(2),.irm-list td:nth-child(2){width:17%}
+        .irm-list th:nth-child(3),.irm-list td:nth-child(3){width:25%}
+        .irm-list th:nth-child(4),.irm-list td:nth-child(4){width:18%}
+        .irm-list th:last-child,.irm-list td:last-child{width:15%;text-align:center}
+        .irm-list th,.irm-list td{height:48px;padding:9px 12px;border-color:#edf1f0;font-size:11px}
+        .irm-list th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;letter-spacing:.035em}
+        .irm-list tbody tr:hover{background:#fafcfb}
+        .irm-results-footer{padding:11px 14px;border-top:1px solid #e8eeec;color:#718284;font-size:10px}
+        .irm-form-page{max-width:1440px;margin:0 auto;padding:4px 20px 16px;color:var(--ink)}
+        .irm-form-page-header{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:10px}
+        .irm-form-page-eyebrow{margin:0 0 3px;color:#177e7a;font-size:10px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+        .irm-form-page-header h1{margin:0;color:#1d3b50;font:700 22px Manrope,sans-serif;letter-spacing:-.02em}
+        .irm-form-page-description{margin:5px 0 0;color:#6c7d8f;font-size:11px;line-height:1.4}
+        .irm-form-card{overflow:hidden;border:1px solid #dce5ed;border-radius:12px;background:#fff;box-shadow:0 8px 28px #1837480d}
+        .irm-form-page .irm-message{margin:0;padding:9px 12px;border-radius:0;font-size:11px}
+        .irm-form-page .ir-form{overflow:visible;padding:14px;background:#f7f9fb}
+        .irm-form-section{margin-bottom:9px;padding:13px 15px;border:1px solid #e0e8ef;border-radius:9px;background:#fff}
+        .irm-form-section:last-of-type{margin-bottom:0}
+        .irm-form-section-head{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+        .irm-form-section-number{display:grid;flex:0 0 25px;place-items:center;width:25px;height:25px;border-radius:7px;background:#e7f3f0;color:#177e7a;font-size:10px;font-weight:800}
+        .irm-form-section-head h2{margin:0 0 2px;color:#24465b;font-size:13px}
+        .irm-form-section-head p{margin:0;color:#6c7d8f;font-size:10px;line-height:1.35}
+        .irm-form-page .ir-top-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px;margin:0;max-width:none}
+        .irm-form-page .ir-field{gap:4px;font-size:10px}
+        .irm-form-page .ir-field input,.irm-form-page .ir-field select{box-sizing:border-box;height:36px;border-color:#d3dee7;border-radius:6px;background:#fff;font:inherit;font-size:11px}
+        .irm-form-page .irm-product-search{flex-basis:36px;height:36px;border-color:#d3dee7;border-radius:6px}
+        .irm-form-page .ir-table-wrap{border-color:#e0e8ef;border-radius:8px;background:#fff}
+        .irm-form-page .ir-table th,.irm-form-page .ir-table td{height:42px;padding:6px 8px;border-color:#edf1f5;font-size:10px}
+        .irm-form-page .ir-cell input{height:32px;border-color:#d3dee7;border-radius:5px;font-size:11px}
+        .irm-form-page .ir-tools{margin-top:8px}
+        .irm-form-page .ir-add{min-height:32px;border-radius:6px;font-size:10px;cursor:pointer}
+        .irm-form-page .ir-actions{justify-content:flex-end;gap:8px;margin-top:10px;padding-top:10px}
+        .irm-form-page .ir-btn{min-height:36px;border-radius:6px;font-size:11px;cursor:pointer}
+        .irm-form-back{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;min-height:34px;padding:0;border-radius:6px}
+        .los-main-content:has(.irm-form-page){scrollbar-width:none}
+        .los-main-content:has(.irm-form-page)::-webkit-scrollbar{display:none}
+        .los-page-wrap:has(.irm-form-page){padding-top:8px;padding-bottom:12px}
+        @media(max-width:900px){.irm-form-page .ir-top-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.irm-form-page .ir-field:nth-child(2){grid-column:auto;grid-row:auto}}
+        @media(max-width:700px){
+          .irm-wrap{padding:4px 16px 24px}
+          .irm-toolbar{grid-template-columns:1fr}
+          .irm-create{width:100%}
+          .irm-results-meta{align-items:flex-start;flex-direction:column}
+          .irm-form-page{padding:8px 16px 24px}
+          .irm-form-page .ir-form{padding:12px}
+          .irm-form-section{padding:12px}
+          .irm-list thead{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+          .irm-list,.irm-list tbody,.irm-list tbody tr,.irm-list tbody td{display:block;width:100%}
+          .irm-list tbody{display:grid;gap:10px;padding:12px}
+          .irm-list tbody tr:not(:has(.irm-empty)){padding:8px 14px;border:1px solid #e3eaf0;border-radius:10px;background:#fff}
+          .irm-list tbody tr:not(:has(.irm-empty)):hover{background:#f8fafc}
+          .irm-list tbody td{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;height:auto;min-height:38px;padding:7px 0;border:0;text-align:right}
+          .irm-list tbody td:before{content:attr(data-label);color:#74869a;font-size:10px;font-weight:700;text-align:left}
+          .irm-list tbody td:last-child{padding-top:8px;border-top:1px solid #edf1f5;text-align:right}
+          .irm-list tbody td:last-child:before{content:none}
+          .irm-list tbody td.irm-empty{display:block!important;height:auto!important;padding:28px 12px!important;text-align:center}
+          .irm-actions{justify-content:flex-end}
+        }
+        @media(max-width:540px){.irm-form-page-header{align-items:flex-start;flex-direction:column}.irm-form-back{align-self:flex-end}.irm-form-page .ir-top-fields{grid-template-columns:1fr}.irm-form-page .ir-table{min-width:700px}.irm-results-footer{font-size:10px}}
       `}</style>
-      <main className="irm-wrap">
+      {dialog?.type !== 'form' && <main className="irm-wrap">
         <div className="irm-heading">
-          <div style={{ marginTop: '-15px', marginBottom: '26px' }}>
+          <div>
             <h1 style={{ margin: 0, color: '#23474C', font: '700 23px Manrope' }}>
               Interest Rate Master
             </h1>
-            <div className="page-header-marquee" role="note" aria-label="Set effective-dated interest tiers by loan product and tenure.">
-              <div className="page-header-marquee-window" aria-hidden="true">
-                <div className="page-header-marquee-track">
-                  <span>Set effective-dated interest tiers by loan product and tenure.</span>
-                </div>
-              </div>
-            </div>
+            <p className="irm-page-description">Set effective-dated interest tiers by product, amount and tenure.</p>
+          </div>
+        </div>
+        <div className="irm-toolbar">
+          <div className="irm-search-group">
+            <label className="irm-search-label" htmlFor="irm-search">Search interest rates</label>
+            <div className="irm-search"><Search size={15} aria-hidden="true" /><input id="irm-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Product code, name or effective date" /></div>
           </div>
           <button className="irm-create" type="button" onClick={openCreate}><Plus size={16} /> Create interest rate master</button>
         </div>
         {message && !dialog && <div className={`irm-message ${message.type}`} role={message.type === 'error' ? 'alert' : 'status'}>{message.text}</div>}
         <section className="irm-directory" aria-labelledby="irm-directory-title">
-          <div className="irm-directory-head"><h2 id="irm-directory-title">Interest rate masters</h2><span className="irm-count">{loadingMasters ? 'Loading...' : `${masters.length} ${masters.length === 1 ? 'master' : 'masters'}`}</span></div>
+          <h2 className="sr-only" id="irm-directory-title">Interest rate masters</h2>
+          <div className="irm-results-meta"><strong>{loadingMasters ? 'Loading interest rates…' : `${filteredMasters.length} masters shown / ${masters.length} total`}</strong><span>Search covers product code, product name and effective date.</span></div>
           <div className="irm-list-wrap">
             <table className="irm-list">
-              <thead><tr><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date</th><th scope="col">Up to amount</th><th scope="col">Up to months</th><th scope="col">Normal interest</th><th scope="col">Penal rate</th><th scope="col">Adhoc rate</th><th scope="col">Actions</th></tr></thead>
+              <thead><tr><th scope="col">Sr. No.</th><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date</th><th scope="col">Rate tiers</th><th scope="col">Actions</th></tr></thead>
               <tbody>
-                {masters.map((master) => (
+                {loadingMasters && <tr><td className="irm-empty" colSpan="6">Loading interest rate masters...</td></tr>}
+                {!loadingMasters && filteredMasters.map((master, index) => (
                   <tr key={master.id}>
-                    <td className="irm-code">{master.productCode}</td>
-                    <td>{master.productName}</td>
-                    <td>{master.effectiveDate}</td>
-                    <td>{master.bands.map((band) => formatUpperAmount(band.upToAmount)).join(' · ')}</td>
-                    <td>{master.bands.map((band) => `${band.upToMonths || '—'} mo`).join(' · ')}</td>
-                    <td>{master.bands.map((band) => `${band.normalInterest}%`).join(' · ')}</td>
-                    <td>{master.bands.map((band) => band.penalRate !== '' && band.penalRate != null ? `${band.penalRate}%` : '—').join(' · ')}</td>
-                    <td>{master.bands.map((band) => band.adhocRate !== '' && band.adhocRate != null ? `${band.adhocRate}%` : '—').join(' · ')}</td>
-                    <td><div className="irm-actions">
+                    <td data-label="Sr. No.">{index + 1}</td>
+                    <td className="irm-code" data-label="Product code">{master.productCode}</td>
+                    <td data-label="Product name">{master.productName}</td>
+                    <td data-label="Effective date">{master.effectiveDate}</td>
+                    <td data-label="Rate tiers">{master.bands.length} {master.bands.length === 1 ? 'tier' : 'tiers'}</td>
+                    <td data-label="Actions"><div className="irm-actions">
                       <button className="irm-icon" type="button" onClick={() => openView(master)} aria-label={`View ${master.productName}`} title="View" disabled={saving}><Eye size={16} /></button>
                       <button className="irm-icon" type="button" onClick={() => openEdit(master)} aria-label={`Edit ${master.productName}`} title="Edit" disabled={saving}><Pencil size={16} /></button>
                       <button className="irm-icon danger" type="button" onClick={() => setDialog({ type: 'delete', master })} data-no-confirm="" aria-label={`Delete ${master.productName}`} title="Delete" disabled={saving}><Trash2 size={16} /></button>
                     </div></td>
                   </tr>
                 ))}
-                {!loadingMasters && masters.length === 0 && <tr><td className="irm-empty" colSpan="9"><strong>No interest rate masters yet</strong><span>Create a master to manage product rates and tenure tiers.</span></td></tr>}
+                {!loadingMasters && filteredMasters.length === 0 && <tr><td className="irm-empty" colSpan="6"><strong>{search ? 'No matching interest rate masters' : 'No interest rate masters yet'}</strong><span>{search ? 'Try another product code, name or effective date.' : 'Create a master to manage product rates and tenure tiers.'}</span></td></tr>}
               </tbody>
             </table>
           </div>
+          <div className="irm-results-footer">Showing {filteredMasters.length} {filteredMasters.length === 1 ? 'master' : 'masters'}</div>
         </section>
-      </main>
+      </main>}
 
       {dialog?.type === 'form' && (
-        <div className="irm-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) reset(); }}>
-          <section className="irm-dialog" role="dialog" aria-modal="true" aria-labelledby="irm-form-title">
-            <header className="irm-dialog-head"><div><h2 id="irm-form-title">{dialog.master ? 'Edit interest rate master' : 'Create interest rate master'}</h2><p>Choose a backend product, set the effective date, and define its rate details.</p></div><button className="irm-close" type="button" onClick={reset} disabled={saving} aria-label="Close form"><X size={18} /></button></header>
+        <main className="irm-form-page" aria-labelledby="irm-form-page-title">
+          <header className="irm-form-page-header">
+            <div>
+              <p className="irm-form-page-eyebrow">Interest rate setup</p>
+              <h1 id="irm-form-page-title">{dialog.master ? 'Edit interest rate master' : 'Create interest rate master'}</h1>
+              <p className="irm-form-page-description">Choose a product, set the effective date, and define its rate tiers. Required fields are marked with an asterisk.</p>
+            </div>
+            <button className="ir-btn irm-form-back" type="button" onClick={reset} disabled={saving} aria-label="Back to interest rate masters" title="Back to interest rate masters"><ChevronLeft size={14} /></button>
+          </header>
+          <section className="irm-form-card">
             {message?.type === 'error' && <div className="irm-message error" role="alert">{message.text}</div>}
             <form className="ir-form irm-form" onSubmit={submit} noValidate>
-              <div className="ir-top-fields">
+              <section className="irm-form-section" aria-labelledby="irm-product-heading">
+                <div className="irm-form-section-head"><span className="irm-form-section-number">01</span><div><h2 id="irm-product-heading">Product and effective date</h2><p>Choose the product and when these rates take effect.</p></div></div>
+                <div className="ir-top-fields">
                 <div className="ir-field">
                   <label htmlFor="ir-productCode">Product Code *</label>
                   <div className="irm-product-control">
@@ -451,8 +539,11 @@ export default function InterestRateMasterPage() {
                   <input id="ir-effectiveDate" value={form.effectiveDate} onChange={(event) => updateHeader('effectiveDate', event.target.value)} type="date" min={getToday()} aria-required="true" aria-invalid={Boolean(errors.effectiveDate)} aria-describedby={errors.effectiveDate ? 'ir-effectiveDate-error' : undefined} />
                   {errors.effectiveDate && <small className="ir-error" id="ir-effectiveDate-error">{errors.effectiveDate}</small>}
                 </label>
-              </div>
-              <div className="ir-table-wrap">
+                </div>
+              </section>
+              <section className="irm-form-section" aria-labelledby="irm-tiers-heading">
+                <div className="irm-form-section-head"><span className="irm-form-section-number">02</span><div><h2 id="irm-tiers-heading">Interest rate tiers</h2><p>Define progressive amount and tenure bands, then set applicable interest rates.</p></div></div>
+                <div className="ir-table-wrap">
                 <table className="ir-table">
                   <thead><tr><th>Sr.</th><th>Up to Amount (₹)</th><th>Up to Months</th><th>Normal Int. %</th><th>Penal Rate %</th><th>Adhoc Rate %</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
@@ -487,15 +578,16 @@ export default function InterestRateMasterPage() {
                     ))}
                   </tbody>
                 </table>
-              </div>
-              {errors.bands && <p className="ir-error" role="alert">{errors.bands}</p>}
-              <div className="ir-tools">
-                <button className="ir-add" type="button" onClick={addBand}><Plus size={14} /> Add rate tier</button>
-              </div>
+                </div>
+                {errors.bands && <p className="ir-error" role="alert">{errors.bands}</p>}
+                <div className="ir-tools">
+                  <button className="ir-add" type="button" onClick={addBand}><Plus size={14} /> Add rate tier</button>
+                </div>
+              </section>
               <div className="ir-actions"><button className="ir-btn" type="button" onClick={reset} disabled={saving}>Cancel</button><button className="ir-btn ir-submit" type="submit" disabled={saving}>{saving ? <LoaderCircle className="ir-spin" size={15} /> : <Save size={15} />}{saving ? 'Saving...' : dialog.master ? 'Update master' : 'Create master'}</button></div>
             </form>
           </section>
-        </div>
+        </main>
       )}
 
       {dialog?.type === 'view' && (
