@@ -30,6 +30,7 @@ import { getBankBranches } from '../services/bank_branch';
 import { getLoanProducts } from '../services/loanProducts';
 import { describeApplicableRate, useApplicableInterestRate } from '../hooks/useApplicableInterestRate';
 import { getSanctionedTerms } from '../services/sanction';
+import { useRouter } from '../lib/navigation';
 import {
   getIndividualCustomer,
   getIndividualCustomers,
@@ -1324,6 +1325,7 @@ export default function RetailLoanApplicationForm({
   readOnly = false,
   backLabel = 'Loan Dashboard',
 }) {
+  const router = useRouter();
   const isEditMode = Boolean(application);
   const [form, setForm] = useState(() => createInitialRetailLoanForm(application));
   const [currentStep, setCurrentStep] = useState(0);
@@ -1351,6 +1353,7 @@ export default function RetailLoanApplicationForm({
   const [leadProduct, setLeadProduct] = useState(null);
   // Sanction of the selected customer: { status: 'loading' | 'loaded' | 'none' | 'error', terms, message }.
   const [customerSanction, setCustomerSanction] = useState(null);
+  const [sanctionPromptCustomer, setSanctionPromptCustomer] = useState(null);
   const [pendingSanctionFields, setPendingSanctionFields] = useState([]);
   const [todayDate, setTodayDate] = useState(getTodayDate);
   const submissionLock = useRef(false);
@@ -1588,6 +1591,7 @@ export default function RetailLoanApplicationForm({
     const nextForm = { ...form, [name]: value };
     if (name === 'customerId' && value !== form.customerId) {
       setCustomerSanction(null);
+      setSanctionPromptCustomer(null);
       setPendingSanctionFields([]);
     }
     if (name === 'productCode') {
@@ -1791,6 +1795,7 @@ export default function RetailLoanApplicationForm({
     setRepaymentPage(0);
     setCustomerSelectionLoading(false);
     setCustomerSanction(null);
+    setSanctionPromptCustomer(null);
     setPendingSanctionFields([]);
     setDirty(false);
     setSaveMessage('');
@@ -1909,6 +1914,7 @@ export default function RetailLoanApplicationForm({
         setCustomerPickerOpen(false);
         setCustomerPickerSearch('');
 
+        setSanctionPromptCustomer(null);
         setCustomerSanction({ status: 'loading' });
         try {
           const terms = await getSanctionedTerms(customerCode, controller.signal);
@@ -1918,6 +1924,10 @@ export default function RetailLoanApplicationForm({
             setPendingSanctionFields(getSanctionFormValues(terms));
           } else {
             setCustomerSanction({ status: 'none' });
+            setSanctionPromptCustomer({
+              customerCode,
+              customerName: getCustomerPickerName(selectedCustomer),
+            });
           }
         } catch (sanctionError) {
           if (!controller.signal.aborted) {
@@ -3324,6 +3334,63 @@ export default function RetailLoanApplicationForm({
                 </section>
               </div>
             )}
+
+            {sanctionPromptCustomer && (
+              <div
+                className="customer-picker-overlay"
+                onMouseDown={() => setSanctionPromptCustomer(null)}
+              >
+                <section
+                  className="customer-picker-modal sanction-prompt-modal"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="sanction-prompt-title"
+                  onMouseDown={(event) => event.stopPropagation()}
+                >
+                  <header className="customer-picker-header">
+                    <div>
+                      <h2 id="sanction-prompt-title">Customer Not Sanctioned</h2>
+                      <p>
+                        {sanctionPromptCustomer.customerName
+                          ? `${sanctionPromptCustomer.customerName} (${sanctionPromptCustomer.customerCode})`
+                          : sanctionPromptCustomer.customerCode}
+                        {' '}has no current sanction.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="customer-picker-close"
+                      aria-label="Close sanction prompt"
+                      onClick={() => setSanctionPromptCustomer(null)}
+                    >
+                      <X size={18} aria-hidden="true" />
+                    </button>
+                  </header>
+                  <div className="sanction-prompt-body">
+                    <p>Sanction this customer before applying for a loan.</p>
+                    <div className="sanction-prompt-actions">
+                      <button
+                        type="button"
+                        className="customer-picker-select"
+                        onClick={() => {
+                          router.push(`/sanction?customer=${encodeURIComponent(sanctionPromptCustomer.customerCode)}`);
+                          setSanctionPromptCustomer(null);
+                        }}
+                      >
+                        Go to Sanction Page
+                      </button>
+                      <button
+                        type="button"
+                        className="sanction-prompt-close"
+                        onClick={() => setSanctionPromptCustomer(null)}
+                      >
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+            )}
           </div>
         </Card>
       </div>
@@ -3729,6 +3796,44 @@ export default function RetailLoanApplicationForm({
           border-radius: 12px;
           background: #fff;
           box-shadow: 0 20px 60px rgba(15, 35, 45, .24);
+        }
+
+        .sanction-prompt-modal {
+          width: min(480px, 100%);
+          max-height: none;
+        }
+
+        .sanction-prompt-body {
+          padding: 0 22px 22px;
+          color: #4a626b;
+          font-size: 14px;
+        }
+
+        .sanction-prompt-body p {
+          margin: 0 0 20px;
+        }
+
+        .sanction-prompt-actions {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-end;
+          gap: 10px;
+        }
+
+        .sanction-prompt-close {
+          min-height: 38px;
+          padding: 0 16px;
+          border: 1px solid #d7e2e5;
+          border-radius: 7px;
+          background: #fff;
+          color: #4a626b;
+          font: inherit;
+          font-weight: 600;
+          cursor: pointer;
+        }
+
+        .sanction-prompt-close:hover {
+          background: #f3f7f8;
         }
 
         .customer-picker-header {

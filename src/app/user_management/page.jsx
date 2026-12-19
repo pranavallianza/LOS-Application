@@ -26,8 +26,8 @@ import PageHeader from '../../components/PageHeader';
 
 import Card from '../../components/Card';
 import { PermissionGate } from '../../components/AccessControl';
-import { api } from '../../services/api.js';
 import { getLeads } from '../../services/localLeads';
+import { getIndividualCustomers } from '../../services/individual_customer_onboarding.js';
 import { getUsers, normalizeUserRecord } from '../../services/user_management';
 
 const USERS_PER_PAGE = 5;
@@ -47,6 +47,8 @@ export default function UserManagementPage() {
   const [leads, setLeads] = useState([]);
 
   const [customers, setCustomers] = useState([]);
+
+  const [customersError, setCustomersError] = useState('');
 
   const [searchInput, setSearchInput] = useState('');
 
@@ -73,11 +75,23 @@ export default function UserManagementPage() {
       }
     };
 
+    const loadCustomers = async () => {
+      try {
+        const customerRecords = await getIndividualCustomers({ size: 100 });
+        if (!cancelled) setCustomers(customerRecords);
+      } catch (error) {
+        if (!cancelled) {
+          setCustomersError(
+            error instanceof Error ? error.message : 'Unable to load customers.',
+          );
+        }
+      }
+    };
+
     loadUsers();
+    loadCustomers();
 
     setLeads(getLeads());
-
-    setCustomers(api.customers);
 
     if (typeof window !== 'undefined') {
 
@@ -319,7 +333,12 @@ export default function UserManagementPage() {
 
           { key: 'leads', label: 'Total Leads', count: leads.length },
 
-          { key: 'customers', label: 'Total Customers', count: customers.length },
+          {
+            key: 'customers',
+            label: 'Total Customers',
+            count: customersError ? '!' : customers.length,
+            title: customersError,
+          },
 
           { key: 'employees', label: 'Total Employees', count: employees.length },
 
@@ -331,7 +350,13 @@ export default function UserManagementPage() {
 
               key={summary.key}
 
-              aria-label={`${summary.label}: ${summary.count}`}
+              aria-label={
+                summary.title
+                  ? `${summary.label}: ${summary.title}`
+                  : `${summary.label}: ${summary.count}`
+              }
+
+              title={summary.title || undefined}
 
               style={{
 

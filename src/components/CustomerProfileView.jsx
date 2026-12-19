@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   User,
   UserCheck,
-  UserRound,
   UsersRound,
   Wallet,
   X,
@@ -51,33 +50,6 @@ const PROFILE_TABS = [
   { id: 'loan', label: 'Loan History', icon: Landmark },
   { id: 'references', label: 'Reference', icon: UsersRound },
 ];
-
-function formatDisplayCustomerName(customer, normalizedForm) {
-  if (!customer) return 'Customer Profile';
-  const form = normalizedForm || customer.onboardingForm || customer.formData || {};
-  let title = form.title || customer.title || '';
-  let firstName = form.fullName || customer.firstName || '';
-  let lastName = form.lastName || customer.lastName || '';
-
-  if (!firstName && (customer.name || customer.customerName)) {
-    const parts = String(customer.name || customer.customerName).trim().split(/\s+/);
-    if (/^(mr|mrs|ms|dr|miss|shri|smt)\.?$/i.test(parts[0])) {
-      title = title || parts[0];
-      firstName = parts[1] || '';
-      lastName = parts.slice(2).join(' ') || '';
-    } else {
-      firstName = parts[0] || '';
-      lastName = parts.slice(1).join(' ') || '';
-    }
-  }
-
-  const titleText = typeof title === 'object' && title !== null
-    ? title.name ?? title.label ?? title.value ?? ''
-    : title;
-  const cleanTitle = String(titleText ?? '').replace(/\.$/, '');
-  const nameDisplay = [cleanTitle, firstName, lastName].filter(Boolean).join(' ');
-  return nameDisplay || customer.name || '';
-}
 
 function getCustomerForm(customer) {
   const savedForm = customer.onboardingForm && typeof customer.onboardingForm === 'object'
@@ -215,7 +187,13 @@ function DetailCard({ label, value, isFile = false }) {
             <span className="view-file-text">{typeof value === 'object' ? value.name : String(value)}</span>
           </span>
         ) : (
-          <strong className="view-detail-value">{displayValue(value, label)}</strong>
+          <input
+            className="view-detail-value"
+            type="text"
+            value={displayValue(value, label)}
+            disabled
+            aria-label={label}
+          />
         )}
       </div>
     </div>
@@ -335,42 +313,29 @@ export default function CustomerProfileView({ customerId }) {
   };
 
   const form = customer ? getCustomerForm(customer) : null;
-  const customerName = customer ? formatDisplayCustomerName(customer, form) : 'Customer Profile';
-  const customerPhone = customer?.phone || form?.mobileNo || '';
-  const customerEmail = customer?.email || form?.email || '';
-  const kycStatus = displayValue(form?.kycStatus || customer?.kyc || '');
-  const activeLoans = customer?.activeLoans ?? (form?.loanHistory?.length || 0);
-  const customerInitials = customerName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-
   return (
     <AppShell title={`View Customer: ${customerId}`}>
       <div className="customer-view-page">
         {/* Top Header Row matching Edit with exact green back button */}
-        <div className="customer-view-top-header">
-          <div>
-            <p className="customer-view-sub-id">
-              <span>Customer ID: {customerId}</span>
-              {kycStatus ? (
-                <span className={`kyc-badge ${kycStatus === 'Verified' ? 'verified' : 'pending'}`}>
-                  {kycStatus}
-                </span>
-              ) : null}
-            </p>
+        <div className="loan-onboarding-heading customer-view-top-header">
+          <div className="customer-view-heading-copy">
+            <h1>View Individual Customer</h1>
+            <p>Customer ID: {customerId}</p>
           </div>
           <Link
             href="/customer_management"
             className="loan-back-button"
             style={{
-              height: '44px',
-              minWidth: '88px',
-              padding: '0 16px',
+              height: '32px',
+              minWidth: 'auto',
+              padding: '0 10px',
               gap: '6px',
-              fontSize: '14px',
-              background: '#08644f',
-              borderColor: '#08644f',
+              fontSize: '13px',
+              background: '#368262',
+              borderColor: '#368262',
               color: '#fff',
               textDecoration: 'none',
-              borderRadius: '10px',
+              borderRadius: '8px',
               display: 'inline-flex',
               alignItems: 'center',
               fontWeight: '600',
@@ -386,26 +351,10 @@ export default function CustomerProfileView({ customerId }) {
             {isLoading ? <p>Loading customer details...</p> : <p role="alert">{loadError}</p>}
           </Card>
         ) : (
-          <Card className="customer-view-card">
-            {/* Customer summary */}
-            <div className="customer-view-summary" aria-label="Customer profile summary">
-              <div className="customer-view-identity">
-                <div className="customer-view-avatar" aria-hidden="true">{customerInitials || <UserRound size={26} />}</div>
-                <div className="customer-view-identity-copy">
-                  <strong>{customerName}</strong>
-                  <span>{customerPhone}{customerPhone && customerEmail ? '  ·  ' : ''}{customerEmail}</span>
-                </div>
-              </div>
-              <div className="customer-view-summary-stats">
-                <div><span>Customer type</span><strong>{displayValue(form?.customerType || customer?.type || '')}</strong></div>
-                <div><span>KYC status</span><strong className="customer-view-kyc-value">{kycStatus}</strong></div>
-                <div><span>Active loans</span><strong>{activeLoans}</strong></div>
-              </div>
-            </div>
-
+          <Card className="loan-application-card customer-view-card">
             {/* Stepper / Tab Navigation matching Edit & Add steps */}
             <nav
-              className="customer-view-tabs"
+              className="loan-stepper customer-onboarding-stepper"
               role="tablist"
               aria-label="Customer details sections"
               onKeyDown={handleTabKeyDown}
@@ -415,7 +364,7 @@ export default function CustomerProfileView({ customerId }) {
                 const isActive = activeTab === tab.id;
                 return (
                   <button
-                    className={`customer-view-tab ${isActive ? 'active' : ''}`}
+                    className={`loan-step customer-onboarding-step ${isActive ? 'active' : ''}`}
                     id={`customer-view-tab-${tab.id}`}
                     key={tab.id}
                     type="button"
@@ -425,8 +374,10 @@ export default function CustomerProfileView({ customerId }) {
                     tabIndex={isActive ? 0 : -1}
                     onClick={() => setActiveTab(tab.id)}
                   >
-                    <Icon size={14} aria-hidden="true" />
-                    <span>{tab.label}</span>
+                    <span className="loan-step-bubble">
+                      <Icon size={14} aria-hidden="true" />
+                    </span>
+                    <span className="loan-step-text">{tab.label}</span>
                   </button>
                 );
               })}
@@ -855,10 +806,21 @@ export default function CustomerProfileView({ customerId }) {
         .view-doc-preview-content img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
         .view-doc-preview-content iframe { width: 100%; height: 100%; border: 0; background: #fff; }
         .customer-view-page { min-width: 0; color: #1c3035; }
-        .customer-view-top-header { display:flex; align-items:center; justify-content:space-between; margin-top:-15px; margin-bottom:20px; }
+        .customer-view-top-header {
+          flex-direction:row !important;
+          align-items:center;
+          justify-content:space-between;
+          width:100%;
+          margin-top:-15px;
+          margin-bottom:26px;
+        }
+        .customer-view-heading-copy { display:flex; align-items:baseline; gap:18px; }
+        .customer-view-top-header .loan-back-button { flex:none; }
+        .customer-view-heading-copy h1 { margin:10px; color:#23474C; font:700 23px Manrope; }
+        .customer-view-heading-copy p { margin:0; color:#4f686c; font:500 15px Manrope; }
         .customer-view-sub-id { display:flex; align-items:center; gap:12px; margin:0; color:#526871; font-size:13px; font-weight:500; }
         .customer-view-sub-id > span:first-child { color:#526871; }
-        .customer-view-card { padding:0; border:0; border-radius:0; background:transparent; box-shadow:none; }
+        .customer-view-card { padding:40px 60px; border:1px solid #d5e2de; border-radius:12px; background:#fff; box-shadow:0 8px 26px rgba(28,66,55,.045); }
         .customer-view-state { min-height:140px; display:grid; place-items:center; color:#718185; padding:24px; border:1px solid #dce7e5; border-radius:16px; background:#fff; }
         .customer-view-summary { min-height:112px; display:flex; align-items:center; justify-content:space-between; gap:28px; margin-bottom:20px; padding:22px 24px; border:1px solid #dce7e5; border-radius:16px; background:#fff; }
         .customer-view-identity { display:flex; align-items:center; gap:16px; min-width:0; }
@@ -896,45 +858,32 @@ export default function CustomerProfileView({ customerId }) {
         }
 
         /* Tabs Navigation */
-        .customer-view-tabs { display:flex; gap:0; margin-bottom:20px; padding:0 12px; overflow-x:auto; border:1px solid #dce7e5; border-radius:16px; background:#fff; scrollbar-width:thin; }
-
-        .customer-view-tab {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          flex: 0 0 auto;
-          min-height: 48px;
-          padding: 8px 16px;
-          border: 0;
-          border-radius: 0;
-          background: #fff;
-          color: #60757b;
-          font-family: inherit;
-          font-size: 13px;
-          font-weight: 500;
-          white-space: nowrap;
-          cursor: pointer;
-          transition: all 0.15s ease;
+        .customer-onboarding-stepper {
+          box-sizing:border-box;
+          width:100%;
+          flex-wrap:nowrap;
+          padding:18px 24px;
+          border:1px solid #d5e5dc;
+          border-radius:10px;
+          background:#f5f7f7;
+          overflow-x:auto;
+          scrollbar-width:auto;
         }
-
-        .customer-view-tab:hover {
-          background: #f5f9f8;
-          color: #08745b;
+        .customer-onboarding-stepper::-webkit-scrollbar {
+          height:4px;
         }
-
-        .customer-view-tab.active {
-          background: #fff;
-          color: #08745b;
-          box-shadow: inset 0 -3px 0 #08745b;
+        .customer-onboarding-stepper::-webkit-scrollbar-track {
+          background:#eef1f1;
+          border-radius:8px;
         }
-
-        .customer-view-tab svg { display:none; }
-        .customer-view-tabpanel { padding:28px 32px; border:1px solid #dce7e5; border-radius:16px; background:#fff; }
+        .customer-onboarding-stepper::-webkit-scrollbar-thumb {
+          background:#aebdbc;
+          border-radius:8px;
+        }
+        .customer-onboarding-stepper .customer-onboarding-step { font-family:inherit; cursor:pointer; }
+        .customer-view-tabpanel { padding:0; border:0; border-radius:0; background:#fff; }
         .customer-view-tabpanel:focus { outline:2px solid #08745b; outline-offset:2px; }
-        .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:20px 24px; }
-        .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child > .customer-view-section-card { display:contents; }
-        .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child .customer-view-section-header { display:none; }
-        .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child .customer-view-grid { display:contents; }
+        .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { display:flex; flex-direction:column; gap:18px; }
 
         /* Section Cards & Stacks */
         .customer-view-sections-stack {
@@ -944,18 +893,14 @@ export default function CustomerProfileView({ customerId }) {
         }
 
         .customer-view-section-card {
-          padding: 20px 22px;
-          border: 1px solid #e5edeb;
-          border-radius: 12px;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
           background: #fff;
           box-shadow: none;
         }
 
-        .customer-view-section-header {
-          margin-bottom: 16px;
-          padding-bottom: 11px;
-          border-bottom: 1px solid #edf3f4;
-        }
+        .customer-view-section-header { display:none; }
 
         .customer-view-section-header h2 {
           margin: 0;
@@ -1003,8 +948,8 @@ export default function CustomerProfileView({ customerId }) {
         .view-detail-box {
           display: flex;
           flex-direction: column;
-          gap: 5px;
-          padding: 4px 0;
+          gap: 6px;
+          padding: 0;
           border: 0;
           border-radius: 0;
           background: transparent;
@@ -1012,9 +957,9 @@ export default function CustomerProfileView({ customerId }) {
         }
 
         .view-detail-label {
-          color: #5a7078;
+          color: #263f42;
           font-size: 12px;
-          font-weight: 500;
+          font-weight: 600;
           text-transform: none;
           letter-spacing: 0;
         }
@@ -1026,12 +971,22 @@ export default function CustomerProfileView({ customerId }) {
         }
 
         .view-detail-value {
-          color: #1c3035;
-          font-size: 15px;
-          font-weight: 500;
-          line-height: 1.4;
-          overflow-wrap: anywhere;
+          box-sizing: border-box;
+          width: 100%;
+          height: 38px;
+          min-height: 38px;
+          padding: 0 10px;
+          border: 1px solid #a9d2b8;
+          border-radius: 8px;
+          background: #E7F5EC;
+          color: #263f42;
+          font: inherit;
+          font-size: 12px;
+          cursor: default;
+          opacity: 1;
+          -webkit-text-fill-color: #263f42;
         }
+        .view-detail-value:disabled { cursor:not-allowed; opacity:1; }
 
         .view-file-pill {
           display: inline-flex;
@@ -1132,17 +1087,20 @@ export default function CustomerProfileView({ customerId }) {
         @media (max-width: 900px) {
           .customer-view-summary { align-items:flex-start; flex-direction:column; }
           .customer-view-summary-stats > div:first-child { border-left:0; padding-left:0; }
-          .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .customer-view-card { padding:28px 32px; }
         }
         @media (max-width: 560px) {
           .customer-view-top-header { margin-top:0; }
+          .customer-view-heading-copy { align-items:flex-start; flex-direction:column; gap:4px; }
+          .customer-view-heading-copy h1 { margin:0; font-size:19px; }
           .customer-view-summary { padding:18px; }
           .customer-view-avatar { width:52px; height:52px; flex-basis:52px; }
           .customer-view-identity-copy strong { font-size:19px; }
           .customer-view-identity-copy span { white-space:normal; }
           .customer-view-summary-stats { width:100%; justify-content:space-between; }
           .customer-view-summary-stats > div { min-width:0; padding:0 10px; }
-          .customer-view-tabpanel { padding:20px 18px; }
+          .customer-view-tabpanel { padding:0; }
+          .customer-view-card { padding:20px 18px; }
           .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { grid-template-columns:1fr; }
         }
       `}</style>

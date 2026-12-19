@@ -14,7 +14,6 @@ import {
   readSavedGoldLoanApplications,
 } from './GoldLoanApplication';
 import GoldLoanApplicationView from './GoldLoanApplicationView';
-import { api } from '../services/api';
 
 export default function GoldLoanApplicationRecord({ id, mode }) {
   const router = useRouter();
@@ -28,17 +27,7 @@ export default function GoldLoanApplicationRecord({ id, mode }) {
     setApplication(null);
     setLoadError('');
     try {
-      const savedApplications = readSavedGoldLoanApplications();
-      const savedById = new Map(
-        savedApplications.map((record) => [getApplicationId(record), record]),
-      );
-      const records = (Array.isArray(api.applications) ? api.applications : [])
-        .map((record) => ({
-          ...record,
-          ...(savedById.get(getApplicationId(record)) || {}),
-        }));
-      const recordIds = new Set(records.map(getApplicationId));
-      records.push(...savedApplications.filter((record) => !recordIds.has(getApplicationId(record))));
+      const records = readSavedGoldLoanApplications().filter(isGoldLoanApplication);
 
       const match = records.find(
         (record) => getApplicationId(record) === id && isGoldLoanApplication(record),

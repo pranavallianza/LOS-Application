@@ -1280,16 +1280,24 @@ function Field({
   max,
   step,
   readOnly,
+  disabled,
   children,
   datePickerName,
   className = ''
 }) {
+  const [isEdited, setIsEdited] = useState(false);
   const isRequired = /\s\*$/.test(label);
   const displayLabel = isRequired ? label.replace(/\s\*$/, '') : label;
   const id = `field-${displayLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
 
   return (
-    <label className={`loan-field ${className}`} data-filled={value !== undefined && value !== null && value !== '' ? 'true' : undefined} htmlFor={id}>
+    <label
+      className={`loan-field ${className}`}
+      data-filled={value !== undefined && value !== null && value !== '' ? 'true' : undefined}
+      data-edited={isEdited ? 'true' : undefined}
+      htmlFor={id}
+      onChangeCapture={() => setIsEdited(true)}
+    >
       <span>{displayLabel}{isRequired && <em className="customer-required-mark">*</em>}</span>
 
       {children || (type === 'date' ? (
@@ -1298,7 +1306,10 @@ function Field({
           name={datePickerName || id}
           label={displayLabel}
           value={value}
-          onChange={onChange}
+          onChange={(nextValue) => {
+            setIsEdited(true);
+            onChange(nextValue);
+          }}
           min={min}
           max={max}
           calendarStartDate={value || max || min}
@@ -1318,6 +1329,7 @@ function Field({
           max={max}
           step={step}
           readOnly={readOnly}
+          disabled={disabled}
           aria-invalid={Boolean(error)}
           aria-required={isRequired || undefined}
         />
@@ -1338,11 +1350,17 @@ function SelectField({
   className = '',
   disabled = false
 }) {
+  const [isEdited, setIsEdited] = useState(false);
   const isRequired = /\s\*$/.test(label);
   const displayLabel = isRequired ? label.replace(/\s\*$/, '') : label;
 
   return (
-    <label className={`loan-field ${className}`} data-filled={value !== undefined && value !== null && value !== '' ? 'true' : undefined}>
+    <label
+      className={`loan-field ${className}`}
+      data-filled={value !== undefined && value !== null && value !== '' ? 'true' : undefined}
+      data-edited={isEdited ? 'true' : undefined}
+      onChangeCapture={() => setIsEdited(true)}
+    >
       <span>{displayLabel}{isRequired && <em className="customer-required-mark">*</em>}</span>
 
       <select
@@ -1391,6 +1409,9 @@ function TableInput({
   maxLength,
   inputMode
 }) {
+  const [isEdited, setIsEdited] = useState(false);
+  const filled = value !== undefined && value !== null && value !== '';
+
   return (
     <>
       {type === 'date' ? (
@@ -1399,10 +1420,13 @@ function TableInput({
           name={datePickerName || label}
           label={label}
           value={value}
-          onChange={onChange}
+          onChange={(nextValue) => {
+            setIsEdited(true);
+            onChange(nextValue);
+          }}
           min={min}
           calendarStartDate={value || min}
-          className={`customer-onboarding-date-picker ${datePickerClassName}`.trim()}
+          className={`customer-onboarding-date-picker ${datePickerClassName} ${filled ? 'customer-edit-filled' : ''} ${isEdited ? 'customer-edit-dirty' : ''}`.trim()}
           invalid={Boolean(error)}
           emptyLabel=""
         />
@@ -1411,6 +1435,9 @@ function TableInput({
           type={type}
           value={value ?? ''}
           onChange={(event) => onChange(event.target.value)}
+          data-filled={filled ? 'true' : undefined}
+          data-edited={isEdited ? 'true' : undefined}
+          onChangeCapture={() => setIsEdited(true)}
           min={min}
           step={step}
           maxLength={maxLength}
@@ -2312,9 +2339,30 @@ export default function LoanApplicationPage() {
         .customer-onboarding-shell.customer-lead-prefilled .loan-field[data-filled="true"] input:focus,
         .customer-onboarding-shell.customer-lead-prefilled .loan-field[data-filled="true"] select:focus,
         .customer-onboarding-shell.customer-lead-prefilled .loan-field[data-filled="true"] textarea:focus{background-color:#e8f5ec!important;border-color:#368262!important}
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-filled="true"]:not([data-edited="true"]) input,
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-filled="true"]:not([data-edited="true"]) select,
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-filled="true"]:not([data-edited="true"]) textarea,
+        .customer-onboarding-shell.customer-edit-mode input[data-filled="true"]:not([data-edited="true"]),
+        .customer-onboarding-shell.customer-edit-mode select[data-filled="true"]:not([data-edited="true"]),
+        .customer-onboarding-shell.customer-edit-mode textarea[data-filled="true"]:not([data-edited="true"]),
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-filled="true"]:not([data-edited="true"]) .lead-date-picker-trigger,
+        .customer-onboarding-shell.customer-edit-mode .customer-onboarding-date-picker.customer-edit-filled:not(.customer-edit-dirty) .lead-date-picker-trigger{background-color:#E7F5EC!important;border-color:#a9d2b8!important;box-shadow:none!important}
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-edited="true"] input,
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-edited="true"] select,
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-edited="true"] textarea,
+        .customer-onboarding-shell.customer-edit-mode input[data-edited="true"],
+        .customer-onboarding-shell.customer-edit-mode select[data-edited="true"],
+        .customer-onboarding-shell.customer-edit-mode textarea[data-edited="true"],
+        .customer-onboarding-shell.customer-edit-mode .loan-field[data-edited="true"] .lead-date-picker-trigger,
+        .customer-onboarding-shell.customer-edit-mode .customer-onboarding-date-picker.customer-edit-dirty .lead-date-picker-trigger{background-color:#fff!important;border-color:#c6dacf!important;box-shadow:none!important}
+        .customer-onboarding-shell.customer-edit-mode input:disabled{cursor:not-allowed;opacity:1;color:#263f42}
         @media(max-width:640px){.customer-lead-picker-head,.customer-lead-picker-body{padding:14px}.customer-lead-picker-head h2{font-size:18px}.customer-lead-picker-table th,.customer-lead-picker-table td{padding:9px 7px;font-size:11px}}
       `}</style>
-      <div className={`loan-application-shell customer-onboarding-shell ${leadPrefilled ? 'customer-lead-prefilled' : ''}`}
+      <div
+        className={`loan-application-shell customer-onboarding-shell ${leadPrefilled ? 'customer-lead-prefilled' : ''} ${isEditMode ? 'customer-edit-mode' : ''}`}
+        onChangeCapture={(event) => {
+          event.target.dataset.edited = 'true';
+        }}
         style={{
           paddingLeft: "25px",
           paddingRight: "25px",
@@ -2408,6 +2456,7 @@ export default function LoanApplicationPage() {
                   onChange={(value) =>
                     updateField('panCard', normalizePan(value))
                   }
+                  disabled={isEditMode}
                   maxLength={10}
                   error={currentStepErrors.panCard}
                 />
@@ -2632,6 +2681,7 @@ export default function LoanApplicationPage() {
                   label="CKYC *"
                   value={form.kycRegn}
                   onChange={(value) => updateField('kycRegn', value)}
+                  disabled={isEditMode}
                   inputMode="numeric"
                   maxLength={14}
                   error={currentStepErrors.kycRegn}
@@ -2654,6 +2704,7 @@ export default function LoanApplicationPage() {
                       value.replace(/\D/g, '').slice(0, 12)
                     )
                   }
+                  disabled={isEditMode}
                   inputMode="numeric"
                   maxLength={12}
                   error={currentStepErrors.aadhaarNumber}
@@ -3316,6 +3367,7 @@ export default function LoanApplicationPage() {
                           <td>
                             <select
                               value={row.name}
+                              data-filled={row.name ? 'true' : undefined}
                               onChange={(event) =>
                                 updateArrayItem('documents', index, 'name', event.target.value)
                               }

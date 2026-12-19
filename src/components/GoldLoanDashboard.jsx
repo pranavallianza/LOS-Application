@@ -17,7 +17,6 @@ import AppShell from './AppShell';
 import Card from './Card';
 import PageHeader from './PageHeader';
 import LoanDashboardStyles from './LoanDashboardStyles';
-import { api } from '../services/api';
 import {
   formatAmount,
   formatApplicationDate,
@@ -50,21 +49,7 @@ const formatApplicationIdDisplay = (value) => {
 };
 
 function getApplicationRecords() {
-  const savedApplications = readSavedGoldLoanApplications();
-  const savedById = new Map(
-    savedApplications.map((application) => [getApplicationId(application), application]),
-  );
-  const baseApplications = (Array.isArray(api.applications) ? api.applications : [])
-    .map((application) => ({
-      ...application,
-      ...(savedById.get(getApplicationId(application)) || {}),
-    }));
-  const baseIds = new Set(baseApplications.map(getApplicationId));
-  const newApplications = savedApplications.filter(
-    (application) => !baseIds.has(getApplicationId(application)),
-  );
-
-  return [...baseApplications, ...newApplications].filter(isGoldLoanApplication);
+  return readSavedGoldLoanApplications().filter(isGoldLoanApplication);
 }
 
 export default function GoldLoanDashboard() {
@@ -76,8 +61,6 @@ export default function GoldLoanDashboard() {
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
-  const applicationsAvailable = Array.isArray(api.applications);
-
   useEffect(() => {
     try {
       setApplications(getApplicationRecords());
@@ -235,11 +218,7 @@ export default function GoldLoanDashboard() {
             </button>
           </form>
 
-          {!applicationsAvailable ? (
-            <div className="loan-table-message error-message" role="alert">
-              Application records are unavailable. Please try again later.
-            </div>
-          ) : !loaded ? (
+          {!loaded ? (
             <div className="loan-table-message" role="status">Loading Gold Loan applications...</div>
           ) : filteredApplications.length === 0 ? (
             <div className="loan-table-message">
