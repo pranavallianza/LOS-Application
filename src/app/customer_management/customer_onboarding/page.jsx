@@ -861,6 +861,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       errors.occupation = 'Occupation must contain letters and spaces only, up to 50 characters.';
     }
     required('dob', values.dob, 'Date of birth is required.');
+    required('maritalStatus', values.maritalStatus, 'Marital status is required.');
 
     if (values.dob && !isValidDate(values.dob)) {
       errors.dob = 'Enter a valid date of birth.';
@@ -2313,8 +2314,9 @@ export default function LoanApplicationPage() {
         .customer-onboarding-save-error{position:static;top:auto;right:auto;z-index:auto;width:min(420px,100%);margin:12px 0 0 auto;box-shadow:none}
         .customer-lead-id-control{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 40px;gap:8px;align-items:center}
         .customer-onboarding-shell .loan-field .customer-lead-id-control input{box-sizing:border-box;flex:1;min-width:0;height:38px!important;min-height:38px!important;padding:0 38px 0 10px;border:1px solid #c6dacf;border-radius:8px;background:#fff;color:#263f42;font:inherit}
-        .customer-onboarding-shell .loan-field .customer-lead-search-button{display:grid!important;box-sizing:border-box;width:40px!important;height:38px!important;min-height:38px!important;flex:none;place-items:center;padding:0!important;border:1px solid #bfd0d1;border-radius:8px;background:#fff;color:#117a70;cursor:pointer}
-        .customer-lead-search-button:hover{background:#f3f9f7}
+        .customer-onboarding-shell .loan-field .customer-lead-id-control input.customer-lead-id-picker-input{cursor:pointer}
+        .customer-onboarding-shell .loan-field .customer-lead-search-button{display:grid!important;box-sizing:border-box;width:40px!important;height:38px!important;min-height:38px!important;flex:none;place-items:center;padding:0!important;border:1px solid #08644f;border-radius:8px;background:#08644f;color:#fff;cursor:pointer}
+        .customer-onboarding-shell .loan-field .customer-lead-search-button:hover{background:#075a47;border-color:#075a47}
         .customer-onboarding-shell .loan-field .customer-lead-clear-button{position:absolute;top:50%;right:50px;z-index:1;display:grid!important;box-sizing:border-box;width:24px!important;height:24px!important;min-height:24px!important;transform:translateY(-50%);place-items:center;padding:0!important;border:0;border-radius:5px;background:transparent;color:#637a73;cursor:pointer}
         .customer-lead-clear-button:hover{border-color:#e1b9b9!important;background:#fff6f6!important;color:#a34242!important}
         .customer-lead-picker-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:20px;background:rgba(16,35,39,.62)}
@@ -2442,7 +2444,18 @@ export default function LoanApplicationPage() {
               <div className="field-grid three-col">
                 <Field label="Lead ID *" value={form.leadId} onChange={(value) => updateField('leadId', value)} error={currentStepErrors.leadId}>
                   <div className="customer-lead-id-control">
-                    <input id="field-lead-id" type="text" value={form.leadId ?? ''} onChange={(event) => updateField('leadId', event.target.value)} aria-label="Lead ID" readOnly={isEditMode} />
+                    <input
+                      id="field-lead-id"
+                      type="text"
+                      value={form.leadId ?? ''}
+                      onChange={(event) => updateField('leadId', event.target.value)}
+                      onClick={!isEditMode ? openLeadPicker : undefined}
+                      placeholder={!isEditMode ? 'Search lead ID' : undefined}
+                      aria-label="Lead ID"
+                      aria-haspopup={!isEditMode ? 'dialog' : undefined}
+                      className={!isEditMode ? 'customer-lead-id-picker-input' : undefined}
+                      readOnly={isEditMode}
+                    />
                     {!isEditMode && <button type="button" className="customer-lead-search-button" onClick={openLeadPicker} aria-label="Search leads"><Search size={21} /></button>}
                     {leadPrefilled && form.leadId && <button type="button" className="customer-lead-clear-button" onClick={clearLeadForm} aria-label="Clear lead and onboarding form" title="Clear form"><X size={18} /></button>}
                   </div>
@@ -2741,7 +2754,7 @@ export default function LoanApplicationPage() {
 
               <div className="field-grid name-four-col customer-identity-row">
                 <Field
-                  label="Marital Status"
+                  label="Marital Status *"
                   value={form.maritalStatus}
                   readOnly
                 />
@@ -3695,11 +3708,11 @@ export default function LoanApplicationPage() {
                   <thead>
                     <tr>
                       <th>Sr</th>
-                      <th>Name of the Reference</th>
-                      <th>Relation</th>
-                      <th>Location</th>
-                      <th>Contact No.</th>
-                      <th>Email ID</th>
+                      <th>Name of the Reference <em className="customer-required-mark">*</em></th>
+                      <th>Relation <em className="customer-required-mark">*</em></th>
+                      <th>Location <em className="customer-required-mark">*</em></th>
+                      <th>Contact No. <em className="customer-required-mark">*</em></th>
+                      <th>Email ID <em className="customer-required-mark">*</em></th>
                     </tr>
                   </thead>
                   <tbody>

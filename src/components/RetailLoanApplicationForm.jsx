@@ -419,6 +419,8 @@ const INPUT_VALIDATION = {
   policyNumber: [/^[A-Za-z0-9/-]*$/, 'Use letters, numbers, hyphens, or slashes only.'],
   disbursementAccountNumber: [/^\d*$/, 'Account number must contain digits only.'],
   ifscCode: [/^[A-Za-z0-9]*$/, 'IFSC code must contain letters and numbers only.'],
+  bankName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
+  beneficiaryAccountName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   beneficiaryMobileNumber: [/^\d*$/, 'Mobile number must contain digits only.'],
 };
 const RETAIL_FORM_LOOKUPS = {
@@ -604,19 +606,19 @@ function validateDate(value, label, required = false) {
 function validateRelatedParty(party, index, lookupOptions) {
   const errors = {};
   const prefix = `relatedParties.${index}.`;
-  if (!lookupOptions.nameType?.some((option) => option.value === party.nameType)) {
+  if (party.nameType && !lookupOptions.nameType?.some((option) => option.value === party.nameType)) {
     errors[`${prefix}nameType`] = 'Select a valid name type.';
   }
-  if (!lookupOptions.relation?.some((option) => option.value === party.relation)) {
+  if (party.relation && !lookupOptions.relation?.some((option) => option.value === party.relation)) {
     errors[`${prefix}relation`] = 'Select a valid relation.';
   }
-  errors[`${prefix}customerNo`] = validateCode(party.customerNo, 'Customer number', { required: true });
-  if (!lookupOptions.title?.some((option) => option.value === party.salutation)) {
+  errors[`${prefix}customerNo`] = validateCode(party.customerNo, 'Customer number');
+  if (party.salutation && !lookupOptions.title?.some((option) => option.value === party.salutation)) {
     errors[`${prefix}salutation`] = 'Select a valid salutation.';
   }
-  errors[`${prefix}firstName`] = validateText(party.firstName, 'First name', { required: true, pattern: NAME_PATTERN });
+  errors[`${prefix}firstName`] = validateText(party.firstName, 'First name', { pattern: NAME_PATTERN });
   errors[`${prefix}middleName`] = validateText(party.middleName, 'Middle name', { pattern: NAME_PATTERN });
-  errors[`${prefix}lastName`] = validateText(party.lastName, 'Last name', { required: true, pattern: NAME_PATTERN });
+  errors[`${prefix}lastName`] = validateText(party.lastName, 'Last name', { pattern: NAME_PATTERN });
   return Object.fromEntries(Object.entries(errors).filter(([, error]) => error));
 }
 
@@ -651,12 +653,12 @@ function validateDisbursementField(form, field, fieldValue = form[field], lookup
   if (field === 'bankName') {
     if (value.length < 3) return 'Bank name must contain at least 3 characters.';
     if (value.length > 50) return 'Bank name cannot exceed 50 characters.';
-    if (!TEXT_PATTERN.test(value)) return 'Enter a valid bank name.';
+    if (!NAME_PATTERN.test(value)) return 'Enter a valid bank name using letters only.';
   }
   if (field === 'beneficiaryAccountName') {
     if (value.length < 3) return 'Account name must contain at least 3 characters.';
     if (value.length > 50) return 'Account name cannot exceed 50 characters.';
-    if (!TEXT_PATTERN.test(value)) return 'Enter a valid account name.';
+    if (!NAME_PATTERN.test(value)) return 'Enter a valid account name using letters only.';
   }
   if (field === 'beneficiaryMobileNumber' && !/^[6-9]\d{9}$/.test(rawValue)) {
     return 'Enter a valid 10-digit mobile number starting with 6, 7, 8, or 9.';
@@ -2251,20 +2253,9 @@ export default function RetailLoanApplicationForm({
       setErrors({});
       return;
     }
-    if (target <= currentStep) {
-      setCurrentStep(target);
-      return;
-    }
-    for (let step = currentStep; step < target; step += 1) {
-      const nextErrors = validateStep(step);
-      if (Object.keys(nextErrors).length) {
-        setErrors(nextErrors);
-        setCurrentStep(step);
-        return;
-      }
-    }
     setErrors({});
     setCurrentStep(target);
+    setTimeout(() => setErrors({}), 0);
   };
 
   const blurField = (name) => {
@@ -2523,8 +2514,13 @@ export default function RetailLoanApplicationForm({
                       <div className="customer-id-input-wrap">
                         {input('Customer ID', 'customerId', {
                           required: true,
-                          placeholder: 'Enter customer ID',
-                          className: 'customer-id-clear-field',
+                          placeholder: 'Select Customer ID',
+                          className: 'customer-id-clear-field customer-id-picker-field',
+                          onClick: readOnly ? undefined : () => {
+                            setCustomerPickerSearch('');
+                            setCustomerPickerOpen(true);
+                          },
+                          'aria-haspopup': readOnly ? undefined : 'dialog',
                         })}
                         {!readOnly && String(form.customerId ?? '').trim() && (
                           <button
@@ -2596,35 +2592,6 @@ export default function RetailLoanApplicationForm({
                       required: true,
                     })}
                   </div>
-                  {leadProduct && !readOnly && (
-                    <p
-                      className={`retail-product-source${leadProductLoaded && !leadProductMatch ? ' warning' : ''}`}
-                      role={leadProductLoaded && !leadProductMatch ? 'alert' : 'status'}
-                    >
-                      {leadProduct.status === 'loading' && `Loading the loan product from lead ${leadProduct.leadId}...`}
-                      {leadProductLoaded && leadProductMatch
-                        && `Product taken from lead ${leadProduct.leadId} (${leadProduct.code} - ${leadProductMatch.name || leadProduct.name}).`}
-                      {leadProductLoaded && !leadProductMatch
-                        && `Product ${leadProduct.code} (${leadProduct.name}) comes from lead ${leadProduct.leadId}, but Product Management has no active loan product with code ${leadProduct.code}. Create it there with this code before saving.`}
-                      {leadProduct.status === 'none' && 'This customer is not linked to a lead. Select the loan product.'}
-                      {leadProduct.status === 'error'
-                        && `The product could not be read from lead ${leadProduct.leadId}: ${leadProduct.message} Select the loan product.`}
-                    </p>
-                  )}
-                  {customerSanction && !readOnly && (
-                    <p
-                      className={`retail-product-source${customerSanction.status === 'loaded' || customerSanction.status === 'loading' ? '' : ' warning'}`}
-                      role={customerSanction.status === 'loaded' || customerSanction.status === 'loading' ? 'status' : 'alert'}
-                    >
-                      {customerSanction.status === 'loading' && 'Checking the customer\'s sanction...'}
-                      {customerSanction.status === 'loaded'
-                        && `Sanctioned on ${customerSanction.terms.sanctionDate || '—'}: ₹${Number(customerSanction.terms.sanctionedAmount).toLocaleString('en-IN')} for ${customerSanction.terms.tenureMonths} months at ${Number(customerSanction.terms.interestRate)}%. Loan amount, tenure and interest rate are taken from the sanction${customerSanction.terms.expiryDate ? ` (valid until ${customerSanction.terms.expiryDate})` : ''}.`}
-                      {customerSanction.status === 'none'
-                        && 'This customer has no current sanction. Sanction the case on the Sanction page before the loan application.'}
-                      {customerSanction.status === 'error'
-                        && `The customer's sanction could not be checked: ${customerSanction.message}`}
-                    </p>
-                  )}
                   <div className="retail-grid four-column">
                     {input('Mode of Operation', 'modeOfOperation', {
                       options: getRetailLookupOptions('modeOfOperation'),
@@ -2686,13 +2653,13 @@ export default function RetailLoanApplicationForm({
                       <thead>
                         <tr>
                           <th style={{ width: 44 }}>Sr.</th>
-                          <th>Name Type <span className="retail-required">*</span></th>
-                          <th>Relation <span className="retail-required">*</span></th>
+                          <th>Name Type</th>
+                          <th>Relation</th>
                           <th>Customer No</th>
-                          <th>Sal <span className="retail-required">*</span></th>
-                          <th>First Name <span className="retail-required">*</span></th>
+                          <th>Sal</th>
+                          <th>First Name</th>
                           <th>Middle Name</th>
-                          <th>Last Name <span className="retail-required">*</span></th>
+                          <th>Last Name</th>
                           <th style={{ width: 48 }} aria-label="Actions" />
                         </tr>
                       </thead>
@@ -2701,13 +2668,13 @@ export default function RetailLoanApplicationForm({
                           <tr key={party.id || index}>
                             <td className="row-number">{index + 1}</td>
                             {[
-                              ['nameType', getRetailLookupOptions('nameType', party.nameType), true],
-                              ['relation', getRetailLookupOptions('relation', party.relation), true],
-                              ['customerNo', null, true],
-                              ['salutation', getRetailLookupOptions('title', party.salutation), true],
-                              ['firstName', null, true],
+                              ['nameType', getRetailLookupOptions('nameType', party.nameType), false],
+                              ['relation', getRetailLookupOptions('relation', party.relation), false],
+                              ['customerNo', null, false],
+                              ['salutation', getRetailLookupOptions('title', party.salutation), false],
+                              ['firstName', null, false],
                               ['middleName', null, false],
-                              ['lastName', null, true],
+                              ['lastName', null, false],
                             ].map(([field, options, required]) => (
                               <td key={field} className="related-party-cell">
                                 <div className="related-party-field">
@@ -2804,7 +2771,7 @@ export default function RetailLoanApplicationForm({
                   </div>
                   <div className="retail-grid four-column">
                     {input('Sanction Date', 'sanctionedDate', { type: 'date', min: form.effectiveDate, required: true })}
-                    {input('Sanction Authority', 'sanctioningAuthority', { required: true, maxLength: 50, placeholder: 'e.g. Branch Manager' })}
+                    {input('Sanction Authority', 'sanctioningAuthority', { required: true, maxLength: 50, placeholder: 'e.g. Branch Manager', readOnly: sanctionLocked })}
                     {input('Loan Amount (₹)', 'loanAmount', { type: 'number', min: '0', step: '0.01', required: true, placeholder: '0.00', readOnly: sanctionLocked })}
                     {input('Tenure (months)', 'tenureMonths', { type: 'number', min: '1', max: '600', step: '1', required: true, placeholder: 'e.g. 36', readOnly: sanctionLocked })}
                   </div>
@@ -3217,7 +3184,7 @@ export default function RetailLoanApplicationForm({
                 </div>
 
                 <div className="retail-actions-group">
-                  {!readOnly && (currentStep === 5 || currentStep === 6 || currentStep === 7) && (
+                  {!readOnly && currentStep === 5 && (
                     <button type="button" className="retail-btn-secondary" onClick={clearStep}>
                       Clear
                     </button>
@@ -3233,7 +3200,6 @@ export default function RetailLoanApplicationForm({
                   ) : !readOnly ? (
                     <button type="submit" className="retail-btn-primary" disabled={isSubmitting || readOnly}>
                       {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
-                      <Check size={16} aria-hidden="true" />
                     </button>
                   ) : null}
                 </div>
@@ -3703,6 +3669,10 @@ export default function RetailLoanApplicationForm({
 
         :global(.customer-id-clear-field .retail-input-control) {
           padding-right: 38px;
+        }
+
+        :global(.customer-id-picker-field .retail-input-control) {
+          cursor: pointer;
         }
 
         .borrower-customer-id-row,

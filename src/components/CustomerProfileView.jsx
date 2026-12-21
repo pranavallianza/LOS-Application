@@ -174,12 +174,15 @@ function displayValue(value, label = '') {
   return String(value);
 }
 
-function DetailCard({ label, value, isFile = false }) {
+function DetailCard({ label, value, isFile = false, required = false }) {
   const isPresentFile = isFile && value;
 
   return (
     <div className="view-detail-box">
-      <span className="view-detail-label">{label}</span>
+      <span className="view-detail-label">
+        {label}
+        {required && <em className="customer-view-required-mark" aria-hidden="true">*</em>}
+      </span>
       <div className="view-detail-value-wrap">
         {isPresentFile ? (
           <span className="view-file-pill">
@@ -399,8 +402,8 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Applicant Details & Identity</h2>
                     </div>
                     <div className="customer-view-grid three-col">
-                      <DetailCard label="Lead ID" value={form.leadId} />
-                      <DetailCard label="PAN Card" value={form.panCard} />
+                      <DetailCard label="Lead ID" value={form.leadId} required />
+                      <DetailCard label="PAN Card" value={form.panCard} required />
                       <DetailCard label="Branch" value={form.branch} />
                     </div>
                   </div>
@@ -410,10 +413,10 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Applicant Name</h2>
                     </div>
                     <div className="customer-view-grid four-col">
-                      <DetailCard label="Title" value={form.title} />
-                      <DetailCard label="First Name" value={form.fullName} />
+                      <DetailCard label="Title" value={form.title} required />
+                      <DetailCard label="First Name" value={form.fullName} required />
                       <DetailCard label="Middle Name" value={form.middleName} />
-                      <DetailCard label="Last Name" value={form.lastName} />
+                      <DetailCard label="Last Name" value={form.lastName} required />
                     </div>
                   </div>
 
@@ -422,36 +425,48 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Demographic & KYC Information</h2>
                     </div>
                     <div className="customer-view-grid three-col">
-                      <DetailCard label="Date of Birth" value={form.dob} />
+                      <DetailCard label="Date of Birth" value={form.dob} required />
                       <DetailCard label="Age" value={form.age ? `${form.age} years` : ''} />
                       <DetailCard label="Father's / Husband's Name" value={form.fatherName} />
-                      <DetailCard label="Father's / Husband's Title" value={form.fatherTitle} />
-                      <DetailCard label="Father's / Husband's First Name" value={form.fatherFirstName} />
+                      <DetailCard label="Father's / Husband's Title" value={form.fatherTitle} required />
+                      <DetailCard label="Father's / Husband's First Name" value={form.fatherFirstName} required />
                       <DetailCard label="Father's / Husband's Middle Name" value={form.fatherMiddleName} />
-                      <DetailCard label="Father's / Husband's Last Name" value={form.fatherLastName} />
+                      <DetailCard label="Father's / Husband's Last Name" value={form.fatherLastName} required />
                       <DetailCard label="Mother's Name" value={form.motherName} />
-                      <DetailCard label="Mother's Title" value={form.motherTitle} />
-                      <DetailCard label="Mother's First Name" value={form.motherFirstName} />
+                      <DetailCard label="Mother's Title" value={form.motherTitle} required />
+                      <DetailCard label="Mother's First Name" value={form.motherFirstName} required />
                       <DetailCard label="Mother's Middle Name" value={form.motherMiddleName} />
-                      <DetailCard label="Mother's Last Name" value={form.motherLastName} />
+                      <DetailCard label="Mother's Last Name" value={form.motherLastName} required />
                       <DetailCard
                         label="Spouse's Name"
                         value={[form.spouseFirstName, form.spouseMiddleName, form.spouseLastName].filter(Boolean).join(' ')}
                       />
-                      <DetailCard label="Spouse's Title" value={form.spouseTitle} />
-                      <DetailCard label="Spouse's First Name" value={form.spouseFirstName} />
+                      <DetailCard
+                        label="Spouse's Title"
+                        value={form.spouseTitle}
+                        required={form.maritalStatus === 'Married' && String(form.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr'}
+                      />
+                      <DetailCard
+                        label="Spouse's First Name"
+                        value={form.spouseFirstName}
+                        required={form.maritalStatus === 'Married' && String(form.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr'}
+                      />
                       <DetailCard label="Spouse's Middle Name" value={form.spouseMiddleName} />
-                      <DetailCard label="Spouse's Last Name" value={form.spouseLastName} />
-                      <DetailCard label="Email ID" value={form.email} />
-                      <DetailCard label="Customer Type" value={form.customerType} />
-                      <DetailCard label="KYC Status" value={form.kycStatus} />
-                      <DetailCard label="Aadhaar Card" value={form.aadhaarNumber} />
-                      <DetailCard label="CKYC Registration" value={form.kycRegn} />
-                      <DetailCard label="Gender" value={form.gender} />
-                      <DetailCard label="Mobile Number" value={form.mobileNo} />
+                      <DetailCard
+                        label="Spouse's Last Name"
+                        value={form.spouseLastName}
+                        required={form.maritalStatus === 'Married' && String(form.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr'}
+                      />
+                      <DetailCard label="Email ID" value={form.email} required />
+                      <DetailCard label="Customer Type" value={form.customerType} required />
+                      <DetailCard label="KYC Status" value={form.kycStatus} required />
+                      <DetailCard label="Aadhaar Card" value={form.aadhaarNumber} required />
+                      <DetailCard label="CKYC Registration" value={form.kycRegn} required />
+                      <DetailCard label="Gender" value={form.gender} required />
+                      <DetailCard label="Mobile Number" value={form.mobileNo} required />
                       <DetailCard label="Alternate Contact" value={form.alternateContact} />
                       <DetailCard label="Occupation" value={form.occupation} />
-                      <DetailCard label="Marital Status" value={form.maritalStatus} />
+                      <DetailCard label="Marital Status" value={form.maritalStatus} required />
                     </div>
                   </div>
                 </div>
@@ -465,8 +480,8 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Residential Details</h2>
                     </div>
                     <div className="customer-view-grid two-col">
-                      <DetailCard label="Residential Status" value={form.residentialStatus} />
-                      <DetailCard label="Residential Type" value={form.residentialType} />
+                      <DetailCard label="Residential Status" value={form.residentialStatus} required />
+                      <DetailCard label="Residential Type" value={form.residentialType} required />
                     </div>
                   </div>
 
@@ -475,12 +490,12 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Address Location</h2>
                     </div>
                     <div className="customer-view-grid three-col">
-                      <DetailCard label="Flat / Building Name" value={form.flatBuildingName} />
-                      <DetailCard label="Street / Road" value={form.streetRoad} />
+                      <DetailCard label="Flat / Building Name" value={form.flatBuildingName} required />
+                      <DetailCard label="Street / Road" value={form.streetRoad} required />
                       <DetailCard label="Landmark" value={form.landMark} />
-                      <DetailCard label="City" value={form.city} />
-                      <DetailCard label="State" value={form.state} />
-                      <DetailCard label="PIN Code" value={form.pinCode} />
+                      <DetailCard label="City" value={form.city} required />
+                      <DetailCard label="State" value={form.state} required />
+                      <DetailCard label="PIN Code" value={form.pinCode} required />
                     </div>
                   </div>
                 </div>
@@ -494,17 +509,21 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Current Employment Information</h2>
                     </div>
                     <div className="customer-view-grid three-col">
-                      <DetailCard label="Employment Type" value={form.employmentType} />
+                      <DetailCard label="Employment Type" value={form.employmentType} required />
                       <DetailCard label="Employer Type" value={form.employerType} />
                       <DetailCard label="Loan Category" value={form.loanCategory} />
-                      <DetailCard label="Designation / Nature of Business" value={form.designation} />
-                      <DetailCard label="Employer / Business Name" value={form.employerName} />
-                      <DetailCard label="Date of Joining / Business Start" value={form.dateOfJoining} />
-                      <DetailCard label="Qualification" value={form.qualification} />
+                      <DetailCard label="Designation / Nature of Business" value={form.designation} required />
+                      <DetailCard label="Employer / Business Name" value={form.employerName} required />
+                      <DetailCard label="Date of Joining / Business Start" value={form.dateOfJoining} required />
+                      <DetailCard label="Qualification" value={form.qualification} required />
                       <DetailCard label="No. of Years of Service" value={form.yearsOfService} />
                       <DetailCard label="Listed Status" value={form.listedStatus} />
                       <DetailCard label="Employee / Business Email" value={form.empEmailId} />
-                      <DetailCard label="Employer / Business Location" value={form.location} />
+                      <DetailCard
+                        label="Employer / Business Location"
+                        value={form.location}
+                        required={form.employmentType === 'Self Employed'}
+                      />
                       <DetailCard label="Date of Retirement" value={form.dateOfRetirement} />
                       <DetailCard label="Appointment Letter" value={form.appointmentLetter} isFile />
                     </div>
@@ -520,12 +539,12 @@ export default function CustomerProfileView({ customerId }) {
                           <thead>
                             <tr>
                               <th style={{ width: 45 }}>Sr.</th>
-                              <th>Employment Type</th>
-                              <th>Employer Name</th>
-                              <th>Designation</th>
-                              <th>Location</th>
-                              <th>Date of Joining</th>
-                              <th>Date of Relieving</th>
+                              <th>Employment Type <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                              <th>Employer Name <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                              <th>Designation <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                              <th>Location <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                              <th>Date of Joining <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                              <th>Date of Relieving <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
                             </tr>
                           </thead>
                           <tbody>
@@ -558,17 +577,17 @@ export default function CustomerProfileView({ customerId }) {
                       <h2>Income & Banking Information</h2>
                     </div>
                     <div className="customer-view-grid three-col">
-                      <DetailCard label="Annual Income" value={form.annualIncome} />
+                      <DetailCard label="Annual Income" value={form.annualIncome} required />
                       <DetailCard label="Other Source of Income" value={form.otherSourceIncome} />
                       <DetailCard label="Total Gross Income" value={form.totalGrossIncome} />
                       <DetailCard label="Total Net Income" value={form.totalNetIncome} />
                       <DetailCard label="Income Tax" value={form.incomeTax} />
-                      <DetailCard label="Income Tax Filer Status" value={form.incomeTaxFilerStatus} />
-                      <DetailCard label="Bank Name" value={form.bankName} />
-                      <DetailCard label="Bank Account Number" value={form.bankAccountNo} />
-                      <DetailCard label="A/C Type" value={form.bankAccountType} />
+                      <DetailCard label="Income Tax Filer Status" value={form.incomeTaxFilerStatus} required />
+                      <DetailCard label="Bank Name" value={form.bankName} required />
+                      <DetailCard label="Bank Account Number" value={form.bankAccountNo} required />
+                      <DetailCard label="A/C Type" value={form.bankAccountType} required />
                       <DetailCard label="A/C Status" value={form.bankAccountStatus} />
-                      <DetailCard label="Risk Category" value={form.riskCategory} />
+                      <DetailCard label="Risk Category" value={form.riskCategory} required />
                       <DetailCard label="Salary Certificate" value={form.salaryCertificate} isFile />
                       <DetailCard label="Form 16 Document" value={form.formNo16} isFile />
                     </div>
@@ -586,8 +605,8 @@ export default function CustomerProfileView({ customerId }) {
                               <tr>
                                 <th style={{ width: 45 }}>Sr.</th>
                                 <th>Financial Year</th>
-                                <th style={{ textAlign: 'right' }}>Gross Income</th>
-                                <th style={{ textAlign: 'right' }}>TDS Paid</th>
+                                <th style={{ textAlign: 'right' }}>Gross Income <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                                <th style={{ textAlign: 'right' }}>TDS Paid <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
                               </tr>
                             </thead>
                             <tbody>
@@ -689,12 +708,12 @@ export default function CustomerProfileView({ customerId }) {
                         <thead>
                           <tr>
                             <th style={{ width: 45 }}>Sr.</th>
-                            <th>Bank Name</th>
-                            <th>Account Number</th>
-                            <th>Type of Loan</th>
-                            <th style={{ textAlign: 'right' }}>Total Outstanding</th>
-                            <th style={{ textAlign: 'right' }}>Monthly EMI</th>
-                            <th>Expiry Date</th>
+                            <th>Bank Name <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Account Number <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Type of Loan <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th style={{ textAlign: 'right' }}>Total Outstanding <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th style={{ textAlign: 'right' }}>Monthly EMI <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Expiry Date <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
                           </tr>
                         </thead>
                         <tbody>
@@ -730,11 +749,11 @@ export default function CustomerProfileView({ customerId }) {
                         <thead>
                           <tr>
                             <th style={{ width: 45 }}>Sr.</th>
-                            <th>Name of the Reference</th>
-                            <th>Relation</th>
-                            <th>Location</th>
-                            <th>Contact No.</th>
-                            <th>Email ID</th>
+                            <th>Name of the Reference <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Relation <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Location <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Contact No. <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
+                            <th>Email ID <em className="customer-view-required-mark" aria-hidden="true">*</em></th>
                           </tr>
                         </thead>
                         <tbody>
@@ -962,6 +981,13 @@ export default function CustomerProfileView({ customerId }) {
           font-weight: 600;
           text-transform: none;
           letter-spacing: 0;
+        }
+
+        .customer-view-required-mark {
+          color: #c62828;
+          font-style: normal;
+          font-weight: 700;
+          margin-left: 3px;
         }
 
         .view-detail-value-wrap {
