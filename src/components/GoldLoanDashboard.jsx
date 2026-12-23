@@ -162,6 +162,7 @@ export default function GoldLoanDashboard() {
         {saveNotice && <div className="bank-master-alert" role="status">{saveNotice}</div>}
         <PageHeader
           title="Gold Loan Dashboard"
+          description="Review application progress and manage gold-loan requests."
           action={(
             <button
               className="primary-button apply-button"
@@ -236,67 +237,77 @@ export default function GoldLoanDashboard() {
             </div>
           ) : (
             <>
-              <div className="loan-table-scroll">
-                <table className="loan-applications-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Sr. No.</th>
-                      <th scope="col">Application ID</th>
-                      <th scope="col">Customer Name</th>
-                      <th scope="col">Customer ID</th>
-                      <th scope="col">Loan Account Number</th>
-                      <th scope="col">Loan Amount</th>
-                      <th scope="col">Application Date</th>
-                      <th scope="col">Branch</th>
-                      <th scope="col">Status</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pageApplications.map((application, index) => {
-                      const id = getApplicationId(application);
-                      return (
-                        <tr key={id}>
-                          <td>{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
-                          <td><strong className="application-id">{formatApplicationIdDisplay(id)}</strong></td>
-                          <td>{getCustomerName(application)}</td>
-                          <td>{application.customerId || application.goldLoanForm?.customerId || 'Not available'}</td>
-                          <td>{application.goldLoanForm?.loanAccountNumber || 'Not available'}</td>
-                          <td className="loan-amount">{formatAmount(application.amount)}</td>
-                          <td>{formatApplicationDate(application.applicationDate || application.createdAt || application.date)}</td>
-                          <td>{application.branch || application.goldLoanForm?.branch || 'Not available'}</td>
-                          <td>
-                            <span className={`loan-status ${getStatusClass(application.status)}`}>
-                              {getStatusLabel(application.status)}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="application-actions">
-                              <button
-                                className="application-action-button"
-                                type="button"
-                                onClick={() => router.push(`/gold_loan_application/view/${encodeURIComponent(id)}`)}
-                                aria-label={`View Gold Loan application ${formatApplicationIdDisplay(id)}`}
-                                title="View application"
-                              >
-                                <Eye size={16} aria-hidden="true" />
-                              </button>
-                              <button
-                                className="application-action-button"
-                                type="button"
-                                onClick={() => router.push(`/gold_loan_application/edit/${encodeURIComponent(id)}`)}
-                                aria-label={`Edit Gold Loan application ${formatApplicationIdDisplay(id)}`}
-                                title="Edit application"
-                              >
-                                <Pencil size={15} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+              <div className="loan-applications-list">
+                {pageApplications.map((application, index) => {
+                  const id = getApplicationId(application);
+                  const displayId = formatApplicationIdDisplay(id);
+                  return (
+                    <article className="loan-application-row" key={id}>
+                      <div className="loan-application-row-heading">
+                        <div className="loan-application-row-title">
+                          <span className="loan-row-number">
+                            {(currentPage - 1) * PAGE_SIZE + index + 1}
+                          </span>
+                          <div>
+                            <span className="loan-row-label">Application ID</span>
+                            <strong className="application-id">{displayId}</strong>
+                          </div>
+                        </div>
+                        <div className="loan-application-row-actions">
+                          <span className={`loan-status ${getStatusClass(application.status)}`}>
+                            {getStatusLabel(application.status)}
+                          </span>
+                          <div className="application-actions">
+                            <button
+                              className="application-action-button"
+                              type="button"
+                              onClick={() => router.push(`/gold_loan_application/view/${encodeURIComponent(id)}`)}
+                              aria-label={`View Gold Loan application ${displayId}`}
+                              title="View application"
+                            >
+                              <Eye size={16} aria-hidden="true" />
+                            </button>
+                            <button
+                              className="application-action-button"
+                              type="button"
+                              onClick={() => router.push(`/gold_loan_application/edit/${encodeURIComponent(id)}`)}
+                              aria-label={`Edit Gold Loan application ${displayId}`}
+                              title="Edit application"
+                            >
+                              <Pencil size={15} aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                      <dl className="loan-application-details">
+                        <div>
+                          <dt>Customer Name</dt>
+                          <dd>{getCustomerName(application)}</dd>
+                        </div>
+                        <div>
+                          <dt>Customer ID</dt>
+                          <dd>{application.customerId || application.goldLoanForm?.customerId || 'Not available'}</dd>
+                        </div>
+                        <div>
+                          <dt>Loan Account Number</dt>
+                          <dd>{application.goldLoanForm?.loanAccountNumber || 'Not available'}</dd>
+                        </div>
+                        <div>
+                          <dt>Loan Amount</dt>
+                          <dd className="loan-amount">{formatAmount(application.amount)}</dd>
+                        </div>
+                        <div>
+                          <dt>Application Date</dt>
+                          <dd>{formatApplicationDate(application.applicationDate || application.createdAt || application.date)}</dd>
+                        </div>
+                        <div>
+                          <dt>Branch</dt>
+                          <dd>{application.branch || application.goldLoanForm?.branch || 'Not available'}</dd>
+                        </div>
+                      </dl>
+                    </article>
+                  );
+                })}
               </div>
 
               <div className="loan-pagination" aria-label="Gold Loan application pagination">
@@ -428,37 +439,17 @@ export default function GoldLoanDashboard() {
           font-size: 12px;
         }
 
-        .loan-dashboard :global(.loan-table-scroll) {
-          overflow-x: auto;
+        .loan-dashboard :global(.loan-application-row) {
+          padding: 12px;
         }
 
-        .loan-dashboard :global(.loan-applications-table) {
-          width: 100%;
-          min-width: 980px;
-          border-collapse: separate;
-          border-spacing: 0;
+        .loan-dashboard :global(.loan-application-details) {
+          grid-template-columns: repeat(6, minmax(0, 1fr));
+          gap: 8px;
         }
 
-        .loan-dashboard :global(.loan-applications-table th) {
-          padding: 9px 8px;
-          font-size: 11px;
-          font-weight: 700;
-          text-align: center;
-          vertical-align: middle;
-          line-height: 1.3;
-          white-space: nowrap;
-        }
-
-        .loan-dashboard :global(.loan-applications-table td) {
-          padding: 9px 8px;
-          font-size: 11.5px;
-          text-align: center;
-          vertical-align: middle;
-          line-height: 1.35;
-        }
-
-        .loan-dashboard :global(.loan-applications-table .loan-amount) {
-          text-align: center;
+        .loan-dashboard :global(.loan-application-details > div) {
+          padding: 8px;
         }
 
         .loan-dashboard :global(.application-actions) {
@@ -510,6 +501,12 @@ export default function GoldLoanDashboard() {
           opacity: 0.5;
         }
 
+        @media (max-width: 900px) {
+          .loan-dashboard :global(.loan-application-details) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+
         @media (max-width: 640px) {
           .loan-pagination {
             justify-content: flex-start;
@@ -520,6 +517,20 @@ export default function GoldLoanDashboard() {
             justify-content: space-between;
             margin-left: 0;
             flex-wrap: wrap;
+          }
+
+          .loan-dashboard :global(.loan-application-row-heading) {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .loan-dashboard :global(.loan-application-row-actions) {
+            width: 100%;
+            justify-content: space-between;
+          }
+
+          .loan-dashboard :global(.loan-application-details) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
       `}</style>

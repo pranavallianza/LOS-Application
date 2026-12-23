@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
+import InterestRateCalculator from '../../components/InterestRateCalculator';
 import { canAccessRoute, readStoredAccess, toAccess } from '../../lib/permissions';
 import {
   getDashboardSummary,
@@ -397,6 +398,7 @@ export default function DashboardPage() {
             <p className="dashboard-date">{today}</p>
             <h1>{greeting}, {userName}</h1>
           </div>
+          <InterestRateCalculator />
         </header>
 
         <section className="dashboard-metrics" aria-label="Portfolio overview">
@@ -430,9 +432,7 @@ export default function DashboardPage() {
                 <UsersRound size={17} aria-hidden="true" />
                 Lead Status Workflow
               </h2>
-              <span className="chart-period">
-                {leadStages.length} stages
-              </span>
+              <span className="chart-period">{leadStages.length} stages</span>
             </div>
             <ol className="lead-status-stages" aria-label="Lead status workflow">
               {getApiError(dashboardErrors, 'workflow') ? (
@@ -1260,7 +1260,7 @@ export default function DashboardPage() {
 
           .dashboard-heading {
             align-items: flex-start;
-            flex-direction: column;
+            flex-direction: row;
             gap: 12px;
           }
 

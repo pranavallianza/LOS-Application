@@ -167,30 +167,107 @@ export default function LoanDashboardStyles() {
             color: #9aa8aa;
           }
 
-          .loan-table-scroll {
-            overflow-x: auto;
-            border: 1px solid #edf2f1;
-            border-radius: 6px;
+          .loan-applications-list {
+            display: grid;
+            gap: 10px;
           }
 
-          .loan-applications-table {
-            width: 100%;
-            min-width: 980px;
-            border-collapse: collapse;
-            text-align: left;
-            color: #617377;
+          .loan-application-row {
+            min-width: 0;
+            padding: 14px;
+            border: 1px solid #e1e9e9;
+            border-radius: 9px;
+            background: #fff;
+            transition: border-color .16s ease, box-shadow .16s ease;
+          }
+
+          .loan-application-row:hover {
+            border-color: #b7d5d0;
+            box-shadow: 0 5px 16px rgb(23 63 73 / 6%);
+          }
+
+          .loan-application-row-heading {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #edf2f1;
+          }
+
+          .loan-application-row-title,
+          .loan-application-row-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+          }
+
+          .loan-application-row-title > div {
+            display: grid;
+            gap: 4px;
+            min-width: 0;
+          }
+
+          .loan-row-number {
+            width: 30px;
+            height: 30px;
+            display: grid;
+            flex: 0 0 auto;
+            place-items: center;
+            border-radius: 8px;
+            color: #17637a;
+            background: #e8f3f6;
             font-size: 11px;
+            font-weight: 700;
           }
 
-          .loan-applications-table th {
-            padding: 12px;
-            border-top: 0;
-            white-space: nowrap;
+          .loan-row-label {
+            color: #819195;
+            font-size: 10px;
+            font-weight: 600;
           }
 
-          .loan-applications-table td {
-            padding: 13px 12px;
-            white-space: nowrap;
+          .loan-application-row-title .application-id {
+            overflow-wrap: anywhere;
+            font-size: 13px;
+          }
+
+          .loan-application-details {
+            display: grid;
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+            gap: 10px;
+            margin: 12px 0 0;
+          }
+
+          .loan-application-details > div {
+            min-width: 0;
+            display: grid;
+            align-content: start;
+            gap: 5px;
+            padding: 9px 10px;
+            border-radius: 6px;
+            background: #f7fafb;
+          }
+
+          .loan-application-details dt {
+            color: #829195;
+            font-size: 10px;
+            font-weight: 600;
+          }
+
+          .loan-application-details dd {
+            min-width: 0;
+            margin: 0;
+            overflow-wrap: anywhere;
+            color: #3d5a60;
+            font-size: 11px;
+            font-weight: 600;
+            line-height: 1.35;
+          }
+
+          .loan-application-row-actions {
+            flex: 0 0 auto;
           }
 
           .application-id {
@@ -556,6 +633,10 @@ export default function LoanDashboardStyles() {
             .loan-metrics :global(.loan-metric-card p) {
               font-size: 11px;
             }
+
+            .loan-application-details {
+              grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
           }
 
           @media (max-width: 640px) {
@@ -582,6 +663,24 @@ export default function LoanDashboardStyles() {
             .application-edit-form,
             .application-detail-list {
               grid-template-columns: 1fr;
+            }
+
+            .loan-application-row {
+              padding: 11px;
+            }
+
+            .loan-application-row-heading {
+              align-items: flex-start;
+              flex-direction: column;
+            }
+
+            .loan-application-row-actions {
+              width: 100%;
+              justify-content: space-between;
+            }
+
+            .loan-application-details {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
             }
           }
         `}</style>
