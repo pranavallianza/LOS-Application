@@ -49,6 +49,7 @@ const NAV = [
         href: "/sanction",
       },
       { label: "Retail Loan Application", icon: FilePlus2, href: "/loan_application" },
+      { label: "Deposit Loan", icon: Landmark, href: "/deposit_loan" },
       {
         label: "Gold Loan Application",
         icon: Coins,
