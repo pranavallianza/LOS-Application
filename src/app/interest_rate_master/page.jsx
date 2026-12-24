@@ -19,7 +19,7 @@ const getToday = () => {
   return localDate.toISOString().slice(0, 10);
 };
 const emptyBand = (id) => ({ id, upToAmount: '', upToMonths: '', normalInterest: '', penalRate: '', adhocRate: '' });
-const initialForm = () => ({ productCode: '', productName: '', effectiveDate: getToday(), bands: [emptyBand(1)] });
+const initialForm = () => ({ productCode: '', productName: '', effectiveDate: getToday(), rateType: 'FIXED', bands: [emptyBand(1)] });
 
 function formatUpperAmount(amount) {
   if (amount === undefined || amount === null || amount === '') return '—';
@@ -33,6 +33,7 @@ function validate(form, products) {
   if (form.productName.trim().length < 2 || form.productName.trim().length > 100) errors.productName = 'Enter a product name between 2 and 100 characters.';
   if (!form.effectiveDate) errors.effectiveDate = 'Select an effective date.';
   else if (form.effectiveDate < getToday()) errors.effectiveDate = 'Effective date cannot be in the past.';
+  if (!['FIXED', 'FLOATING'].includes(form.rateType)) errors.rateType = 'Select Fixed or Floating.';
 
   const completedBands = [];
   form.bands.forEach((band) => {
@@ -230,6 +231,7 @@ export default function InterestRateMasterPage() {
       productCode: form.productCode.trim(),
       productName: form.productName.trim(),
       effectiveDate: form.effectiveDate,
+      rateType: form.rateType,
       bands: form.bands.filter((band) => band.upToAmount !== '' && band.upToMonths !== '' && band.normalInterest !== '').map((band, index) => ({ ...band, id: index + 1 })),
       updatedAt: new Date().toISOString()
     };
@@ -239,6 +241,7 @@ export default function InterestRateMasterPage() {
       const payload = {
         productCode: master.productCode,
         effectiveDate: master.effectiveDate,
+        rateType: master.rateType,
         tiers: master.bands.map((band) => ({
           upToAmount: Number(band.upToAmount),
           upToMonths: Number(band.upToMonths),
@@ -294,6 +297,7 @@ export default function InterestRateMasterPage() {
         productCode: selected.productCode,
         productName: selected.productName || master.productName,
         effectiveDate: selected.effectiveDate,
+        rateType: selected.rateType || '',
         // The API returns numbers; the form and its validation work on strings.
         bands: selected.bands.map((band) => ({
           ...band,
@@ -343,6 +347,9 @@ export default function InterestRateMasterPage() {
       <style>{styles}</style>
       <style>{`
         .irm-create:disabled{opacity:.65;cursor:not-allowed}
+        .ir-required{margin-left:3px;color:#c62828;font-weight:800}
+        .ir-field select[aria-invalid=true]{border-color:#b83b3b;background:#fffafa}
+        .irm-list tbody td:last-child .irm-actions{justify-content:center}
         .irm-form .ir-top-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
         .irm-form .ir-field select{box-sizing:border-box;width:100%;height:40px;padding:0 10px;border:1px solid #b9cbca;border-radius:4px;background:#fbfdfc;color:#263d3f;font:400 13px Arial,sans-serif}
         .irm-form .ir-field select:focus{border-color:#177e7a;box-shadow:0 0 0 3px #177e7a19;outline:none}
@@ -396,9 +403,11 @@ export default function InterestRateMasterPage() {
         .irm-results-meta strong{color:#355356;font-size:11px}
         .irm-list{width:100%;min-width:0;table-layout:fixed}
         .irm-list th:first-child,.irm-list td:first-child{width:7%}
-        .irm-list th:nth-child(2),.irm-list td:nth-child(2){width:17%}
-        .irm-list th:nth-child(3),.irm-list td:nth-child(3){width:25%}
-        .irm-list th:nth-child(4),.irm-list td:nth-child(4){width:18%}
+        .irm-list th:nth-child(2),.irm-list td:nth-child(2){width:15%}
+        .irm-list th:nth-child(3),.irm-list td:nth-child(3){width:23%}
+        .irm-list th:nth-child(4),.irm-list td:nth-child(4){width:17%}
+        .irm-list th:nth-child(5),.irm-list td:nth-child(5){width:12%}
+        .irm-list th:nth-child(6),.irm-list td:nth-child(6){width:11%}
         .irm-list th:last-child,.irm-list td:last-child{width:15%;text-align:center}
         .irm-list th,.irm-list td{height:48px;padding:9px 12px;border-color:#edf1f0;font-size:11px}
         .irm-list th{height:40px;background:#f5f8f7;color:#5a7072;font-size:9px;letter-spacing:.035em}
@@ -478,15 +487,16 @@ export default function InterestRateMasterPage() {
           <div className="irm-results-meta"><strong>{loadingMasters ? 'Loading interest rates…' : `${filteredMasters.length} masters shown / ${masters.length} total`}</strong><span>Search covers product code, product name and effective date.</span></div>
           <div className="irm-list-wrap">
             <table className="irm-list">
-              <thead><tr><th scope="col">Sr. No.</th><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date</th><th scope="col">Rate tiers</th><th scope="col">Actions</th></tr></thead>
+              <thead><tr><th scope="col">Sr. No.</th><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date</th><th scope="col">Rate type</th><th scope="col">Rate tiers</th><th scope="col">Actions</th></tr></thead>
               <tbody>
-                {loadingMasters && <tr><td className="irm-empty" colSpan="6">Loading interest rate masters...</td></tr>}
+                {loadingMasters && <tr><td className="irm-empty" colSpan="7">Loading interest rate masters...</td></tr>}
                 {!loadingMasters && filteredMasters.map((master, index) => (
                   <tr key={master.id}>
                     <td data-label="Sr. No.">{index + 1}</td>
                     <td className="irm-code" data-label="Product code">{master.productCode}</td>
                     <td data-label="Product name">{master.productName}</td>
                     <td data-label="Effective date">{master.effectiveDate}</td>
+                    <td data-label="Rate type">{master.rateType === 'FLOATING' ? 'Floating' : master.rateType === 'FIXED' ? 'Fixed' : '—'}</td>
                     <td data-label="Rate tiers">{master.bands.length} {master.bands.length === 1 ? 'tier' : 'tiers'}</td>
                     <td data-label="Actions"><div className="irm-actions">
                       <button className="irm-icon" type="button" onClick={() => openView(master)} aria-label={`View ${master.productName}`} title="View" disabled={saving}><Eye size={16} /></button>
@@ -495,7 +505,7 @@ export default function InterestRateMasterPage() {
                     </div></td>
                   </tr>
                 ))}
-                {!loadingMasters && filteredMasters.length === 0 && <tr><td className="irm-empty" colSpan="6"><strong>{search ? 'No matching interest rate masters' : 'No interest rate masters yet'}</strong><span>{search ? 'Try another product code, name or effective date.' : 'Create a master to manage product rates and tenure tiers.'}</span></td></tr>}
+                {!loadingMasters && filteredMasters.length === 0 && <tr><td className="irm-empty" colSpan="7"><strong>{search ? 'No matching interest rate masters' : 'No interest rate masters yet'}</strong><span>{search ? 'Try another product code, name or effective date.' : 'Create a master to manage product rates and tenure tiers.'}</span></td></tr>}
               </tbody>
             </table>
           </div>
@@ -509,7 +519,7 @@ export default function InterestRateMasterPage() {
             <div>
               <p className="irm-form-page-eyebrow">Interest rate setup</p>
               <h1 id="irm-form-page-title">{dialog.master ? 'Edit interest rate master' : 'Create interest rate master'}</h1>
-              <p className="irm-form-page-description">Choose a product, set the effective date, and define its rate tiers. Required fields are marked with an asterisk.</p>
+              <p className="irm-form-page-description">Choose a product, select an interest type, set the effective date, and define its rate tiers. Required fields are marked with an asterisk.</p>
             </div>
             <button className="ir-btn irm-form-back" type="button" onClick={reset} disabled={saving} aria-label="Back to interest rate masters" title="Back to interest rate masters"><ChevronLeft size={14} /></button>
           </header>
@@ -520,7 +530,7 @@ export default function InterestRateMasterPage() {
                 <div className="irm-form-section-head"><span className="irm-form-section-number">01</span><div><h2 id="irm-product-heading">Product and effective date</h2><p>Choose the product and when these rates take effect.</p></div></div>
                 <div className="ir-top-fields">
                 <div className="ir-field">
-                  <label htmlFor="ir-productCode">Product Code *</label>
+                  <label htmlFor="ir-productCode">Product Code <span className="ir-required" aria-hidden="true">*</span></label>
                   <div className="irm-product-control">
                     <input id="ir-productCode" value={form.productCode} placeholder="Search and select a product" readOnly aria-readonly="true" aria-haspopup="dialog" aria-required="true" aria-invalid={Boolean(errors.productCode)} aria-describedby={errors.productCode ? 'ir-productCode-error' : undefined} onClick={() => { setProductSearch(''); setProductPickerOpen(true); }} />
                     <button className="irm-product-search" type="button" aria-label="Search products" title="Search products" onClick={() => { setProductSearch(''); setProductPickerOpen(true); }}>
@@ -530,14 +540,31 @@ export default function InterestRateMasterPage() {
                   {errors.productCode && <small className="ir-error" id="ir-productCode-error">{errors.productCode}</small>}
                 </div>
                 <label className="ir-field" htmlFor="ir-productName">
-                  Product Name *
+                  Product Name <span className="ir-required" aria-hidden="true">*</span>
                   <input id="ir-productName" value={form.productName} readOnly aria-readonly="true" aria-required="true" aria-invalid={Boolean(errors.productName)} aria-describedby={errors.productName ? 'ir-productName-error' : undefined} />
                   {errors.productName && <small className="ir-error" id="ir-productName-error">{errors.productName}</small>}
                 </label>
                 <label className="ir-field" htmlFor="ir-effectiveDate">
-                  Effective Date *
+                  Effective Date <span className="ir-required" aria-hidden="true">*</span>
                   <input id="ir-effectiveDate" value={form.effectiveDate} onChange={(event) => updateHeader('effectiveDate', event.target.value)} type="date" min={getToday()} aria-required="true" aria-invalid={Boolean(errors.effectiveDate)} aria-describedby={errors.effectiveDate ? 'ir-effectiveDate-error' : undefined} />
                   {errors.effectiveDate && <small className="ir-error" id="ir-effectiveDate-error">{errors.effectiveDate}</small>}
+                </label>
+                <label className="ir-field" htmlFor="ir-rateType">
+                  Interest Type <span className="ir-required" aria-hidden="true">*</span>
+                  <select
+                    id="ir-rateType"
+                    value={form.rateType}
+                    onChange={(event) => updateHeader('rateType', event.target.value)}
+                    required
+                    aria-required="true"
+                    aria-invalid={Boolean(errors.rateType)}
+                    aria-describedby={errors.rateType ? 'ir-rateType-error' : undefined}
+                  >
+                    <option value="">Select Fixed or Floating</option>
+                    <option value="FIXED">Fixed</option>
+                    <option value="FLOATING">Floating</option>
+                  </select>
+                  {errors.rateType && <small className="ir-error" id="ir-rateType-error">{errors.rateType}</small>}
                 </label>
                 </div>
               </section>
@@ -545,7 +572,7 @@ export default function InterestRateMasterPage() {
                 <div className="irm-form-section-head"><span className="irm-form-section-number">02</span><div><h2 id="irm-tiers-heading">Interest rate tiers</h2><p>Define progressive amount and tenure bands, then set applicable interest rates.</p></div></div>
                 <div className="ir-table-wrap">
                 <table className="ir-table">
-                  <thead><tr><th>Sr.</th><th>Up to Amount (₹)</th><th>Up to Months</th><th>Normal Int. %</th><th>Penal Rate %</th><th>Adhoc Rate %</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+                  <thead><tr><th>Sr.</th><th>Up to Amount (₹) <span className="ir-required" aria-hidden="true">*</span></th><th>Up to Months <span className="ir-required" aria-hidden="true">*</span></th><th>Normal Int. % <span className="ir-required" aria-hidden="true">*</span></th><th>Penal Rate %</th><th>Adhoc Rate %</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
                     {form.bands.map((band, index) => (
                       <tr key={band.id}>

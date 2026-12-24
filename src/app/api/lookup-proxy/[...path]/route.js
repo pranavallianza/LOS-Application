@@ -17,6 +17,10 @@ function isAllowedPath(method, path) {
       && path.length === 3
       && action === "status";
   }
+  if (method === "DELETE") {
+    return (resource === "lookups" || resource === "sub-lookups")
+      && path.length === 2;
+  }
   return false;
 }
 
@@ -99,4 +103,8 @@ export async function PUT(request, context) {
 
 export async function PATCH(request, context) {
   return proxyLookupRequest(request, context, "PATCH");
+}
+
+export async function DELETE(request, context) {
+  return proxyLookupRequest(request, context, "DELETE");
 }

@@ -17,6 +17,8 @@ import AppShell from "../../components/AppShell";
 import {
   createLookupSubType,
   createLookupType,
+  deleteLookupSubType,
+  deleteLookupType,
   getLookupOptions,
   getLookupTypes,
   setLookupSubTypeActive,
@@ -59,6 +61,7 @@ export default function LookupManagementPage() {
   const [editing, setEditing] = useState(null);
   const [errors, setErrors] = useState({});
   const [search, setSearch] = useState("");
+  const [searchBy, setSearchBy] = useState("all");
   const [statusFilter, setStatusFilter] = useState("All");
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState([]);
@@ -109,20 +112,35 @@ export default function LookupManagementPage() {
     return lookups.filter((lookup) => {
       const matchesStatus =
         statusFilter === "All" || lookup.status === statusFilter;
-      const matchesSearch =
-        !query ||
-        [
+      const searchableValues = {
+        all: [
           lookup.code,
           lookup.name,
           lookup.description,
-          ...lookup.subLookups.map((sub) => `${sub.code} ${sub.name}`),
-        ]
+          ...lookup.subLookups.flatMap((sub) => [sub.code, sub.name, sub.description]),
+        ],
+        code: [
+          lookup.code,
+          ...lookup.subLookups.map((sub) => sub.code),
+        ],
+        name: [
+          lookup.name,
+          ...lookup.subLookups.map((sub) => sub.name),
+        ],
+        description: [
+          lookup.description,
+          ...lookup.subLookups.map((sub) => sub.description),
+        ],
+      };
+      const matchesSearch =
+        !query ||
+        searchableValues[searchBy]
           .join(" ")
           .toLowerCase()
           .includes(query);
       return matchesStatus && matchesSearch;
     });
-  }, [lookups, search, statusFilter]);
+  }, [lookups, search, searchBy, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLookups.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -211,10 +229,14 @@ export default function LookupManagementPage() {
       activeTab === "sub" ? `${parent?.code ?? ""}${enteredCode}` : enteredCode;
     if (activeTab === "sub" && !form.lookupId)
       nextErrors.lookupId = "Select a lookup.";
-    if (!enteredCode) nextErrors.code = "Code is required.";
-    else if (activeTab === "sub" && !/^\d+$/.test(enteredCode))
-      nextErrors.code = "Enter the numeric suffix only, such as 01.";
-    else {
+    if (!isEditing && !enteredCode) nextErrors.code = "Code is required.";
+    else if (!isEditing && !/^\d+$/.test(enteredCode))
+      nextErrors.code = activeTab === "sub"
+        ? "Enter the numeric suffix only, such as 01."
+        : "Lookup Code must contain numbers only.";
+    else if (!isEditing && code.length > 20)
+      nextErrors.code = "Code cannot exceed 20 digits.";
+    else if (!isEditing) {
       const existingCodes = lookups.flatMap((lookup) => [
         { type: "lookup", id: lookup.id, code: lookup.code },
         ...lookup.subLookups.map((sub) => ({
@@ -226,11 +248,15 @@ export default function LookupManagementPage() {
       const duplicate = existingCodes.some(
         (record) =>
           record.code.toLowerCase() === code.toLowerCase() &&
-          !(record.type === editing?.type && record.id === editing?.id),
+          !(record.type === editing?.type && String(record.id) === String(editing?.id)),
       );
       if (duplicate) nextErrors.code = "This code is already in use.";
     }
     if (!form.name.trim()) nextErrors.name = "Name is required.";
+    else if (form.name.trim().length < 2)
+      nextErrors.name = "Name must contain at least 2 characters.";
+    else if (form.name.trim().length > 120)
+      nextErrors.name = "Name cannot exceed 120 characters.";
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   }
@@ -253,30 +279,45 @@ export default function LookupManagementPage() {
       description: form.description.trim(),
     };
 
-    const nextId =
-      lookups.reduce(
-        (maxId, lookup) =>
-          Math.max(maxId, lookup.id, ...lookup.subLookups.map((sub) => sub.id)),
-        0,
-      ) + 1;
+    const nextId = Date.now();
 
     setIsSubmitting(true);
     try {
       if (activeTab === "lookup" && !editing) {
-        await createLookupType({
+        const result = await createLookupType({
           code: values.code,
           name: values.name,
           status: values.status.toUpperCase(),
+          description: values.description,
           // isFixed: false,
           // permissions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         });
-        setToast("Lookup created successfully.");
+        const createdLookup = result?.data ?? result;
+        setLookups((current) => [
+          {
+            id: createdLookup?.id ?? createdLookup?.lookupId ?? nextId,
+            ...values,
+            status: values.status,
+            subLookups: [],
+          },
+          ...current,
+        ]);
         resetForm();
+        setSearch("");
+        setSearchBy("all");
+        setStatusFilter("All");
         setPage(1);
+        setToast("Lookup created successfully.");
         try {
           const lookupTypes = await getLookupTypes();
           loadedOptionCodes.current.clear();
-          setLookups(lookupTypes);
+          setLookups((current) => {
+            const refreshedCodes = new Set(lookupTypes.map((lookup) => lookup.code));
+            return [
+              ...lookupTypes,
+              ...current.filter((lookup) => !refreshedCodes.has(lookup.code)),
+            ];
+          });
           setExpanded([]);
         } catch {
           setToast("Lookup created, but the list could not be refreshed.");
@@ -287,15 +328,21 @@ export default function LookupManagementPage() {
       if (activeTab === "sub" && !editing) {
         if (!parent?.code) throw new Error("Select a valid lookup.");
 
-        await createLookupSubType(parent.code, {
+        const result = await createLookupSubType(parent.code, {
           code: values.code,
           name: values.name,
           status: values.status.toUpperCase(),
+          description: values.description,
         });
 
+        const createdSubLookupResult = result?.data ?? result;
         const createdSubLookup = {
-          id: nextId,
+          id:
+            createdSubLookupResult?.id
+            ?? createdSubLookupResult?.subLookupId
+            ?? nextId,
           ...values,
+          status: values.status,
         };
         setLookups((current) =>
           current.map((lookup) =>
@@ -311,6 +358,9 @@ export default function LookupManagementPage() {
           current.includes(parent.id) ? current : [...current, parent.id],
         );
         resetForm();
+        setSearch("");
+        setSearchBy("all");
+        setStatusFilter("All");
         setPage(1);
 
         try {
@@ -318,7 +368,14 @@ export default function LookupManagementPage() {
           loadedOptionCodes.current.add(parent.code);
           setLookups((current) =>
             current.map((lookup) =>
-              lookup.code === parent.code ? { ...lookup, subLookups } : lookup,
+              lookup.code === parent.code
+                ? {
+                    ...lookup,
+                    subLookups: subLookups.some((sub) => sub.code === values.code)
+                      ? subLookups
+                      : [...subLookups, createdSubLookup],
+                  }
+                : lookup,
             ),
           );
           setToast("Sub lookup created successfully.");
@@ -333,6 +390,7 @@ export default function LookupManagementPage() {
           await updateLookupType(editing.id, {
             name: values.name,
             status: values.status,
+            description: values.description,
           });
           setLookups((current) =>
             current.map((lookup) =>
@@ -350,6 +408,7 @@ export default function LookupManagementPage() {
       } else if (editing?.type === "sub") {
         await updateLookupSubType(editing.id, {
           name: values.name,
+          description: values.description,
           display_order: editing.displayOrder,
           status: values.status,
         });
@@ -394,16 +453,22 @@ export default function LookupManagementPage() {
   }
 
   async function toggleLookupStatus(lookup) {
+    if (!ensurePermission("lookup.update")) return;
     const nextStatus = lookup.status === "Active" ? "Inactive" : "Active";
+    setLookups((current) =>
+      current.map((item) =>
+        item.id === lookup.id ? { ...item, status: nextStatus } : item,
+      ),
+    );
     try {
       await setLookupTypeActive(lookup, nextStatus === "Active");
-      setLookups((current) =>
-        current.map((item) =>
-          item.id === lookup.id ? { ...item, status: nextStatus } : item,
-        ),
-      );
       setToast(`${lookup.name} marked ${nextStatus.toLowerCase()}.`);
     } catch (error) {
+      setLookups((current) =>
+        current.map((item) =>
+          item.id === lookup.id ? { ...item, status: lookup.status } : item,
+        ),
+      );
       setToast(
         error.message || `Unable to ${nextStatus.toLowerCase()} lookup.`,
       );
@@ -411,9 +476,24 @@ export default function LookupManagementPage() {
   }
 
   async function toggleSubStatus(parentId, subLookup) {
+    if (!ensurePermission("lookup.update")) return;
     const nextStatus = subLookup.status === "Active" ? "Inactive" : "Active";
+    setLookups((current) =>
+      current.map((lookup) =>
+        lookup.id === parentId
+          ? {
+              ...lookup,
+              subLookups: lookup.subLookups.map((sub) =>
+                sub.id === subLookup.id ? { ...sub, status: nextStatus } : sub,
+              ),
+            }
+          : lookup,
+      ),
+    );
     try {
       await setLookupSubTypeActive(subLookup.id, nextStatus === "Active");
+      setToast(`${subLookup.name} marked ${nextStatus.toLowerCase()}.`);
+    } catch (error) {
       setLookups((current) =>
         current.map((lookup) =>
           lookup.id === parentId
@@ -421,15 +501,13 @@ export default function LookupManagementPage() {
                 ...lookup,
                 subLookups: lookup.subLookups.map((sub) =>
                   sub.id === subLookup.id
-                    ? { ...sub, status: nextStatus }
+                    ? { ...sub, status: subLookup.status }
                     : sub,
                 ),
               }
             : lookup,
         ),
       );
-      setToast(`${subLookup.name} marked ${nextStatus.toLowerCase()}.`);
-    } catch (error) {
       setToast(
         error.message || `Unable to ${nextStatus.toLowerCase()} sub lookup.`,
       );
@@ -437,24 +515,38 @@ export default function LookupManagementPage() {
   }
 
   async function deleteLookup(lookup) {
+    if (!ensurePermission("lookup.delete")) return;
     if (!(await confirmAction({
       title: 'Delete lookup',
       message: `Delete "${lookup.name}" and its ${lookup.subLookups.length} sub lookup(s)?`,
       confirmLabel: 'Delete',
       tone: 'danger',
     }))) return;
+    try {
+      await deleteLookupType(lookup.id);
+    } catch (error) {
+      setToast(error.message || "Unable to delete the lookup.");
+      return;
+    }
     setLookups((current) => current.filter((item) => item.id !== lookup.id));
     setExpanded((current) => current.filter((id) => id !== lookup.id));
     setToast("Lookup deleted.");
   }
 
   async function deleteSubLookup(parent, subLookup) {
+    if (!ensurePermission("lookup.delete")) return;
     if (!(await confirmAction({
       title: 'Delete sub lookup',
       message: `Delete sub lookup "${subLookup.name}"?`,
       confirmLabel: 'Delete',
       tone: 'danger',
     }))) return;
+    try {
+      await deleteLookupSubType(subLookup.id);
+    } catch (error) {
+      setToast(error.message || "Unable to delete the sub lookup.");
+      return;
+    }
     setLookups((current) =>
       current.map((lookup) =>
         lookup.id === parent.id
@@ -511,9 +603,10 @@ export default function LookupManagementPage() {
   }
 
   function updateField(field, value) {
+    const nextValue = field === "code" ? value.toUpperCase() : value;
     setForm((current) => ({
       ...current,
-      [field]: field === "code" ? value.toUpperCase() : value,
+      [field]: nextValue,
     }));
     if (errors[field]) setErrors((current) => ({ ...current, [field]: "" }));
   }
@@ -525,15 +618,12 @@ export default function LookupManagementPage() {
     : null;
 
   return (
-    <AppShell>
+    <AppShell title="Lookup Management">
       <main className="lookup-page">
         <header className="lookup-heading">
-          <div style={{ marginTop: "-15px", marginBottom: "26px" }}>
-            <h1
-              style={{ margin: 0, color: "#23474C", font: "700 23px Manrope" }}
-            >
-              Lookup Management
-            </h1>
+          <div>
+            <h1>Lookup Management</h1>
+            <p className="lookup-subtitle">Create and manage lookup types and their values.</p>
           </div>
           <div className="lookup-summary">
             <Layers3 size={17} />
@@ -582,10 +672,11 @@ export default function LookupManagementPage() {
             {isSubTab && (
               <div className="lookup-field">
                 <label htmlFor="lookup-parent">
-                  Select Lookup <span aria-hidden="true">*</span>
+                  Select Lookup <span className="lookup-required" aria-hidden="true">*</span>
                 </label>
                 <select
                   id="lookup-parent"
+                  required
                   value={form.lookupId}
                   onChange={(event) => {
                     const lookupId = event.target.value;
@@ -611,8 +702,8 @@ export default function LookupManagementPage() {
             )}
             <div className="lookup-field">
               <label htmlFor="lookup-code">
-                {isSubTab ? "Sublookup Code" : "Lookup Code"}
-                <span aria-hidden="true">*</span>
+                {isSubTab ? "Sub Lookup Code" : "Lookup Code"}
+                <span className="lookup-required" aria-hidden="true">*</span>
               </label>
               {isSubTab ? (
                 <div className="lookup-code-composer">
@@ -622,6 +713,8 @@ export default function LookupManagementPage() {
                   <input
                     id="lookup-code"
                     value={form.code}
+                    required
+                    maxLength={Math.max(0, 20 - (selectedLookup?.code?.length ?? 0))}
                     onChange={(event) =>
                       updateField("code", event.target.value)
                     }
@@ -630,7 +723,8 @@ export default function LookupManagementPage() {
                     inputMode="numeric"
                     readOnly={isEditing}
                     aria-invalid={Boolean(errors.code)}
-                    aria-label="Sublookup code suffix"
+                    aria-describedby={errors.code ? "lookup-code-error" : undefined}
+                    aria-label="Sub Lookup code suffix"
                   />
                 </div>
               ) : (
@@ -638,14 +732,19 @@ export default function LookupManagementPage() {
                   id="lookup-code"
                   value={form.code}
                   onChange={(event) => updateField("code", event.target.value)}
+                  required
                   placeholder="e.g. 10027"
                   autoComplete="off"
+                  maxLength={20}
+                  inputMode="numeric"
+                  pattern="[0-9]{1,20}"
                   readOnly={isEditing}
                   aria-invalid={Boolean(errors.code)}
+                  aria-describedby={errors.code ? "lookup-code-error" : undefined}
                 />
               )}
               {errors.code && (
-                <span className="lookup-error">{errors.code}</span>
+                <span className="lookup-error" id="lookup-code-error" role="alert">{errors.code}</span>
               )}
               <span className="lookup-hint">
                 {isEditing
@@ -657,26 +756,47 @@ export default function LookupManagementPage() {
             </div>
             <div className="lookup-field">
               <label htmlFor="lookup-name">
-                {isSubTab ? "Sublookup Name" : "Lookup Name"}
-                <span aria-hidden="true">*</span>
+                {isSubTab ? "Sub Lookup Name" : "Lookup Name"}
+                <span className="lookup-required" aria-hidden="true">*</span>
               </label>
               <input
                 id="lookup-name"
                 value={form.name}
                 onChange={(event) => updateField("name", event.target.value)}
                 placeholder="Enter a display name"
+                required
+                minLength={2}
+                maxLength={120}
+                aria-describedby={errors.name ? "lookup-name-error" : undefined}
                 aria-invalid={Boolean(errors.name)}
               />
               {errors.name && (
-                <span className="lookup-error">{errors.name}</span>
+                <span className="lookup-error" id="lookup-name-error" role="alert">{errors.name}</span>
               )}
+            </div>
+            <div className="lookup-field lookup-description">
+              <label htmlFor="lookup-description">
+                {isSubTab ? "Sub Lookup Description" : "Lookup Description"}
+              </label>
+              <textarea
+                id="lookup-description"
+                rows="2"
+                value={form.description}
+                maxLength={250}
+                onChange={(event) =>
+                  updateField("description", event.target.value)
+                }
+                placeholder="Add a brief description (optional)"
+              />
             </div>
             <div className="lookup-field">
               <label htmlFor="lookup-status">
-                {isSubTab ? "Sublookup Status*" : "Lookup Status*"}
+                {isSubTab ? "Sub Lookup Status" : "Lookup Status"}
+                <span className="lookup-required" aria-hidden="true">*</span>
               </label>
               <select
                 id="lookup-status"
+                required
                 value={form.status}
                 onChange={(event) => updateField("status", event.target.value)}
               >
@@ -684,18 +804,6 @@ export default function LookupManagementPage() {
                 <option>Inactive</option>
               </select>
             </div>
-            {/* <div className="lookup-field lookup-description">
-              <label htmlFor="lookup-description">Description</label>
-              <textarea
-                id="lookup-description"
-                rows="3"
-                value={form.description}
-                onChange={(event) =>
-                  updateField("description", event.target.value)
-                }
-                placeholder="Add a brief description (optional)"
-              />
-            </div> */}
             <div className="lookup-form-actions">
               {isEditing && (
                 <button
@@ -738,6 +846,22 @@ export default function LookupManagementPage() {
           </div>
 
           <div className="lookup-toolbar">
+            <label className="lookup-search-by" htmlFor="lookup-search-by">
+              Search By
+              <select
+                id="lookup-search-by"
+                value={searchBy}
+                onChange={(event) => {
+                  setSearchBy(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">All Fields</option>
+                <option value="code">Lookup Code</option>
+                <option value="name">Lookup Name</option>
+                <option value="description">Lookup Description</option>
+              </select>
+            </label>
             <label className="lookup-search" htmlFor="lookup-search">
               <Search size={17} />
               <input
@@ -834,28 +958,30 @@ export default function LookupManagementPage() {
                         <Search size={20} />
                       </div>
                       <strong>
-                        {lookups.length
-                          ? "No matching lookups"
-                          : "No lookups yet"}
+                        {search.trim() || statusFilter !== "All"
+                          ? "No Records Found"
+                          : lookups.length
+                            ? "No matching lookups"
+                            : "No lookups yet"}
                       </strong>
                       <span>
-                        {lookups.length
-                          ? "Try another search or status filter."
+                        {search.trim() || statusFilter !== "All"
+                          ? "No lookups match the selected search and status filters."
                           : "Create your first lookup using the form above."}
                       </span>
-                      {lookups.length > 0 &&
-                        (search || statusFilter !== "All") && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSearch("");
-                              setStatusFilter("All");
-                              setPage(1);
-                            }}
-                          >
-                            Clear filters
-                          </button>
-                        )}
+                      {(search.trim() || statusFilter !== "All") && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearch("");
+                            setSearchBy("all");
+                            setStatusFilter("All");
+                            setPage(1);
+                          }}
+                        >
+                          Clear filters
+                        </button>
+                      )}
                     </td>
                   </tr>
                 )}
@@ -958,7 +1084,7 @@ function LookupRow({
         <td>
           <StatusBadge status={lookup.status} />
         </td>
-        <td>
+        <td className="lookup-actions-cell">
           <div className="lookup-row-actions">
             <button
               type="button"
@@ -977,7 +1103,7 @@ function LookupRow({
               onClick={onEdit}
             >
               <Pencil size={13} />
-              {/* <span>Edit</span> */}
+              <span>Edit</span>
             </button>
             <button
               type="button"
@@ -986,17 +1112,18 @@ function LookupRow({
               onClick={onAddSub}
             >
               <Plus size={15} />
-              {/* <span>Sub</span> */}
+              <span>Sub</span>
             </button>
-            {/* <button
+            <button
               type="button"
               className="lookup-icon-action danger with-label"
               aria-label={`Delete ${lookup.name}`}
+              title={`Delete ${lookup.name}`}
               onClick={onDelete}
             >
               <Trash2 size={13} />
               <span>Delete</span>
-            </button> */}
+            </button>
           </div>
         </td>
       </tr>
@@ -1030,11 +1157,13 @@ function LookupRow({
                   {lookup.subLookups.map((subLookup) => (
                     <div className="lookup-sub-row" key={subLookup.id}>
                       <span className="lookup-sub-code">{subLookup.code}</span>
-                      <span className="lookup-sub-name">{subLookup.name}</span>
+                      <span className="lookup-sub-identity">
+                        <span className="lookup-sub-name">{subLookup.name}</span>
+                        <StatusBadge status={subLookup.status} />
+                      </span>
                       <span className="lookup-sub-description">
                         {subLookup.description || "—"}
                       </span>
-                      <StatusBadge status={subLookup.status} />
                       <div className="lookup-row-actions">
                         <button
                           type="button"
@@ -1055,7 +1184,7 @@ function LookupRow({
                         >
                           <Pencil size={14} />
                         </button>
-                        {/* <button
+                        <button
                           type="button"
                           className="lookup-icon-action danger"
                           aria-label={`Delete ${subLookup.name}`}
@@ -1063,7 +1192,7 @@ function LookupRow({
                           onClick={() => onDeleteSub(lookup, subLookup)}
                         >
                           <Trash2 size={14} />
-                        </button> */}
+                        </button>
                       </div>
                     </div>
                   ))}

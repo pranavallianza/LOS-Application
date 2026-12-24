@@ -28,6 +28,7 @@ import {
   getUserById,
   updateUser,
   normalizeUserRecord,
+  getBankCode,
 } from '../services/user_management';
 
 import {
@@ -42,8 +43,9 @@ import {
 ========================================================= */
 
 const NAME_MAX_LENGTH = 50;
-const MOBILE_MAX_LENGTH = 13;
+const MOBILE_MAX_LENGTH = 20;
 const EMAIL_MAX_LENGTH = 254;
+const EMAIL_INPUT_MAX_LENGTH = 320;
 
 const LOOKUP_TYPE_MATCHERS = {
   title: ['title', 'salutation'],
@@ -150,16 +152,17 @@ function formatLocalDate(date) {
 
 function toTimePickerValue(value) {
   const match = String(value ?? '').match(
-    /^(\d{1,2}):(\d{2})(?::\d{2})?(?:\s*(AM|PM))?$/i
+    /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i
   );
 
   if (!match) return null;
 
   let hours = Number(match[1]);
   const minutes = Number(match[2]);
-  const period = match[3]?.toUpperCase();
+  const seconds = match[3] ? Number(match[3]) : 0;
+  const period = match[4]?.toUpperCase();
 
-  if (minutes > 59) return null;
+  if (minutes > 59 || seconds > 59) return null;
 
   if (period) {
     if (hours < 1 || hours > 12) return null;
@@ -184,7 +187,7 @@ function fromTimePickerValue(value) {
   return `${String(displayHours).padStart(2, '0')}:${minutes} ${period}`;
 }
 
-function TimePickerField({ id, label, value, onChange }) {
+function TimePickerField({ id, label, value, onChange, hasError = false }) {
   const rootRef = useRef(null);
   const dialRef = useRef(null);
   const draggingRef = useRef(false);
@@ -276,6 +279,8 @@ function TimePickerField({ id, label, value, onChange }) {
         type="button"
         className="user-time-picker-trigger"
         aria-label={`${label}: ${value || 'Select time'}`}
+        aria-invalid={hasError}
+        aria-describedby={hasError ? `${id}-error` : undefined}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={openPicker}
@@ -389,12 +394,6 @@ function TimePickerField({ id, label, value, onChange }) {
    NAME INPUT VALIDATION
 ========================================================= */
 
-function filterNameInput(value) {
-  return String(value ?? '')
-    .replace(/[^a-zA-Z\s'-]/g, '')
-    .slice(0, NAME_MAX_LENGTH);
-}
-
 function isValidName(value) {
   return /^[a-zA-Z]+(?:[ '-][a-zA-Z]+)*$/.test(
     String(value ?? '').trim()
@@ -406,65 +405,12 @@ function isValidName(value) {
 ========================================================= */
 
 function filterMobileInput(value) {
-  let input = String(value ?? '').replace(/[\s()-]/g, '');
-
-  // Allow only a plus sign at the beginning.
-  if (input.startsWith('+')) {
-    const digits = input.slice(1).replace(/\D/g, '');
-
-    // Allow the user to type the +91 prefix gradually.
-    if (digits.length === 0) return '+';
-    if (digits === '9') return '+9';
-
-    if (!digits.startsWith('91')) {
-      return '';
-    }
-
-    const mobileDigits = digits.slice(2).slice(0, 10);
-
-    if (
-      mobileDigits.length > 0 &&
-      !/^[6-9]/.test(mobileDigits)
-    ) {
-      return '+91';
-    }
-
-    return `+91${mobileDigits}`;
-  }
-
-  // Optional 0 prefix.
-  if (input.startsWith('0')) {
-    const digits = input.slice(1).replace(/\D/g, '').slice(0, 10);
-
-    if (digits.length === 0) return '0';
-
-    if (!/^[6-9]/.test(digits)) {
-      return '0';
-    }
-
-    return `0${digits}`;
-  }
-
-  // Standard 10-digit number.
-  input = input.replace(/\D/g, '').slice(0, 10);
-
-  if (input.length > 0 && !/^[6-9]/.test(input)) {
-    return '';
-  }
-
-  return input;
+  return String(value ?? '').slice(0, MOBILE_MAX_LENGTH);
 }
 
 function normalizeIndianMobile(value) {
-  let mobile = String(value ?? '').replace(/\s/g, '');
-
-  if (mobile.startsWith('+91')) {
-    mobile = mobile.slice(3);
-  } else if (mobile.startsWith('0')) {
-    mobile = mobile.slice(1);
-  }
-
-  return mobile;
+  const mobile = String(value ?? '').replace(/[\s()-]/g, '');
+  return mobile.startsWith('+91') ? mobile.slice(3) : mobile;
 }
 
 function isValidMobile(value) {
@@ -833,7 +779,7 @@ export default function UserForm({
         if (!cleanMobile) {
           err = 'Mobile number is required.';
         } else if (!isValidMobile(cleanMobile)) {
-          err = 'Enter exactly 10 digits starting with 6, 7, 8, or 9. Optional +91 or 0 prefix is accepted.';
+          err = 'Enter a 10-digit Indian mobile number starting with 6–9, optionally prefixed by +91.';
         }
         break;
       }
@@ -871,9 +817,9 @@ export default function UserForm({
         ) {
           err = 'User Name must be between 3 and 30 characters.';
         } else if (
-          !/^[a-zA-Z0-9._-]+$/.test(String(value).trim())
+          !/^[a-zA-Z0-9]+$/.test(String(value).trim())
         ) {
-          err = 'Username contains unsupported characters.';
+          err = 'Username can contain letters and numbers only.';
         }
         break;
 
@@ -908,6 +854,13 @@ export default function UserForm({
           err = 'Email address must not exceed 254 characters.';
         } else if (!isValidEmail(value)) {
           err = 'Enter a valid email address with a valid domain.';
+        }
+        break;
+
+      case 'loginTime':
+      case 'logoutTime':
+        if (String(value ?? '').trim() && !toTimePickerValue(value)) {
+          err = 'Select a valid time using HH:MM or HH:MM AM/PM format.';
         }
         break;
 
@@ -1010,11 +963,11 @@ export default function UserForm({
     } else if (
       ['firstName', 'middleName', 'lastName'].includes(name)
     ) {
-      val = filterNameInput(rawValue);
+      val = rawValue.slice(0, NAME_MAX_LENGTH);
     } else if (name === 'mobile') {
       val = filterMobileInput(rawValue);
     } else if (name === 'email') {
-      val = rawValue.slice(0, EMAIL_MAX_LENGTH);
+      val = rawValue.slice(0, EMAIL_INPUT_MAX_LENGTH);
     } else if (name === 'sessionTimeout' || name === 'badLogins') {
       val = rawValue.replace(/\D/g, '');
     } else {
@@ -1151,7 +1104,7 @@ export default function UserForm({
     } else if (
       ['firstName', 'middleName', 'lastName'].includes(name)
     ) {
-      inputValue = filterNameInput(value).trim();
+      inputValue = value.trim();
     } else if (name === 'mobile') {
       inputValue = filterMobileInput(value);
     } else if (name === 'email') {
@@ -1227,6 +1180,20 @@ export default function UserForm({
 
       return nextErrors;
     });
+  };
+
+  const handleTimeChange = (name, value) => {
+    const nextForm = { ...form, [name]: value };
+    const error = validateField(name, value, nextForm);
+
+    setForm(nextForm);
+    setErrors((previous) => {
+      const nextErrors = { ...previous };
+      if (error) nextErrors[name] = error;
+      else delete nextErrors[name];
+      return nextErrors;
+    });
+    setSubmitError('');
   };
 
   /* =========================================================
@@ -1333,6 +1300,8 @@ export default function UserForm({
       'status',
       'sessionTimeout',
       'badLogins',
+      'loginTime',
+      'logoutTime',
     ];
 
     if (!isEdit || form.password) {
@@ -1380,6 +1349,16 @@ export default function UserForm({
       return;
     }
 
+    setErrors(newErrors);
+
+    let bankCode;
+    try {
+      bankCode = getBankCode();
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Bank code is unavailable in your sign-in session.');
+      return;
+    }
+
     submittingRef.current = true;
     setSubmitting(true);
 
@@ -1407,19 +1386,6 @@ export default function UserForm({
     const genderValue = String(form.title || selectedTitle?.name || '').toLowerCase().startsWith('mr')
       ? 'MALE'
       : 'FEMALE';
-
-    const bankCode =
-      process.env.NEXT_PUBLIC_BANK_CODE?.trim() ||
-      (typeof window !== 'undefined'
-        ? (() => {
-            try {
-              const authData = JSON.parse(window.localStorage.getItem('authData') || '{}');
-              return authData?.bankCode || authData?.bank_code || authData?.user?.bankCode || authData?.user?.bank_code || 'sbi001';
-            } catch {
-              return 'sbi001';
-            }
-          })()
-        : 'sbi001');
 
     const payload = {
       bank_code: bankCode,
@@ -1836,7 +1802,7 @@ export default function UserForm({
                   id="field-password"
                   name="password"
                   type={showPassword ? 'text' : 'password'}
-                  maxLength={16}
+                  maxLength={64}
                   autoComplete="new-password"
                   className={`form-input ${errors.password ? 'has-error' : ''}`}
                   value={form.password}
@@ -1893,7 +1859,7 @@ export default function UserForm({
                   id="field-confirmPassword"
                   name="confirmPassword"
                   type="password"
-                  maxLength={16}
+                  maxLength={64}
                   autoComplete="new-password"
                   className={`form-input ${errors.confirmPassword ? 'has-error' : ''}`}
                   value={form.confirmPassword}
@@ -1920,7 +1886,7 @@ export default function UserForm({
                 id="field-email"
                 name="email"
                 type="email"
-                maxLength={254}
+                maxLength={EMAIL_INPUT_MAX_LENGTH}
                 autoComplete="email"
                 className={`form-input ${errors.email ? 'has-error' : ''}`}
                 value={form.email}
@@ -2162,13 +2128,10 @@ export default function UserForm({
                 id="field-loginTime"
                 label="Login Time"
                 value={form.loginTime}
-                onChange={(value) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    loginTime: value,
-                  }))
-                }
+                hasError={Boolean(errors.loginTime)}
+                onChange={(value) => handleTimeChange('loginTime', value)}
               />
+              {errors.loginTime && <span className="field-error-text" id="field-loginTime-error">{errors.loginTime}</span>}
 
             </div>
 
@@ -2181,13 +2144,10 @@ export default function UserForm({
                 id="field-logoutTime"
                 label="Logout Time"
                 value={form.logoutTime}
-                onChange={(value) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    logoutTime: value,
-                  }))
-                }
+                hasError={Boolean(errors.logoutTime)}
+                onChange={(value) => handleTimeChange('logoutTime', value)}
               />
+              {errors.logoutTime && <span className="field-error-text" id="field-logoutTime-error">{errors.logoutTime}</span>}
 
             </div>
           </div>

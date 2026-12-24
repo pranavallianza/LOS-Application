@@ -96,12 +96,14 @@ export function normalizeInterestRateMaster(master) {
   if (!master) return null;
 
   const tiers = master.tiers || master.bands || master.rates || [];
+  const rateType = master.rateType ?? master.rate_type ?? "";
 
   return {
     id: master.id ?? master.rateMasterId ?? master.rate_master_id,
     productCode: master.productCode ?? master.product_code ?? "",
     productName: master.productName ?? master.product_name ?? "",
     effectiveDate: master.effectiveDate ?? master.effective_date ?? "",
+    rateType: typeof rateType === "string" ? rateType.toUpperCase() : "",
     status: master.status ?? "",
     editable: master.editable,
     currentlyApplied:

@@ -135,13 +135,13 @@ export function isValidEmail(email) {
 
 /**
  * Validates password complexity:
- * - 8 to 16 characters
+ * - 8 to 64 characters
  * - At least one uppercase letter, lowercase letter, number, and allowed special character
  */
 export function validatePasswordStrength(password) {
   if (!password) return 'Password is required.';
   if (password.length < 8) return 'Password must contain at least 8 characters.';
-  if (password.length > 16) return 'Password must not exceed 16 characters.';
+  if (password.length > 64) return 'Password must not exceed 64 characters.';
   if (!/[A-Z]/.test(password)) return 'Password must include at least one uppercase letter (A-Z).';
   if (!/[a-z]/.test(password)) return 'Password must include at least one lowercase letter (a-z).';
   if (!/[0-9]/.test(password)) return 'Password must include at least one number (0-9).';

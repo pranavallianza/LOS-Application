@@ -28,6 +28,7 @@ export default function Header({ menuOpen, onMenu, role, access }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsedSearchSections, setCollapsedSearchSections] = useState([]);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const searchRef = useRef(null);
   const pathname = usePathname() || '';
   const searchItems = useMemo(() => getSidebarSearchItems(role, access), [role, access]);
@@ -101,6 +102,10 @@ export default function Header({ menuOpen, onMenu, role, access }) {
   }, [bankLogo]);
 
   useEffect(() => {
+    setNotificationsOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
     let isCurrent = true;
 
     loadHeaderDetails().then((headerDetails) => {
@@ -112,13 +117,29 @@ export default function Header({ menuOpen, onMenu, role, access }) {
   }, []);
 
   const handleLogout = async () => {
-    window.sessionStorage.setItem(LOGOUT_PENDING_KEY, 'true');
+    try {
+      window.sessionStorage.setItem(LOGOUT_PENDING_KEY, 'true');
+    } catch (error) {
+      console.error('Unable to save the logout state.', error);
+    }
+
     try {
       await logout();
     } catch {
       console.error('Unable to complete server logout; completing local sign-out.');
     } finally {
-      window.localStorage.removeItem('authData');
+      try {
+        window.localStorage.removeItem('authData');
+      } catch (error) {
+        console.error('Unable to clear the saved sign-in data.', error);
+      }
+      try {
+        window.sessionStorage.removeItem('los_user_management_edit_record');
+        window.sessionStorage.removeItem('los_user_management_view_record');
+        window.sessionStorage.removeItem('los_user_notification');
+      } catch (error) {
+        console.error('Unable to clear cached employee details.', error);
+      }
       headerDetailsCache = null;
       window.location.replace('/login');
     }
@@ -265,9 +286,53 @@ export default function Header({ menuOpen, onMenu, role, access }) {
       </div>
       <div className="top-actions">
         <span className="header-actions-divider" aria-hidden="true" />
-        <button className="icon-button notification" type="button" aria-label="Notifications">
-          <Bell size={19} /><i />
-        </button>
+        <div style={{ position: 'relative' }}>
+          <button
+            className="icon-button notification"
+            type="button"
+            aria-label="Notifications"
+            aria-expanded={notificationsOpen}
+            aria-controls="header-notifications"
+            onClick={() => setNotificationsOpen((open) => !open)}
+          >
+            <Bell size={19} />
+          </button>
+          {notificationsOpen && (
+            <section
+              id="header-notifications"
+              role="dialog"
+              aria-label="Notifications"
+              style={{
+                position: 'absolute',
+                zIndex: 30,
+                top: 'calc(100% + 10px)',
+                right: 0,
+                width: 'min(300px, calc(100vw - 32px))',
+                padding: '16px',
+                border: '1px solid #dce6e3',
+                borderRadius: '8px',
+                background: '#fff',
+                boxShadow: '0 12px 32px #193a6220',
+                color: '#354d4f',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+                <strong>Notifications</strong>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Close notifications"
+                  onClick={() => setNotificationsOpen(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <p role="status" style={{ margin: '14px 0 2px', color: '#718486', fontSize: '13px' }}>
+                No notifications to display.
+              </p>
+            </section>
+          )}
+        </div>
         <Link
           className="header-avatar-button"
           href="/profile"

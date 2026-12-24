@@ -7,23 +7,33 @@ function getBankCode() {
   if (envBankCode) return envBankCode;
 
   if (typeof window !== "undefined") {
-    try {
-      const storedAuthData = window.localStorage.getItem("authData");
-      if (storedAuthData) {
-        const authData = JSON.parse(storedAuthData);
-        const fromAuth =
-          authData?.bankCode ||
-          authData?.bank_code ||
-          authData?.user?.bankCode ||
-          authData?.user?.bank_code;
-        if (typeof fromAuth === "string" && fromAuth.trim()) return fromAuth.trim();
+    const storedAuthData = window.localStorage.getItem("authData");
+    if (storedAuthData) {
+      let authData;
+      try {
+        authData = JSON.parse(storedAuthData);
+      } catch {
+        throw new Error("Your sign-in session is invalid. Please sign in again.");
       }
-    } catch {
-      // Ignore invalid auth data and fall back to default.
+
+      const bankCode = [
+        authData?.bankCode,
+        authData?.bank_code,
+        authData?.data?.bankCode,
+        authData?.data?.bank_code,
+        authData?.profile?.bankCode,
+        authData?.profile?.bank_code,
+        authData?.user?.bankCode,
+        authData?.user?.bank_code,
+        authData?.data?.user?.bankCode,
+        authData?.data?.user?.bank_code,
+      ].find((value) => typeof value === "string" && value.trim());
+
+      if (bankCode) return bankCode.trim();
     }
   }
 
-  return "sbi001";
+  throw new Error("Bank code is unavailable in your sign-in session. Please sign in again.");
 }
 
 function getAuthHeaders() {

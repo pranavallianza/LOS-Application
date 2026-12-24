@@ -21,7 +21,7 @@ const initialForm = {
 };
 
 const fieldList = [
-  ['productCode', 'Product Code'], ['productName', 'Product Name'], ['emiFixedDate', 'EMI Fixed Date'], ['emi', 'E.M.I.'], ['emiType', 'E.M.I. Type'],
+  ['productCode', 'Product Code'], ['productName', 'Product Name'], ['emiFixedDate', 'EMI Fixed Date'], ['emi', 'EMI'], ['emiType', 'EMI Type'],
   ['minTenure', 'Min. Tenure'], ['maxTenure', 'Max. Tenure'], ['minAmount', 'Min. Amount'], ['maxAmount', 'Max. Amount'],
   ['penalty', 'Penalty'], ['penaltyPercent', 'Penalty %'], ['daysInYear', 'No. of Days in a Year'], ['intBaseMethod', 'Int Base Method'],
   ['interestFrequency', 'Interest Calculation Frequency'], ['calculationMode', 'Interest Calculation Mode']
@@ -32,7 +32,7 @@ const formSections = [
   { title: 'Penalty and Interest', description: 'Configure penalty rules and interest calculations.', fields: ['penalty', 'penaltyPercent', 'daysInYear', 'intBaseMethod', 'interestFrequency', 'calculationMode'] }
 ];
 const directoryFieldList = [
-  ['productCode', 'Product Code'], ['productName', 'Product Name'], ['emi', 'E.M.I.'], ['minTenure', 'Tenure'],
+  ['productCode', 'Product Code'], ['productName', 'Product Name'], ['emi', 'EMI'], ['minTenure', 'Tenure'],
   ['minAmount', 'Amount Range'], ['penalty', 'Penalty']
 ];
 const lookupNamesByField = {
@@ -53,8 +53,8 @@ const emiValues = [
 ];
 const lookupLabelsByField = {
   emiFixedDate: 'EMI Fixed Date',
-  emi: 'E.M.I.',
-  emiType: 'E.M.I. Type',
+  emi: 'EMI',
+  emiType: 'EMI Type',
   minTenureUnit: 'Min. Tenure Unit',
   maxTenureUnit: 'Max. Tenure Unit',
   penalty: 'Penalty',
@@ -62,6 +62,10 @@ const lookupLabelsByField = {
   interestFrequency: 'Interest Calculation Frequency',
   calculationMode: 'Interest Calculation Mode',
   power: 'Power / Approving Designation'
+};
+const lookupPlaceholderLabels = {
+  emi: 'Select EMI',
+  emiType: 'Select EMI Type'
 };
 
 function normalizeLookupValue(value) {
@@ -170,10 +174,19 @@ function validate(form, products, editingId, lookupOptions) {
   if (form.productName && (form.productName.trim().length < 2 || form.productName.trim().length > 100)) errors.productName = 'Enter a product name between 2 and 100 characters.';
   if (form.productCode && products.some((product) => product.id !== editingId && product.productCode.toLowerCase() === form.productCode.trim().toLowerCase())) errors.productCode = 'A product with this code already exists.';
   for (const field of ['minAmount', 'maxAmount']) {
-    if (form[field] && (!/^\d+(\.\d{1,2})?$/.test(form[field]) || Number(form[field]) < 0)) errors[field] = 'Enter a valid non-negative amount with up to 2 decimal places.';
+    const value = String(form[field] ?? '').trim();
+    const amount = Number(value);
+    const isInvalidAmount = !/^\d+(\.\d{1,2})?$/.test(value)
+      || (field === 'minAmount' ? amount <= 0 : amount < 0);
+    if (value && isInvalidAmount) {
+      errors[field] = field === 'minAmount'
+        ? 'Enter a minimum amount greater than zero with up to 2 decimal places.'
+        : 'Enter a valid non-negative amount with up to 2 decimal places.';
+    }
   }
   for (const field of ['minTenure', 'maxTenure']) {
-    if (form[field] && (!/^\d+$/.test(form[field]) || Number(form[field]) < 1 || tenureInMonths(form[field], form[`${field}Unit`]) > 480)) errors[field] = 'Enter a whole number of months or years, up to 40 years.';
+    const value = String(form[field] ?? '').trim();
+    if (value && (!/^\d+$/.test(value) || Number(value) < 1 || tenureInMonths(value, form[`${field}Unit`]) > 480)) errors[field] = 'Enter a whole number greater than zero, up to 40 years.';
   }
   if (form.minTenure && form.maxTenure && tenureInMonths(form.minTenure, form.minTenureUnit) > tenureInMonths(form.maxTenure, form.maxTenureUnit)) errors.maxTenure = 'Maximum tenure must be at least the minimum tenure.';
   if (form.minAmount && form.maxAmount && Number(form.minAmount) >= Number(form.maxAmount)) errors.maxAmount = 'Maximum amount must be greater than minimum amount.';
@@ -814,19 +827,19 @@ export default function ProductManagementPage() {
                             <label htmlFor={`pm-${field}`}><span>{label}{isRequired && <> <em aria-hidden="true">*</em></>}</span></label>
                             {isLookupField ? (
                               <select id={`pm-${field}`} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} disabled={lookupLoading || choices.length === 0} aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined}>
-                                <option value="">Select {label.toLowerCase()}</option>
+                                <option value="">{lookupPlaceholderLabels[field] || `Select ${label.toLowerCase()}`}</option>
                                 {choices.map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
                               </select>
                             ) : ['minTenure', 'maxTenure'].includes(field) ? (
                               <div className="pm-tenure-control">
-                                <input id={`pm-${field}`} name={field} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} type="number" min="1" max={String(form[`${field}Unit`]).toLowerCase().startsWith('year') ? '40' : '480'} step="1" inputMode="numeric" autoComplete="off" aria-required="true" aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                                <input id={`pm-${field}`} name={field} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" aria-required="true" aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
                                 <select id={`pm-${field}Unit`} aria-label={`${label} unit`} value={form[`${field}Unit`]} onChange={(event) => change(`${field}Unit`, event.target.value)} disabled={lookupLoading || lookupOptions[`${field}Unit`].length === 0} aria-required="true" aria-invalid={Boolean(errors[`${field}Unit`])} aria-describedby={errors[`${field}Unit`] ? `pm-${field}Unit-error` : undefined}>
                                   <option value="">Select unit</option>
                                   {lookupOptions[`${field}Unit`].map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
                                 </select>
                               </div>
                             ) : (
-                              <input id={`pm-${field}`} name={field} value={form[field]} onChange={(event) => change(field, event.target.value)} type={numeric ? 'number' : 'text'} min={field === 'daysInYear' ? '360' : numeric ? '0' : undefined} max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined} step={field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'} maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined} inputMode={numeric ? 'decimal' : undefined} autoComplete="off" aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                              <input id={`pm-${field}`} name={field} value={form[field]} onChange={(event) => change(field, event.target.value)} type={numeric ? 'number' : 'text'} min={field === 'minAmount' ? '0.01' : field === 'daysInYear' ? '360' : numeric ? '0' : undefined} max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined} step={field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'} maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined} inputMode={numeric ? 'decimal' : undefined} autoComplete="off" aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
                             )}
                             {errors[field] && <small className="pm-field-error" id={`pm-${field}-error`}>{errors[field]}</small>}
                             {['minTenure', 'maxTenure'].includes(field) && errors[`${field}Unit`] && <small className="pm-field-error" id={`pm-${field}Unit-error`}>{errors[`${field}Unit`]}</small>}

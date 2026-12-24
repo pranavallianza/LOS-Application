@@ -176,6 +176,11 @@
   color: #ca5b56;
 }
 
+.lookup-field label > .lookup-required {
+  margin-left: 3px;
+  color: #c62828;
+}
+
 .lookup-field input,
 .lookup-field select,
 .lookup-field textarea,
@@ -275,6 +280,28 @@
 
 .lookup-description {
   grid-column: span 2;
+}
+
+.lookup-search-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--lookup-muted);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lookup-search-by select {
+  width: auto;
+  min-width: 130px;
+  height: 35px;
+  border: 1px solid #dfe6ed;
+  border-radius: 5px;
+  background: var(--lookup-paper);
+  padding: 0 9px;
+  color: var(--lookup-ink);
+  font-size: 11px;
 }
 
 .lookup-form-actions {
@@ -433,7 +460,7 @@
 
 .lookup-table .actions-column {
   width: 224px;
-  text-align: right;
+  text-align: center;
 }
 
 .lookup-expand,
@@ -543,6 +570,10 @@
   gap: 3px;
 }
 
+.lookup-actions-cell .lookup-row-actions {
+  justify-content: center;
+}
+
 .lookup-icon-action.add {
   color: var(--lookup-accent);
 }
@@ -648,8 +679,7 @@
 .lookup-sub-row {
   display: grid;
   grid-template-columns:
-    minmax(110px, 0.8fr) minmax(100px, 0.8fr) minmax(160px, 1.5fr)
-    82px 116px;
+    minmax(110px, 0.8fr) minmax(120px, 0.9fr) minmax(160px, 1.5fr) 116px;
   align-items: center;
   gap: 10px;
   min-height: 39px;
@@ -660,6 +690,12 @@
   color: #44576a;
   font-size: 10px;
   font-weight: 600;
+}
+
+.lookup-sub-identity {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 
 .lookup-sub-description {
@@ -802,9 +838,12 @@
 
   .lookup-sub-row {
     grid-template-columns:
-      minmax(100px, 0.8fr) minmax(90px, 0.7fr) minmax(130px, 1.2fr)
-      77px 112px;
+      minmax(100px, 0.8fr) minmax(110px, 0.9fr) minmax(130px, 1.2fr) 112px;
     gap: 7px;
+  }
+
+  .lookup-search-by select {
+    flex: 1;
   }
 }
 
@@ -864,6 +903,10 @@
     width: 100%;
   }
 
+  .lookup-search-by {
+    justify-content: space-between;
+  }
+
   .lookup-status-filter {
     justify-content: space-between;
     margin-left: 0;
@@ -882,7 +925,7 @@
   }
 
   .lookup-sub-row {
-    grid-template-columns: minmax(105px, 1fr) minmax(90px, 1fr) 82px 91px;
+    grid-template-columns: minmax(90px, 0.8fr) minmax(105px, 1fr) 91px;
     gap: 6px;
     padding: 5px 0;
   }

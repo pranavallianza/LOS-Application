@@ -56,8 +56,23 @@ async function requestLookupApi(path, options = {}) {
 }
 
 function toDisplayStatus(status, isActive = true) {
-  const active = status ? status.toUpperCase() === "ACTIVE" : isActive;
+  const statusValue = String(status ?? "").toUpperCase();
+  const active = statusValue ? statusValue === "ACTIVE" : isActive !== false;
   return active ? "Active" : "Inactive";
+}
+
+function normalizeSubLookup(option, index, lookupTypeCode) {
+  const code = String(option.code ?? option.sub_lookup_code ?? option.subLookupCode ?? "");
+  const name = String(option.name || option.sub_lookup_name || option.subLookupName || option.description || option.sub_lookup_description || option.subLookupDescription || code);
+  return {
+    id: option.id ?? option.sub_lookup_id ?? option.subLookupId ?? (code || `${lookupTypeCode}-${index}`),
+    code,
+    value: option.value ?? name,
+    name,
+    description: option.description ?? option.sub_lookup_description ?? option.subLookupDescription ?? "",
+    status: toDisplayStatus(option.status, option.isActive ?? option.is_active),
+    displayOrder: option.display_order ?? option.displayOrder ?? index + 1,
+  };
 }
 
 // export async function getLookupTypes(signal) {
@@ -112,12 +127,16 @@ export async function getLookupTypes(signal) {
 
   return result.data.map((lookup) => ({
     id: lookup.id ?? lookup.code,
-    code: lookup.code ?? "",
-    name: lookup.name ?? "",
-    description: lookup.description ?? "",
+    code: String(lookup.code ?? ""),
+    name: String(lookup.name ?? ""),
+    description: String(lookup.description ?? ""),
     status: toDisplayStatus(lookup.status, lookup.isActive),
-    isFixed: Boolean(lookup.isFixed),
-    subLookups: Array.isArray(lookup.subLookups) ? lookup.subLookups : [],
+    isFixed: Boolean(lookup.isFixed ?? lookup.is_fixed),
+    subLookups: Array.isArray(lookup.subLookups ?? lookup.sub_lookups)
+      ? (lookup.subLookups ?? lookup.sub_lookups).map((option, index) =>
+        normalizeSubLookup(option, index, lookup.code ?? ""),
+      )
+      : [],
   }));
 }
 
@@ -129,18 +148,9 @@ export async function getLookupOptions(lookupTypeCode, signal) {
   if (!Array.isArray(result?.data)) {
     throw new Error(`The lookup options for ${lookupTypeCode} were not returned as a list.`);
   }
-  return result.data.map((option, index) => {
-    const name = option.description || option.name || option.code || "";
-    return {
-      id: option.id ?? option.code ?? `${lookupTypeCode}-${index}`,
-      code: option.code ?? "",
-      value: option.name ?? option.code ?? option.description ?? "",
-      name,
-      description: option.description ?? "",
-      status: toDisplayStatus(option.status, option.isActive),
-      displayOrder: option.display_order ?? option.displayOrder ?? index + 1,
-    };
-  });
+  return result.data.map((option, index) =>
+    normalizeSubLookup(option, index, lookupTypeCode),
+  );
 }
 
 export async function createLookupType(lookupType) {
@@ -154,6 +164,12 @@ export async function updateLookupType(lookupId, lookupType) {
   return requestLookupApi(`/lookups/${encodeURIComponent(lookupId)}`, {
     method: "PUT",
     body: JSON.stringify(lookupType),
+  });
+}
+
+export async function deleteLookupType(lookupId) {
+  return requestLookupApi(`/lookups/${encodeURIComponent(lookupId)}`, {
+    method: "DELETE",
   });
 }
 
@@ -171,6 +187,12 @@ export async function updateLookupSubType(subLookupId, subType) {
   return requestLookupApi(`/sub-lookups/${encodeURIComponent(subLookupId)}`, {
     method: "PUT",
     body: JSON.stringify(subType),
+  });
+}
+
+export async function deleteLookupSubType(subLookupId) {
+  return requestLookupApi(`/sub-lookups/${encodeURIComponent(subLookupId)}`, {
+    method: "DELETE",
   });
 }
 

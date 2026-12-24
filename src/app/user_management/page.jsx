@@ -7,6 +7,7 @@ import { useRouter } from '../../lib/navigation';
 import {
 
   Edit3,
+  Eye,
   Plus,
 
   Search,
@@ -189,7 +190,7 @@ export default function UserManagementPage() {
   const tableColumns = ['Sr. No.', 'Emp. No.', 'Employee Name', 'Mobile Number', 'Branch', 'Designation', 'User Role', 'Status', 'Action'];
 
   const handleEdit = (emp) => {
-    const id = emp.id || emp.empNo || emp.employeeId;
+    const id = emp.id ?? emp.userId ?? emp.user_id ?? emp.empNo ?? emp.employeeId;
     if (!id) {
       setUsersError('This employee record does not have an ID and cannot be edited.');
       return;
@@ -231,9 +232,23 @@ export default function UserManagementPage() {
     };
     window.sessionStorage.setItem(
       'los_user_management_edit_record',
-      JSON.stringify({ id: String(id), employee: editRecord }),
+      JSON.stringify({ id: String(id), employee: { ...editRecord, id: String(id) } }),
     );
     router.push(`/user_management/edit/${encodeURIComponent(id)}`);
+  };
+
+  const handleView = (emp) => {
+    const id = emp.id ?? emp.userId ?? emp.user_id ?? emp.empNo ?? emp.employeeId;
+    if (!id) {
+      setUsersError('This employee record does not have an ID and cannot be viewed.');
+      return;
+    }
+
+    window.sessionStorage.setItem(
+      'los_user_management_view_record',
+      JSON.stringify({ id: String(id), employee: { ...emp, id: String(id) } }),
+    );
+    router.push(`/user_management/view/${encodeURIComponent(id)}`);
   };
 
   return (
@@ -782,6 +797,27 @@ export default function UserManagementPage() {
                     </td>
 
                     <td style={{ padding: '8px', textAlign: 'center' }}>
+                      <PermissionGate module="user-management" action="view">
+                        <button
+                          type="button"
+                          className="icon-button"
+                          title="View Employee"
+                          aria-label={`View ${emp.name || emp.fullName}`}
+                          onClick={() => handleView(emp)}
+                          style={{
+                            display: 'inline-grid',
+                            placeItems: 'center',
+                            width: '32px',
+                            height: '32px',
+                            border: '1px solid #d8e2e1',
+                            borderRadius: '6px',
+                            color: '#315d5b',
+                            background: '#fff',
+                          }}
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                        </button>
+                      </PermissionGate>
                       <PermissionGate module="user-management" action="edit">
                         <button
                           type="button"

@@ -44,6 +44,35 @@ const initialBranchForm = {
   emailId: "",
 };
 
+function getBranchFieldError(field, value) {
+  const text = String(value || "").trim();
+  if (!text) {
+    return `${field === "branchCode" ? "Branch Code" : field === "branchName" ? "Branch Name" : "City"} is required.`;
+  }
+
+  if (field === "branchCode" && !/^[A-Z0-9][A-Z0-9-]{1,19}$/i.test(text)) {
+    return "Use 2–20 letters, numbers, or hyphens.";
+  }
+  if (
+    field === "branchName"
+    && (text.length > 120 || !/^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$/.test(text))
+  ) {
+    return "Use up to 120 letters, numbers, spaces, and . & ' ( ) -.";
+  }
+  if (field === "city" && !/^[A-Za-z][A-Za-z .'-]*$/.test(text)) {
+    return "Use letters, spaces, apostrophes, periods, and hyphens.";
+  }
+  return "";
+}
+
+function validateBranchIdentity(form) {
+  return ["branchCode", "branchName", "city"].reduce((errors, field) => {
+    const error = getBranchFieldError(field, form[field]);
+    if (error) errors[field] = error;
+    return errors;
+  }, {});
+}
+
 const fieldLabels = {
   name: "Bank Name",
   type: "Type",
@@ -81,6 +110,7 @@ const fieldLabels = {
 
 const hiddenFields = new Set([
   "pkid",
+  "id",
   "registration_number",
   "CIN",
   "micr_city_code",
@@ -145,8 +175,27 @@ function getFieldLabel(key) {
   );
 }
 
+function formatDisplayText(key, value) {
+  const text = String(value);
+  if (key === "state" && /^[a-z]{2}$/i.test(text.trim())) {
+    return text.trim().toUpperCase();
+  }
+
+  if (
+    !["name", "bank_name", "legal_name", "city", "landmark", "state"].includes(key)
+  ) {
+    return text;
+  }
+
+  const isAllCaps = text === text.toUpperCase();
+  return text.replace(/\b[a-z][a-z']*/gi, (word) => {
+    if (!isAllCaps && word.length <= 4 && word === word.toUpperCase()) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  });
+}
+
 function formatValue(key, value) {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "" || value === "_") return "—";
 
   if (key === "website" || key === "logo") {
     const url = String(value);
@@ -173,7 +222,7 @@ function formatValue(key, value) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (typeof value === "object") return JSON.stringify(value);
 
-  return String(value);
+  return formatDisplayText(key, value);
 }
 
 function getFieldIcon(key) {
@@ -191,6 +240,7 @@ function getFieldIcon(key) {
 
 function ProfileField({ field }) {
   const isStatus = field.key === "status" || field.key === "regulatory_status";
+  const isLicenseNumber = field.key === "license_number";
   const Icon = getFieldIcon(field.key);
   return (
     <div className="bank-profile-field">
@@ -199,7 +249,13 @@ function ProfileField({ field }) {
       </span>
       <div className="bank-profile-field-copy">
         <span>{field.label || getFieldLabel(field.key)}</span>
-        <strong className={isStatus ? "bank-profile-status-value" : ""}>
+        <strong
+          className={[
+            isStatus ? "bank-profile-status-value" : "",
+            isLicenseNumber ? "bank-profile-unwrapped-value" : "",
+          ].filter(Boolean).join(" ")}
+          title={isLicenseNumber ? String(field.value ?? "") : undefined}
+        >
           {isStatus ? <i /> : null}
           {formatValue(field.key, field.value)}
         </strong>
@@ -243,12 +299,17 @@ export default function BankProfilePage() {
   const [branchSubmitting, setBranchSubmitting] = useState(false);
   const [branchSuccess, setBranchSuccess] = useState("");
   const [branchError, setBranchError] = useState("");
+  const [branchFieldErrors, setBranchFieldErrors] = useState({});
+  const [bankLogoFailed, setBankLogoFailed] = useState(false);
+  const bankLogo = bank?.logo || bank?.bank_logo || bank?.bankLogo || bank?.logo_url || bank?.logoUrl;
+  const bankDisplayName = bank?.bank_name || bank?.name || "Bank";
 
   const sections = bank
     ? sectionDefinitions.map((section) => ({
         ...section,
         fields: Object.entries(bank)
           .filter(([key]) => {
+            if (key === "name" && bank.bank_name) return false;
             if (
               hiddenFields.has(key) ||
               /^(db_|system_|created_at$|updated_at$)/i.test(key)
@@ -270,8 +331,10 @@ export default function BankProfilePage() {
           })),
       }))
     : [];
-  
-  console.log("sections", sections);
+
+  useEffect(() => {
+    setBankLogoFailed(false);
+  }, [bankLogo]);
 
   useEffect(() => {
     let mounted = true;
@@ -300,10 +363,21 @@ export default function BankProfilePage() {
   
   async function submitBranch(event) {
     event.preventDefault();
-    setBranchSubmitting(true);
+    const nextFieldErrors = validateBranchIdentity(branchForm);
+    setBranchFieldErrors(nextFieldErrors);
     setBranchSuccess("");
     setBranchError("");
 
+    if (Object.keys(nextFieldErrors).length) {
+      document.getElementById(`bank-profile-branch-${Object.keys(nextFieldErrors)[0]}`)?.focus();
+      return;
+    }
+    if (!event.currentTarget.checkValidity()) {
+      event.currentTarget.reportValidity();
+      return;
+    }
+
+    setBranchSubmitting(true);
     try {
       const result = await createBankBranch(branchForm);
       setBranchSuccess(result?.message || "Branch submitted successfully.");
@@ -319,6 +393,7 @@ export default function BankProfilePage() {
     setBranchForm({ ...initialBranchForm });
     setBranchSuccess("");
     setBranchError("");
+    setBranchFieldErrors({});
   }
 
   return (
@@ -366,18 +441,21 @@ export default function BankProfilePage() {
               <section className="bank-profile-summary">
                 <div className="bank-profile-identity">
                   <div className="bank-profile-avatar">
-                    {String(bank.bank_name || bank.name || "B")
-                      .slice(0, 2)
-                      .toUpperCase()}
+                    {bankLogo && !bankLogoFailed ? (
+                      <img
+                        src={bankLogo}
+                        alt={`${bankDisplayName} logo`}
+                        onError={() => setBankLogoFailed(true)}
+                      />
+                    ) : (
+                      bankDisplayName.slice(0, 2).toUpperCase()
+                    )}
                   </div>
                   <div className="bank-profile-identity-copy">
                     <span className="bank-profile-overline">
-                      {bank.legal_name ||
-                        bank.bank_name ||
-                        bank.name ||
-                        "Bank details"}
+                      {formatDisplayText("legal_name", bank.legal_name || bank.bank_name || bank.name || "Bank details")}
                     </span>
-                    <h1>{bank.bank_name || bank.name || "Bank Profile"}</h1>
+                    <h1>{formatDisplayText("bank_name", bank.bank_name || bank.name || "Bank Profile")}</h1>
                     <div className="bank-profile-tags">
                       {bank.status ? (
                         <span className="bank-profile-badge">
@@ -395,7 +473,7 @@ export default function BankProfilePage() {
                 </div>
                 <div className="bank-profile-summary-facts">
                   {[
-                    { label: "Bank Code", value: bank.bank_code },
+                    { label: "Bank ID", value: bank.bank_code },
                     { label: "Country", value: bank.country },
                   ]
                     .filter(
@@ -456,6 +534,7 @@ export default function BankProfilePage() {
               <form
                 className="bank-profile-branch-form"
                 onSubmit={submitBranch}
+                noValidate
               >
                 <div className="bank-profile-branch-fields">
                   {[
@@ -487,8 +566,26 @@ export default function BankProfilePage() {
                         autoFocus={key === "bankName"}
                         required={required}
                         type={type}
+                        id={`bank-profile-branch-${key}`}
+                        aria-invalid={Boolean(branchFieldErrors[key])}
+                        aria-describedby={branchFieldErrors[key] ? `bank-profile-branch-${key}-error` : undefined}
+                        pattern={
+                          key === "branchCode"
+                            ? "[A-Za-z0-9][A-Za-z0-9-]{1,19}"
+                            : key === "branchName"
+                              ? "[A-Za-z0-9][A-Za-z0-9 .&'()-]{0,119}"
+                              : key === "city"
+                                ? "[A-Za-z][A-Za-z .'-]*"
+                                : undefined
+                        }
                         maxLength={
-                          key === "pinCode" ||
+                          key === "branchCode"
+                            ? 20
+                            : key === "branchName"
+                              ? 120
+                              : key === "city"
+                                ? 80
+                                : key === "pinCode" ||
                           key === "primaryContactNumber" ||
                           key === "secondaryContactNumber"
                             ? key === "pinCode"
@@ -523,11 +620,26 @@ export default function BankProfilePage() {
                             ...current,
                             [key]: value,
                           }));
+                          if (branchFieldErrors[key]) {
+                            setBranchFieldErrors((current) => ({
+                              ...current,
+                              [key]: getBranchFieldError(key, value),
+                            }));
+                          }
                           setBranchSuccess("");
                           setBranchError("");
                         }}
                         placeholder={`Enter ${label.toLowerCase()}`}
                       />
+                      {branchFieldErrors[key] && (
+                        <small
+                          className="bank-profile-field-error"
+                          id={`bank-profile-branch-${key}-error`}
+                          role="alert"
+                        >
+                          {branchFieldErrors[key]}
+                        </small>
+                      )}
                     </label>
                   ))}
                   <div className="bank-profile-working-hours">
@@ -621,6 +733,7 @@ export default function BankProfilePage() {
           .bank-profile-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(240px, .55fr); align-items: center; gap: 28px; min-height: 112px; padding: 18px 24px; border: 1px solid var(--bank-line); border-radius: 12px; background: linear-gradient(115deg, #fff 0%, #fbfdff 100%); box-shadow: 0 3px 12px rgb(32 65 105 / 3%); }
           .bank-profile-identity { display: flex; align-items: center; gap: 20px; min-width: 0; }
           .bank-profile-avatar { display: grid; place-items: center; flex: 0 0 72px; width: 72px; height: 72px; border: 1px solid #edf0f6; border-radius: 14px; background: #fff; color: #a61e53; font-size: 24px; font-weight: 800; box-shadow: 0 3px 12px rgb(27 48 78 / 6%); }
+          .bank-profile-avatar img { width: 100%; height: 100%; object-fit: contain; padding: 8px; }
           .bank-profile-identity-copy { min-width: 0; }
           .bank-profile-overline { display: block; margin-bottom: 3px; color: #203653; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
           .bank-profile-identity-copy h1 { margin: 0; color: #657993; font-size: 14px; line-height: 1.5; font-weight: 500; }
@@ -639,13 +752,14 @@ export default function BankProfilePage() {
           .bank-profile-section-heading h2 { margin: 0 0 3px; color: #233a58; font-size: 15px; font-weight: 700; }
           .bank-profile-section-heading p { margin: 0; color: #8291a5; font-size: 12px; line-height: 1.45; }
           .bank-profile-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px; }
-          .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+          .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-regulatory .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: repeat(4, minmax(0, 1fr)); }
           .bank-profile-field { display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: 64px; padding: 12px; border: 1px solid #e7edf5; border-radius: 9px; background: #fff; transition: border-color .18s ease, background .18s ease; }
           .bank-profile-field:hover { border-color: #cad9eb; background: #fbfdff; }
           .bank-profile-field-icon { display: grid; place-items: center; flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: #f3f6fa; color: #304b6c; }
           .bank-profile-field-copy { display: grid; align-content: center; gap: 4px; min-width: 0; min-height: 34px; }
           .bank-profile-field-copy > span { color: #77879d; font-size: 11px; font-weight: 500; line-height: 1.35; }
           .bank-profile-field-copy > strong { overflow-wrap: anywhere; color: #1a2e49; font-size: 13px; font-weight: 600; line-height: 1.45; }
+          .bank-profile-field-copy > strong.bank-profile-unwrapped-value { display: block; overflow-x: auto; white-space: nowrap; }
           .bank-profile-field-copy > strong.bank-profile-status-value { display: inline-flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; padding: 5px 11px; border-radius: 16px; background: #def6eb; color: #16905d; font-size: 12px; text-transform: uppercase; }
           .bank-profile-field-copy > strong.bank-profile-status-value i { width: 7px; height: 7px; }
           .bank-profile-link { display: inline-flex; align-items: center; gap: 6px; color: #1d69d9; text-decoration: underline; overflow-wrap: anywhere; }
@@ -661,6 +775,8 @@ export default function BankProfilePage() {
           .bank-profile-branch-form { display: grid; gap: 17px; padding: 23px 24px 24px; }
           .bank-profile-branch-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px 20px; }
           .bank-profile-branch-form label { display: grid; gap: 7px; color: #304b70; font-size: 14px; font-weight: 600; }
+          .bank-profile-branch-form input[aria-invalid="true"] { border-color: #b42318; }
+          .bank-profile-field-error { color: #ad3030; font-size: 12px; font-weight: 500; }
           .bank-profile-branch-form input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cbd9eb; border-radius: 7px; outline: none; color: #17345f; font: inherit; font-size: 15px; }
           .bank-profile-branch-form input:focus { border-color: #2165e8; box-shadow: 0 0 0 3px rgb(33 101 232 / 13%); }
           .bank-profile-field-wide { grid-column: 1 / -1; }
@@ -674,7 +790,7 @@ export default function BankProfilePage() {
           .lm-add-button:disabled { opacity: .65; cursor: wait; transform: none; }
           @media (max-width: 1050px) {
             .bank-profile-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
-            .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-regulatory .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .bank-profile-summary-facts > div:first-child { border-left: 0; padding-left: 0; }
           }
           @media (max-width: 760px) {
@@ -693,7 +809,7 @@ export default function BankProfilePage() {
             .bank-profile-identity-copy h1 { font-size: 22px; }
             .bank-profile-summary-facts { grid-template-columns: 1fr; gap: 14px; }
             .bank-profile-summary-facts > div { min-height: 0; padding: 0; border-left: 0; }
-            .bank-profile-fields, .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: 1fr; gap: 10px; padding: 12px; }
+            .bank-profile-fields, .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-regulatory .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: 1fr; gap: 10px; padding: 12px; }
             .bank-profile-summary { grid-template-columns: 1fr; gap: 16px; }
             .bank-profile-summary-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .bank-profile-summary-facts > div { padding: 0 10px; border-left: 1px solid #e6edf5; }

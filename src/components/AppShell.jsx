@@ -29,19 +29,52 @@ export default function AppShell({ children, title }) {
   const pathname = usePathname() || '';
 
   useEffect(() => {
-    const redirectIfLoggedOut = () => {
-      if (window.sessionStorage.getItem(LOGOUT_PENDING_KEY) === 'true') {
-        window.location.replace('/login');
+    let reloadScheduled = false;
+
+    const hasStoredSession = () => {
+      try {
+        const storedAuth = window.localStorage.getItem('authData');
+        const auth = storedAuth ? JSON.parse(storedAuth) : null;
+        return typeof auth?.accessToken === 'string' && Boolean(auth.accessToken.trim());
+      } catch (error) {
+        console.error('Unable to verify saved sign-in data.', error);
+        return false;
       }
     };
 
-    const handlePageShow = (event) => {
-      if (event.persisted) redirectIfLoggedOut();
+    const redirectIfLoggedOut = () => {
+      if (
+        window.sessionStorage.getItem(LOGOUT_PENDING_KEY) === 'true' ||
+        !hasStoredSession()
+      ) {
+        window.location.replace('/login');
+        return true;
+      }
+      return false;
     };
 
+    const reloadCurrentPage = () => {
+      if (reloadScheduled) return;
+      reloadScheduled = true;
+      window.location.reload();
+    };
+
+    const handlePageShow = (event) => {
+      if (redirectIfLoggedOut()) return;
+      if (event.persisted) reloadCurrentPage();
+    };
+
+    const handlePopState = () => {
+      if (redirectIfLoggedOut()) return;
+      reloadCurrentPage();
+    };
     redirectIfLoggedOut();
     window.addEventListener('pageshow', handlePageShow);
-    return () => window.removeEventListener('pageshow', handlePageShow);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('popstate', handlePopState);
+    };
   }, []);
 
   // A click on a link to a page the role cannot open shows the permission popup and stays here,
@@ -99,6 +132,8 @@ export default function AppShell({ children, title }) {
   );
   const canViewPage = canAccessRoute(access, pathname);
   const currentUser = authData?.user || authData?.profile || authData;
+  const isAuthenticated =
+    typeof authData?.accessToken === 'string' && Boolean(authData.accessToken.trim());
 
   const handleLogout = async () => {
     try {
@@ -116,6 +151,13 @@ export default function AppShell({ children, title }) {
         window.localStorage.removeItem('authData');
       } catch (error) {
         console.error('Unable to clear the saved sign-in data.', error);
+      }
+      try {
+        window.sessionStorage.removeItem('los_user_management_edit_record');
+        window.sessionStorage.removeItem('los_user_management_view_record');
+        window.sessionStorage.removeItem('los_user_notification');
+      } catch (error) {
+        console.error('Unable to clear cached employee details.', error);
       }
       window.location.replace('/login');
     }
@@ -149,7 +191,7 @@ export default function AppShell({ children, title }) {
           />
           <main className="main-content los-main-content">
             <div className="page-wrap los-page-wrap">
-              {!authLoaded ? null : canViewPage ? children : (
+              {!authLoaded || !isAuthenticated ? null : canViewPage ? children : (
                 <div className="los-access-denied" role="alert">
                   <ShieldAlert size={28} aria-hidden="true" />
                   <strong>You don’t have access to this page.</strong>

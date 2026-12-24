@@ -21,6 +21,9 @@ export default function EditUserPage() {
 
   useEffect(() => {
     let cancelled = false;
+    setEmployee(null);
+    setError('');
+    setLoading(true);
 
     const loadEmployee = async () => {
       if (!resolvedId) {
@@ -28,11 +31,31 @@ export default function EditUserPage() {
         return;
       }
 
+      let directoryEmployee = null;
+      try {
+        const cached = JSON.parse(
+          window.sessionStorage.getItem('los_user_management_edit_record') || 'null',
+        );
+        if (cached?.employee && String(cached.id) === String(resolvedId)) {
+          directoryEmployee = normalizeUserRecord(cached.employee);
+        }
+      } catch (cacheError) {
+        console.error('Unable to read the selected employee record.', cacheError);
+      }
+
       try {
         const user = await getUserById(resolvedId);
-        if (!cancelled) setEmployee(normalizeUserRecord(user || {}));
+        if (!user || typeof user !== 'object') {
+          throw new Error('The employee service returned no record for this ID.');
+        }
+        const normalizedUser = normalizeUserRecord(user);
+        if (!normalizedUser?.id && !normalizedUser?.empNo && !normalizedUser?.employeeId && !normalizedUser?.name) {
+          throw new Error('The employee service returned no record for this ID.');
+        }
+        if (!cancelled) setEmployee(normalizedUser);
       } catch (loadError) {
         if (!cancelled) {
+          if (directoryEmployee) setEmployee(directoryEmployee);
           setError(loadError instanceof Error ? loadError.message : 'Unable to load user details.');
         }
       } finally {
@@ -56,7 +79,7 @@ export default function EditUserPage() {
     );
   }
 
-  if (error || !employee) {
+  if (!employee) {
     return (
       <AppShell title="Employee Not Found">
         <Card style={{ padding: '36px', textAlign: 'center', maxWidth: '560px', margin: '40px auto' }}>
@@ -96,6 +119,11 @@ export default function EditUserPage() {
 
   return (
     <AppShell title={`Edit: ${employee.name || employee.fullName}`}>
+      {error && (
+        <div role="status" style={{ maxWidth: '900px', margin: '0 auto 16px', padding: '12px 16px', border: '1px solid #e8d9b2', borderRadius: '8px', background: '#fffbeb', color: '#765b20', fontSize: '13px' }}>
+          Showing the employee details from the directory because the full record could not be refreshed: {error}
+        </div>
+      )}
       <UserForm mode="edit" initialData={employee} />
     </AppShell>
   );
