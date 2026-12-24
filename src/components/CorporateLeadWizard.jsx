@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Trash2, X } from 'lucide-react';
 import LeadDatePicker from './LeadDatePicker';
 
 const steps = ['Entity Info', 'Loan Details', 'Income Profile', 'Referral Details'];
@@ -96,37 +96,35 @@ const getEmi = (principal, annualRate, months) => {
 const wizardStyles = `
 .corp-wizard-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;background:rgba(12,31,34,.56)}
 .corp-wizard{display:grid;grid-template-rows:auto minmax(0,1fr) auto;width:min(1120px,100%);max-height:min(790px,calc(100vh - 36px));overflow:hidden;border:1px solid #dfe8e6;border-radius:10px;background:#fff;box-shadow:0 24px 70px #112c2a45;color:#20383a}
-.corp-wizard-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:20px 24px;border-bottom:1px solid #e8efed}
+.corp-wizard-header{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:10px 16px;border-bottom:1px solid #e8efed}
 .corp-wizard-kicker{margin:0 0 5px;color:#177e7a;font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase}
 .corp-wizard-header h2{margin:0;color:#193f42;font-size:20px}
 .corp-wizard-header p{margin:5px 0 0;color:#748587;font-size:12px}
 .corp-wizard-close{display:grid;place-items:center;width:34px;height:34px;border:1px solid #dfe8e6;border-radius:5px;color:#52696b}
-.corp-wizard-body{display:grid;grid-template-columns:205px minmax(0,1fr);min-height:0;overflow:auto}
-.corp-wizard-steps{display:grid;align-content:start;gap:6px;padding:22px 14px;border-right:1px solid #e8efed;background:#f8faf9}
-.corp-wizard-step{display:flex;align-items:center;gap:10px;width:100%;padding:10px 9px;border-radius:5px;color:#647779;text-align:left;font-size:12px;font-weight:700}
-.corp-wizard-step.active{background:#e5f1ed;color:#176d67}
+.corp-wizard-body{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-height:0;overflow:hidden}
+.corp-wizard-steps{display:flex;align-items:stretch;gap:0;overflow-x:auto;padding:0 14px;border-bottom:1px solid #c7d9e3;background:#f3f7fa;scrollbar-width:none}
+.corp-wizard-steps::-webkit-scrollbar,.corp-wizard-content::-webkit-scrollbar,.corp-credit-scroll::-webkit-scrollbar{display:none}
+.corp-wizard-step{display:flex;flex:1 0 auto;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:6px 12px;border:1px solid #c7d9e3;border-bottom:0;border-radius:5px 5px 0 0;background:#f3f7fa;color:#526b78;text-align:center;font-size:11px;font-weight:700;white-space:nowrap}
+.corp-wizard-step.active{border-color:#9bbbd0;background:#e3eff6;color:#164e70}
 .corp-wizard-step:disabled{cursor:default}
-.corp-wizard-step-number{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border:1px solid #cbd9d7;border-radius:50%;background:#fff;font-size:10px}
-.corp-wizard-step.active .corp-wizard-step-number{border-color:#177e7a;background:#177e7a;color:white}
-.corp-wizard-content{min-width:0;padding:24px}
-.corp-wizard-content h3{margin:0 0 5px;color:#193f42;font-size:17px}
-.corp-wizard-hint{margin:0 0 19px;color:#748587;font-size:11px;line-height:1.55}
-.corp-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 18px}
-.corp-field{display:grid;align-content:start;gap:6px;min-width:0;color:#52696b;font-size:11px;font-weight:700}
+.corp-wizard-content{min-width:0;min-height:0;overflow-y:auto;padding:14px 18px;scrollbar-width:none}
+.corp-wizard-hint{margin:0 0 10px;color:#748587;font-size:10px;line-height:1.45}
+.corp-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+.corp-field{display:grid;grid-template-columns:minmax(105px,.75fr) minmax(0,1.25fr);align-items:center;gap:8px;min-width:0;color:#52696b;font-size:10px;font-weight:700}
 .corp-field.wide{grid-column:1/-1}
-.corp-field input,.corp-field select{width:100%;min-width:0;height:39px;padding:0 10px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#203c42;font:inherit;font-size:12px;outline:none}
+.corp-field input,.corp-field select{width:100%;min-width:0;height:34px;padding:0 9px;border:1px solid #cbd9d7;border-radius:5px;background:#fff;color:#203c42;font:inherit;font-size:12px;outline:none}
 .corp-field input:focus,.corp-field select:focus{border-color:#568e88;box-shadow:0 0 0 3px #177e7a1a}
 .corp-field input:invalid:not(:focus):not(:placeholder-shown){border-color:#c45c5c}
 .corp-required{color:#b43b3b}
-.corp-calculation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
-.corp-calculation div{padding:12px;border:1px solid #e2ebe8;border-radius:5px;background:#f8faf9}
+.corp-calculation{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.corp-calculation div{padding:8px;border:1px solid #e2ebe8;border-radius:5px;background:#f8faf9}
 .corp-calculation span{display:block;color:#718284;font-size:10px}
 .corp-calculation strong{display:block;margin-top:5px;color:#193f42;font-size:13px}
-.corp-credit-wrap{margin-top:20px}
+.corp-credit-wrap{margin-top:10px}
 .corp-credit-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:9px}
 .corp-credit-heading h4{margin:0;color:#27484a;font-size:13px}
 .corp-add-row{display:inline-flex;align-items:center;gap:5px;padding:7px 9px;border:1px solid #cbd9d7;border-radius:4px;color:#315b57;font-size:10px;font-weight:700}
-.corp-credit-scroll{overflow:auto;border:1px solid #dfe8e6;border-radius:5px}
+.corp-credit-scroll{overflow:auto;border:1px solid #dfe8e6;border-radius:5px;scrollbar-width:none}
 .corp-credit-table{width:100%;min-width:820px;border-collapse:collapse;font-size:10px}
 .corp-credit-table th,.corp-credit-table td{padding:7px;border-bottom:1px solid #e7eeec;text-align:left}
 .corp-credit-table th{background:#f3f7f6;color:#52696b;font-weight:700}
@@ -134,17 +132,17 @@ const wizardStyles = `
 .corp-credit-request{display:grid;gap:4px;justify-items:start}
 .corp-credit-request button,.corp-remove-row{color:#176d67;font-size:10px;font-weight:700;text-decoration:underline}
 .corp-credit-request span{color:#267348;font-size:9px}
-.corp-metrics{display:flex;flex-wrap:wrap;gap:7px;margin-top:16px}
+.corp-metrics{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .corp-metrics button{padding:8px 10px;border:1px solid #cbd9d7;border-radius:4px;background:#f2f6f5;color:#315b57;font-size:10px;font-weight:700}
 .corp-metrics button:hover,.corp-add-row:hover{border-color:#83aaa3;background:#eaf4f1}
 .corp-metric-result{margin:11px 0 0;padding:10px 12px;border:1px solid #c8dfd7;border-radius:5px;background:#f1f8f4;color:#315b57;font-size:11px;line-height:1.5}
 .corp-form-error{margin:14px 0 0;color:#9d3030;font-size:11px;line-height:1.5}
-.corp-wizard-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 24px;border-top:1px solid #e8efed;background:#fbfcfc}
+.corp-wizard-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:8px 16px;border-top:1px solid #e8efed;background:#fbfcfc}
 .corp-footer-actions{display:flex;justify-content:flex-end;gap:8px}
 .corp-footer-actions button{min-height:36px;padding:0 13px;border:1px solid #d2dfdc;border-radius:5px;background:#fff;color:#52696b;font-size:11px;font-weight:700}
 .corp-footer-actions button.primary{border-color:#177e7a;background:#177e7a;color:#fff}
 .corp-footer-actions button:disabled{cursor:not-allowed;opacity:.55}
-@media(max-width:680px){.corp-wizard-backdrop{padding:0}.corp-wizard{max-height:100vh;height:100vh;border:0;border-radius:0}.corp-wizard-body{grid-template-columns:1fr}.corp-wizard-steps{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:9px;border-right:0;border-bottom:1px solid #e8efed}.corp-wizard-step{justify-content:center;padding:7px 4px;font-size:9px}.corp-wizard-step-number{width:21px;height:21px;flex-basis:21px}.corp-wizard-content{padding:18px 14px}.corp-field-grid{grid-template-columns:1fr;gap:12px}.corp-field.wide{grid-column:auto}.corp-calculation{grid-template-columns:1fr}.corp-wizard-header,.corp-wizard-footer{padding-right:14px;padding-left:14px}}
+@media(max-width:680px){.corp-wizard-backdrop{padding:0}.corp-wizard{max-height:100vh;height:100vh;border:0;border-radius:0}.corp-wizard-body{grid-template-columns:1fr}.corp-wizard-steps{gap:2px;padding:0 6px;border-right:0}.corp-wizard-step{flex:1 1 25%;min-width:0;justify-content:center;padding:7px 3px;font-size:9px;white-space:normal;line-height:1.15}.corp-wizard-content{padding:10px}.corp-field-grid{grid-template-columns:1fr;gap:8px}.corp-field,.corp-field.wide{grid-template-columns:minmax(90px,.7fr) minmax(0,1.3fr);grid-column:auto}.corp-calculation{grid-template-columns:repeat(3,minmax(0,1fr))}.corp-wizard-header,.corp-wizard-footer{padding:10px 12px}}
 `;
 
 export default function CorporateLeadWizard({ open, initialData, onClose, onSaved }) {
@@ -407,13 +405,11 @@ export default function CorporateLeadWizard({ open, initialData, onClose, onSave
                 disabled={index > activeStep || isSubmitting}
                 aria-current={activeStep === index ? 'step' : undefined}
               >
-                <span className="corp-wizard-step-number">{index < activeStep ? <Check size={13} /> : index + 1}</span>
                 {step}
               </button>
             ))}
           </nav>
           <form ref={formRef} id="corporate-lead-form" className="corp-wizard-content" onSubmit={handleStepSubmit}>
-            <h3>{steps[activeStep]}</h3>
             <p className="corp-wizard-hint">
               {activeStep === 0 && 'Enter the legal entity and registration details. PAN is validated against the standard Indian entity PAN format.'}
               {activeStep === 1 && 'Specify the requested facility. EMI, total interest, and total amount are calculated from the entered rate and instalments.'}
@@ -509,7 +505,6 @@ export default function CorporateLeadWizard({ open, initialData, onClose, onSave
           </form>
         </div>
         <footer className="corp-wizard-footer">
-          <span style={{ color: '#748587', fontSize: 10 }}>Step {activeStep + 1} of {steps.length}</span>
           <div className="corp-footer-actions">
             <button type="button" onClick={onClose} disabled={isSubmitting}>Cancel</button>
             {activeStep > 0 ? <button type="button" onClick={() => { setFormError(''); setActiveStep((current) => current - 1); }} disabled={isSubmitting}><ChevronLeft size={14} /> Previous</button> : null}
