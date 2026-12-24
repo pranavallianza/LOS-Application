@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from '../lib/navigation';
 import {
   Banknote,
@@ -24,10 +24,9 @@ import {
   getCustomerName,
   getStatusClass,
   getStatusLabel,
-  isGoldLoanApplication,
-  persistGoldLoanApplication,
-  readSavedGoldLoanApplications,
+  normalizeGoldLoanApplication,
 } from './GoldLoanApplication';
+import { getGoldLoanApplications } from '../services/gold_loan_application';
 
 const PAGE_SIZE = 10;
 
@@ -48,8 +47,37 @@ const formatApplicationIdDisplay = (value) => {
   return raw;
 };
 
-function getApplicationRecords() {
-  return readSavedGoldLoanApplications().filter(isGoldLoanApplication);
+function getResponseData(result) {
+  return result?.data && typeof result.data === 'object' && !Array.isArray(result.data)
+    ? result.data
+    : result;
+}
+
+function getApplicationRows(result) {
+  const data = getResponseData(result);
+  const rows = [
+    result?.data,
+    data?.content,
+    data?.items,
+    data?.records,
+    data?.goldApplications,
+    data?.applications,
+    result?.content,
+    result?.items,
+    result?.records,
+    result?.goldApplications,
+    result?.applications,
+  ].find(Array.isArray);
+
+  if (!rows) {
+    throw new Error('The gold loan application service returned an unsupported application list.');
+  }
+  return rows;
+}
+
+function getCount(value, fallback) {
+  const count = Number(value);
+  return Number.isFinite(count) && count >= 0 ? count : fallback;
 }
 
 export default function GoldLoanDashboard() {
@@ -57,101 +85,70 @@ export default function GoldLoanDashboard() {
   const [applications, setApplications] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [persistenceError, setPersistenceError] = useState('');
-  const [saveNotice, setSaveNotice] = useState('');
   const [searchInput, setSearchInput] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
+  const [pageCount, setPageCount] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
+  const [counts, setCounts] = useState({ approved: 0, disbursed: 0 });
+
   useEffect(() => {
-    try {
-      setApplications(getApplicationRecords());
-    } catch (error) {
+    const controller = new AbortController();
+    setLoaded(false);
+    setPersistenceError('');
+
+    getGoldLoanApplications({
+      page: currentPage - 1,
+      size: PAGE_SIZE,
+      search: searchTerm,
+      signal: controller.signal,
+    }).then((result) => {
+      const rows = getApplicationRows(result);
+      const data = getResponseData(result);
+      const total = Number(
+        data?.totalElements
+          ?? result?.totalElements
+          ?? rows.length,
+      );
+      const pages = Number(
+        data?.totalPages
+          ?? result?.totalPages
+          ?? (Number.isFinite(total) ? Math.ceil(total / PAGE_SIZE) : 1),
+      );
+
+      setApplications(rows.map((application) => normalizeGoldLoanApplication(application)));
+      setTotalElements(Number.isFinite(total) && total >= 0 ? total : rows.length);
+      setPageCount(Number.isFinite(pages) && pages > 0 ? pages : 1);
+      setCounts({
+        approved: getCount(data?.counts?.approved ?? result?.counts?.approved, rows.filter(
+          (application) => String(application.status || '').toLowerCase() === 'approved',
+        ).length),
+        disbursed: getCount(data?.counts?.disbursed ?? result?.counts?.disbursed, rows.filter(
+          (application) => String(application.status || '').toLowerCase() === 'disbursed',
+        ).length),
+      });
+    }).catch((error) => {
+      if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return;
+      setApplications([]);
       setPersistenceError(
         error instanceof Error
-          ? `Saved Gold Loan applications could not be loaded: ${error.message}`
-          : 'Saved Gold Loan applications could not be loaded from this browser.',
+          ? error.message
+          : 'Gold Loan applications could not be loaded.',
       );
-    } finally {
-      setLoaded(true);
-    }
-  }, []);
-
-  const counts = useMemo(() => ({
-    total: applications.length,
-    approved: applications.filter(
-      (application) => String(application.status || '').trim().toLowerCase() === 'approved',
-    ).length,
-    disbursed: applications.filter(
-      (application) => String(application.status || '').trim().toLowerCase() === 'disbursed',
-    ).length,
-  }), [applications]);
-
-  const filteredApplications = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLowerCase();
-    if (!normalizedSearch) return applications;
-
-    return applications.filter((application) => {
-      const form = application.goldLoanForm || {};
-      return [
-        getApplicationId(application),
-        getCustomerName(application),
-        application.customerId,
-        form.loanAccountNumber,
-        application.branch || form.branch,
-        getStatusLabel(application.status),
-      ].some((value) => String(value || '').toLowerCase().includes(normalizedSearch));
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoaded(true);
     });
-  }, [applications, searchTerm]);
-  const pageCount = Math.max(1, Math.ceil(filteredApplications.length / PAGE_SIZE));
-  const pageApplications = filteredApplications.slice(
-    (currentPage - 1) * PAGE_SIZE,
-    currentPage * PAGE_SIZE,
-  );
 
-  const persistApplication = (application) => {
-    persistGoldLoanApplication(application);
-    setApplications((currentApplications) => {
-      const existingIndex = currentApplications.findIndex(
-        (saved) => getApplicationId(saved) === getApplicationId(application),
-      );
-      if (existingIndex < 0) return [application, ...currentApplications];
-
-      return currentApplications.map((saved, index) => (
-        index === existingIndex ? { ...saved, ...application } : saved
-      ));
-    });
-    setPersistenceError('');
-    setSaveNotice(`${getApplicationId(application)} was saved in this browser.`);
-  };
-
-  const createApplication = (form) => {
-    const now = new Date();
-    const identifier = window.crypto?.randomUUID?.().slice(0, 8)
-      || Math.random().toString(36).slice(2, 10).toUpperCase();
-    const customerName = [form.firstName, form.middleName, form.lastName]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    const application = {
-      id: `GL-${now.getTime()}-${identifier}`,
-      customer: customerName,
-      customerName,
-      customerId: form.customerId,
-      product: 'Gold Loan',
-      amount: form.sanctionLimit,
-      applicationDate: now.toISOString().slice(0, 10),
-      branch: form.branch,
-      status: 'Pending',
-      goldLoanForm: form,
-    };
-
-    persistApplication(application);
-  };
+    return () => controller.abort();
+  }, [currentPage, searchTerm]);
 
   const metrics = [
-    { label: 'Total No. of Applications', value: counts.total, icon: FilePlus2, tone: 'teal' },
+    { label: 'Total No. of Applications', value: totalElements, icon: FilePlus2, tone: 'teal' },
     { label: 'Approved Applications', value: counts.approved, icon: CheckCircle2, tone: 'green' },
     { label: 'Disbursed Applications', value: counts.disbursed, icon: Banknote, tone: 'blue' },
   ];
+
+  const pageApplications = applications;
 
   return (
     <AppShell title="Gold Loan Dashboard">
@@ -159,7 +156,6 @@ export default function GoldLoanDashboard() {
         {persistenceError && (
           <div className="bank-master-alert" role="alert">{persistenceError}</div>
         )}
-        {saveNotice && <div className="bank-master-alert" role="status">{saveNotice}</div>}
         <PageHeader
           title="Gold Loan Dashboard"
           description="Review application progress and manage gold-loan requests."
@@ -192,7 +188,7 @@ export default function GoldLoanDashboard() {
         <Card className="loan-table-card">
           <div className="loan-table-heading">
             <div><h2>Gold Loan Applications</h2></div>
-            <span className="sample-data-label">Development sample data</span>
+            <span className="sample-data-label">Live API data</span>
           </div>
 
           <form
@@ -221,16 +217,16 @@ export default function GoldLoanDashboard() {
 
           {!loaded ? (
             <div className="loan-table-message" role="status">Loading Gold Loan applications...</div>
-          ) : filteredApplications.length === 0 ? (
+          ) : applications.length === 0 ? (
             <div className="loan-table-message">
               <FilePlus2 size={22} aria-hidden="true" />
               <strong>
-                {applications.length === 0
+                {!searchTerm
                   ? 'No Gold Loan applications yet'
                   : 'No applications match your search'}
               </strong>
               <span>
-                {applications.length === 0
+                {!searchTerm
                   ? 'Applications will appear here when they are available.'
                   : 'Try another application ID, customer name, customer ID, or account number.'}
               </span>
@@ -340,7 +336,7 @@ export default function GoldLoanDashboard() {
 
           {loaded && applications.length > 0 && (
             <p className="data-note">
-              These records come from the existing in-project application data and saved browser changes.
+              These records come from the Gold Loan application service.
             </p>
           )}
         </Card>

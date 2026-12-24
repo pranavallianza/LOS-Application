@@ -144,6 +144,38 @@ export function isGoldLoanApplication(application) {
   return String(application.product || application.loanType || '').trim().toLowerCase() === 'gold loan';
 }
 
+export function normalizeGoldLoanApplication(application, fallbackId) {
+  const payload = application?.data ?? application;
+  const record = payload?.goldLoanApplication
+    ?? payload?.goldApplication
+    ?? payload?.application
+    ?? payload
+    ?? {};
+  const form = record?.goldLoanForm
+    ?? payload?.goldLoanForm
+    ?? {};
+  const merged = {
+    ...record,
+    goldLoanForm: form,
+  };
+  const id = record?.id
+    ?? record?.applicationId
+    ?? record?.goldApplicationId
+    ?? fallbackId;
+  const customerName = getCustomerName(merged);
+
+  return {
+    ...merged,
+    ...(id !== undefined && id !== null ? { id: String(id) } : {}),
+    product: record?.product ?? record?.loanType ?? 'Gold Loan',
+    customer: record?.customer ?? record?.customerName ?? customerName,
+    customerName: record?.customerName ?? customerName,
+    customerId: record?.customerId ?? form.customerId,
+    branch: record?.branch ?? form.branch,
+    amount: record?.amount ?? form.sanctionLimit,
+  };
+}
+
 export function readSavedGoldLoanApplications() {
   const savedApplications = window.localStorage.getItem(GOLD_LOAN_STORAGE_KEY);
   if (!savedApplications) return [];
@@ -307,7 +339,10 @@ export function createApplicationForm(application) {
 }
 
 export function getApplicationId(application) {
-  return application.id || application.applicationId || 'Not available';
+  return application.id
+    || application.applicationId
+    || application.goldApplicationId
+    || 'Not available';
 }
 
 export function getCustomerName(application) {
@@ -2001,6 +2036,7 @@ export function LoanApplicationFormPage({
   const [partyToDelete, setPartyToDelete] = useState(null);
   const [showFrontendSuccess, setShowFrontendSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmingNext, setIsConfirmingNext] = useState(false);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [saveError, setSaveError] = useState('');
   const nextNomineeId = useRef(form.nominees.reduce((highestId, nominee) => {
@@ -2296,6 +2332,37 @@ export function LoanApplicationFormPage({
     setShowFrontendSuccess(false);
   };
 
+  const goToNextStep = async () => {
+    if (isConfirmingNext || currentStep >= steps.length - 1) return;
+
+    const stepErrors = getStepErrors(currentStep, form, lookupOptions);
+    if (Object.keys(stepErrors).length > 0) {
+      setValidationErrors(stepErrors);
+      return;
+    }
+
+    setIsConfirmingNext(true);
+    try {
+      if (
+        !isEditMode
+        && !(await confirmAction({
+          title: 'Continue application',
+          message: `Continue to ${steps[currentStep + 1]}?`,
+          confirmLabel: 'Continue',
+          finalMessage: 'Please confirm again to continue.',
+        }))
+      ) {
+        return;
+      }
+
+      setValidationErrors({});
+      setCurrentStep((step) => Math.min(step + 1, steps.length - 1));
+      setShowFrontendSuccess(false);
+    } finally {
+      setIsConfirmingNext(false);
+    }
+  };
+
   const handleCancel = () => handleReturnToDashboard();
 
   const renderSectionContext = (fields, className = '') => (
@@ -2330,7 +2397,7 @@ export function LoanApplicationFormPage({
     }, ['productCode', 'productName'], 0);
   };
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     if (readOnly) return;
     if (isSubmitting) return;
@@ -2362,7 +2429,7 @@ export function LoanApplicationFormPage({
           .filter(Boolean)
           .join(' ')
           .trim();
-        onSave({
+        await onSave({
           ...application,
           ...(customerName ? { customer: customerName, customerName } : {}),
           ...(form.sanctionLimit ? { amount: String(form.sanctionLimit) } : {}),
@@ -2373,7 +2440,7 @@ export function LoanApplicationFormPage({
         setShowFrontendSuccess(true);
       } catch (error) {
         setSaveError(
-          `Changes could not be saved in this browser${error instanceof Error ? `: ${error.message}` : '.'}`,
+          `Changes could not be saved${error instanceof Error ? `: ${error.message}` : '.'}`,
         );
         setShowFrontendSuccess(false);
       } finally {
@@ -2386,7 +2453,7 @@ export function LoanApplicationFormPage({
       setIsSubmitting(true);
       setSaveError('');
       try {
-        onCreate(form);
+        await onCreate(form);
         setIsFormDirty(false);
         setShowFrontendSuccess(true);
         successNavigationTimeout.current = window.setTimeout(
@@ -2395,7 +2462,7 @@ export function LoanApplicationFormPage({
         );
       } catch (error) {
         setSaveError(
-          `Application could not be saved in this browser${error instanceof Error ? `: ${error.message}` : '.'}`,
+          `Application could not be saved${error instanceof Error ? `: ${error.message}` : '.'}`,
         );
         setShowFrontendSuccess(false);
       } finally {
@@ -3106,11 +3173,38 @@ export function LoanApplicationFormPage({
 
             </fieldset>
             <div className="loan-step-actions">
-              <button className="loan-primary-btn" type="submit" disabled={isSubmitting || readOnly}>
-                {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
-                <Check size={16} aria-hidden="true" />
-              </button>
-              <button className="loan-secondary-btn" type="button" onClick={handleCancel}>{readOnly ? 'Back' : 'Cancel'}</button>
+              {currentStep > 0 && (
+                <button
+                  className="loan-secondary-btn"
+                  type="button"
+                  onClick={goToPreviousStep}
+                >
+                  <ArrowLeft size={16} aria-hidden="true" />
+                  Previous
+                </button>
+              )}
+              {currentStep < steps.length - 1 && (
+                <button
+                  className="loan-primary-btn"
+                  type="button"
+                  onClick={goToNextStep}
+                  disabled={isConfirmingNext}
+                >
+                  {isConfirmingNext ? 'Confirming...' : 'Next'}
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              )}
+              {!readOnly && currentStep === steps.length - 1 && (
+                <button className="loan-primary-btn" type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
+                  <Check size={16} aria-hidden="true" />
+                </button>
+              )}
+              {!readOnly && (
+                <button className="loan-secondary-btn" type="button" onClick={handleCancel}>
+                  Cancel
+                </button>
+              )}
             </div>
           </form>
             </div>
