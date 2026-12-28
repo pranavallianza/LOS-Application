@@ -2226,6 +2226,31 @@ export default function UserForm({
           </button>
         </div>
       </form>
+
+      <style jsx global>{`
+        .los-page-wrap:has(.user-form-personal-grid) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
+        .los-page-wrap:has(.user-form-personal-grid) > .user-management-page { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
+        .los-page-wrap:has(.user-form-personal-grid) .page-header { margin:0 0 12px; }
+        .los-page-wrap:has(.user-form-personal-grid) .page-header h1 { color:#183c60; font:700 20px Manrope,sans-serif; letter-spacing:0; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-card { padding:16px 20px; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-card-title { border-color:#c1d0db; color:#183b5d; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-card-title svg { color:#346c96!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-label { color:#385169; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-input,
+        .los-page-wrap:has(.user-form-personal-grid) .form-select,
+        .los-page-wrap:has(.user-form-personal-grid) textarea { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .form-input:focus,
+        .los-page-wrap:has(.user-form-personal-grid) .form-select:focus,
+        .los-page-wrap:has(.user-form-personal-grid) textarea:focus { border-color:#628aa8!important; box-shadow:0 0 0 2px #346c9618!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .primary-button { border-color:#346c96!important; border-radius:3px!important; background:#346c96!important; box-shadow:none!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .primary-button:hover { border-color:#285a80!important; background:#285a80!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .secondary-button { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        .los-page-wrap:has(.user-form-personal-grid) .user-form-personal-grid { gap:14px!important; }
+        @media(max-width:700px) {
+          .los-page-wrap:has(.user-form-personal-grid) .form-card { padding:13px!important; }
+          .los-page-wrap:has(.user-form-personal-grid) .user-form-personal-grid { grid-template-columns:1fr!important; }
+        }
+      `}</style>
     </div>
   );
 }

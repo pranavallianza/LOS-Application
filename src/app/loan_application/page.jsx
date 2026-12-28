@@ -1497,6 +1497,96 @@ export default function LoanDashboardPage() {
               grid-template-columns: 1fr;
             }
           }
+
+          /* Match the compact pale blue banking layout used across customer management. */
+          :global(.los-page-wrap:has(.loan-dashboard)) {
+            width: 100%;
+            max-width: none;
+            padding: 12px;
+            background: #edf5f9;
+          }
+
+          .loan-dashboard {
+            max-width: none;
+            min-height: calc(100vh - 78px);
+            padding: 10px 8px 22px;
+            color: #183b5d;
+          }
+
+          .loan-dashboard :global(.page-header) { margin: 0 0 12px; }
+          .loan-dashboard :global(.page-header h1) {
+            color: #183c60;
+            font: 700 20px Manrope, sans-serif;
+            letter-spacing: 0;
+          }
+          :global(.apply-button) {
+            min-height: 34px;
+            padding: 0 13px;
+            border: 1px solid #346c96 !important;
+            border-radius: 3px;
+            background: #346c96 !important;
+            box-shadow: none;
+            font-size: 12px;
+          }
+          :global(.apply-button:hover) { border-color: #285a80 !important; background: #285a80 !important; }
+
+          .loan-metrics { gap: 10px; margin-bottom: 12px; }
+          .loan-metrics :global(.loan-metric-card) {
+            min-height: 76px;
+            padding: 10px 14px;
+            border: 1px solid #a9bfd0;
+            border-radius: 3px;
+            background: #edf5f9;
+            box-shadow: none;
+          }
+          .loan-metric-icon { width: 36px; height: 36px; border-radius: 3px; color: #183b5d !important; background: #dcebf6 !important; }
+          .loan-metrics :global(.loan-metric-card p) { color: #526a80; font-size: 11px; }
+          .loan-metrics :global(.loan-metric-card strong) { color: #183b5d; font-size: 20px; }
+
+          :global(.loan-table-card) {
+            overflow: hidden;
+            padding: 0;
+            border: 1px solid #a9bfd0;
+            border-radius: 3px;
+            background: #edf5f9;
+            box-shadow: none;
+          }
+          .loan-table-heading {
+            min-height: 42px;
+            align-items: center;
+            margin: 0;
+            padding: 8px 12px;
+            border-bottom: 1px solid #c1d0db;
+          }
+          .loan-table-heading h2 { color: #183b5d; font-size: 15px; }
+          .loan-search-row { margin: 0; padding: 10px 12px; border-bottom: 1px solid #c1d0db; }
+          .loan-search {
+            min-height: 36px;
+            border: 1px solid #a9bfd0;
+            border-radius: 3px;
+            background: #f7fafc;
+          }
+          .loan-search input { height: 34px; color: #183b5d; font-size: 12px; }
+          .loan-search-button { min-height: 36px; border-radius: 3px; font-size: 12px; }
+          .loan-table-scroll { border: 0; border-radius: 0; }
+          .loan-applications-table { color: #385169; font-size: 12px; }
+          .loan-applications-table th {
+            padding: 10px 12px;
+            border: 1px solid #a9bfd0;
+            background: #dcebf6;
+            color: #183b5d;
+            font-size: 11px;
+          }
+          .loan-applications-table td { padding: 9px 12px; border-bottom: 1px solid #c1d0db; background: #edf5f9; }
+          .loan-applications-table tbody tr:hover td { background: #dcebf6; }
+          .application-id { color: #183b5d; }
+          .loan-table-message { color: #526a80; }
+
+          @media (max-width: 640px) {
+            :global(.loan-table-card) { padding: 0; }
+            .loan-table-heading { flex-direction: row; }
+            .loan-search-row { flex-direction: column; }
+          }
         `}</style>
       </div>
     </AppShell>

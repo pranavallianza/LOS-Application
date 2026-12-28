@@ -2359,6 +2359,20 @@ export default function LoanApplicationPage() {
         .customer-onboarding-shell.customer-edit-mode .customer-onboarding-date-picker.customer-edit-dirty .lead-date-picker-trigger{background-color:#fff!important;border-color:#c6dacf!important;box-shadow:none!important}
         .customer-onboarding-shell.customer-edit-mode input:disabled{cursor:not-allowed;opacity:1;color:#263f42}
         @media(max-width:640px){.customer-lead-picker-head,.customer-lead-picker-body{padding:14px}.customer-lead-picker-head h2{font-size:18px}.customer-lead-picker-table th,.customer-lead-picker-table td{padding:9px 7px;font-size:11px}}
+        /* Keep onboarding on the same pale blue banking canvas as Deposit Loan. */
+        .los-page-wrap:has(.customer-onboarding-shell){width:100%;max-width:none;padding:12px 12px 24px;background:#edf5f9}
+        .customer-onboarding-shell{max-width:none!important;padding:10px 8px 22px!important;color:#183b5d}
+        .customer-onboarding-shell .loan-onboarding-heading{margin:0 0 12px!important;gap:12px}
+        .customer-onboarding-shell .loan-onboarding-heading h1{margin:0!important;color:#183c60!important;font:700 20px Manrope,sans-serif!important;letter-spacing:0}
+        .customer-onboarding-shell .loan-back-button{border-radius:3px!important;background:#346c96!important;border-color:#346c96!important;box-shadow:none!important}
+        .customer-onboarding-shell .loan-application-card{padding:16px 20px!important;border:1px solid #a9bfd0!important;border-radius:3px!important;background:#edf5f9!important;box-shadow:none!important}
+        .customer-onboarding-shell .customer-onboarding-stepper{border-color:#a9bfd0!important;border-radius:3px 3px 0 0!important;background:#f4f8fb!important}
+        .customer-onboarding-shell .customer-onboarding-step{border-right:1px solid #c6d5e0!important;border-radius:0!important;color:#183b5d!important}
+        .customer-onboarding-shell .customer-onboarding-step.active{background:#d7e8f5!important;color:#183b5d!important;box-shadow:inset 0 -3px #346c96!important}
+        .customer-onboarding-shell .loan-form-section{border-color:#a9bfd0!important;border-radius:0 0 3px 3px!important;background:#edf5f9!important}
+        .customer-onboarding-shell .loan-field input,.customer-onboarding-shell .loan-field select,.customer-onboarding-shell .loan-field textarea,.customer-onboarding-shell .customer-lead-id-control input{border-color:#a9bfd0!important;border-radius:3px!important;background:#f7fafc!important;color:#183b5d!important}
+        .customer-onboarding-shell .loan-form-actions button{border-radius:3px!important}
+        @media(max-width:700px){.customer-onboarding-shell .loan-application-card{padding:12px!important}.customer-onboarding-shell .loan-onboarding-heading{align-items:flex-start!important;flex-wrap:wrap}}
       `}</style>
       <div
         className={`loan-application-shell customer-onboarding-shell ${leadPrefilled ? 'customer-lead-prefilled' : ''} ${isEditMode ? 'customer-edit-mode' : ''}`}

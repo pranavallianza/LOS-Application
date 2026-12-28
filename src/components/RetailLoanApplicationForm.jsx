@@ -4597,6 +4597,102 @@ export default function RetailLoanApplicationForm({
             font-size: 20px;
           }
         }
+
+        /* Match the pale blue compact banking canvas used by the other loan pages. */
+        :global(.los-page-wrap:has(.retail-form-page)) {
+          width: 100%;
+          max-width: none;
+          padding: 12px 12px 24px;
+          background: #edf5f9;
+        }
+        .retail-form-page {
+          max-width: none;
+          min-height: calc(100vh - 78px);
+          margin-top: 0;
+          padding: 10px 8px 22px;
+          color: #183b5d;
+        }
+        .retail-page-heading { margin-bottom: 12px; }
+        :global(.retail-page-title h1) {
+          color: #183c60;
+          font: 700 20px Manrope, sans-serif;
+          letter-spacing: 0;
+        }
+        :global(.loan-form-back) {
+          min-height: 32px;
+          border: 1px solid #346c96;
+          border-radius: 3px;
+          background: #346c96;
+          box-shadow: none;
+        }
+        :global(.loan-form-back:hover) { border-color: #285a80; background: #285a80; }
+        :global(.loan-application-card) {
+          padding: 16px 20px;
+          border: 1px solid #a9bfd0;
+          border-radius: 3px;
+          background: #edf5f9;
+          box-shadow: none;
+        }
+        .retail-form-container { gap: 12px; }
+        .retail-stepper {
+          gap: 0;
+          padding: 0;
+          border: 1px solid #a9bfd0;
+          border-radius: 3px 3px 0 0;
+          background: #f4f8fb;
+        }
+        .retail-step-item {
+          min-height: 36px;
+          padding: 5px 12px;
+          border: 0;
+          border-right: 1px solid #c6d5e0;
+          border-radius: 0;
+          background: transparent;
+          color: #183b5d;
+        }
+        .retail-step-item:hover,
+        .retail-step-item.active {
+          border-color: #c6d5e0;
+          background: #d7e8f5;
+          color: #183b5d;
+        }
+        .retail-step-item.active { box-shadow: inset 0 -3px #346c96; }
+        .retail-step-circle { border-radius: 3px; background: #346c96; }
+        .retail-form-panel { border: 1px solid #a9bfd0; border-top: 0; border-radius: 0 0 3px 3px; background: #edf5f9; }
+        .retail-section-card {
+          border: 1px solid #a9bfd0;
+          border-radius: 3px;
+          background: #edf5f9;
+          box-shadow: none;
+        }
+        .retail-section-header { border-color: #c1d0db; color: #183b5d; }
+        .retail-section-header h2,.retail-section-header h3 { color: #183b5d; }
+        .retail-grid label,.retail-field-label { color: #385169; }
+        .retail-form-page input:not([type="checkbox"]):not([type="radio"]),
+        .retail-form-page select,
+        .retail-form-page textarea {
+          border-color: #a9bfd0;
+          border-radius: 3px;
+          background: #f7fafc;
+          color: #183b5d;
+        }
+        .retail-form-page input:focus,
+        .retail-form-page select:focus,
+        .retail-form-page textarea:focus { border-color: #628aa8; box-shadow: 0 0 0 2px #346c9618; }
+        .retail-form-page table th { border-color: #a9bfd0; background: #dcebf6; color: #183b5d; }
+        .retail-form-page table td { border-color: #c1d0db; background: #edf5f9; }
+        .retail-btn-primary {
+          border-color: #346c96;
+          border-radius: 3px;
+          background: #346c96;
+          box-shadow: none;
+        }
+        .retail-btn-primary:hover { border-color: #285a80; background: #285a80; box-shadow: none; }
+        .retail-btn-secondary { border-color: #a9bfd0; border-radius: 3px; background: #f7fafc; color: #183b5d; }
+        .retail-btn-secondary:hover { border-color: #819fb4; background: #dcebf6; }
+        @media (max-width: 540px) {
+          :global(.loan-application-card) { padding: 12px; }
+        }
       `}</style>
     </AppShell>
   );
