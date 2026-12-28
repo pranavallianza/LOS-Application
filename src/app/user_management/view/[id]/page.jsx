@@ -18,6 +18,15 @@ import PageHeader from '../../../../components/PageHeader';
 import Card from '../../../../components/Card';
 import { getUserById, normalizeUserRecord } from '../../../../services/user_management';
 
+function ReadOnlyUserField({ label, value, type = 'text' }) {
+  return (
+    <div className="employee-view-field">
+      <label className="form-label">{label}</label>
+      <input className="form-input" type={type} value={value ?? ''} readOnly aria-label={label} />
+    </div>
+  );
+}
+
 export default function ViewUserPage() {
   const router = useRouter();
   const routeParams = useParams();
@@ -132,7 +141,7 @@ export default function ViewUserPage() {
 
   return (
     <AppShell title={`Employee: ${fullName}`}>
-      <div className="employee-details-page">
+      <div className="employee-details-page employee-view-form">
         {error && (
           <div role="status" style={{ marginBottom: '16px', padding: '12px 16px', border: '1px solid #e8d9b2', borderRadius: '8px', background: '#fffbeb', color: '#765b20', fontSize: '13px' }}>
             Showing employee details from the directory because the full record could not be refreshed: {error}
@@ -140,8 +149,7 @@ export default function ViewUserPage() {
         )}
         <PageHeader
           eyebrow="EMPLOYEE DIRECTORY"
-          title={fullName}
-          description={`Emp ID: ${empId} • Designation: ${employee.designation || 'Staff'} • Branch: ${employee.branch || employee.loginBranch || 'Head Office'}`}
+          title="View Employee"
           action={
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <button
@@ -166,135 +174,88 @@ export default function ViewUserPage() {
           }
         />
 
-        <div
-          className="form-card"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            flexWrap: 'wrap',
-            gap: '20px',
-            background: 'linear-gradient(180deg, #ffffff 0%, #f9fbfb 100%)',
-            border: '1px solid #dce6e5',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '18px' }}>
-            <div
-              style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '12px',
-                background: '#e0eeea',
-                color: '#167c78',
-                display: 'grid',
-                placeItems: 'center',
-                fontSize: '20px',
-                fontWeight: 800,
-              }}
-            >
-              {fullName.split(' ').map((n) => n[0]).join('').slice(0, 2).toUpperCase()}
-            </div>
-            <div>
-              <h2 style={{ margin: '0 0 4px', fontSize: '18px', fontWeight: 700, color: '#173e46' }}>{fullName}</h2>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '12px', color: '#6a7e82' }}>
-                <span>@{employee.userName}</span>
-                <span>•</span>
-                <span className="role-badge">{employee.userRole || employee.role || 'Staff'}</span>
-                <span>•</span>
-                <span className={`status ${employee.status === 'Active' ? 'status-green' : employee.status === 'Suspended' ? 'status-amber' : 'status-grey'}`}>
-                  {employee.status}
-                </span>
-              </div>
-            </div>
+        <section className="form-card employee-view-section">
+          <div className="form-card-title"><User size={18} /><span>Employee and Personal Information</span></div>
+          <div className="employee-view-grid employee-view-personal-grid">
+            <ReadOnlyUserField label="Emp ID" value={empId} />
+            <ReadOnlyUserField label="Title" value={employee.title} />
+            <ReadOnlyUserField label="First Name" value={employee.firstName || fullName.split(' ')[0]} />
+            <ReadOnlyUserField label="Middle Name" value={employee.middleName} />
+            <ReadOnlyUserField label="Last Name" value={employee.lastName || fullName.split(' ').slice(1).join(' ')} />
+            <ReadOnlyUserField label="Mobile" value={employee.mobile} />
+            <ReadOnlyUserField label="Date of Birth" value={employee.dateOfBirth} />
           </div>
+        </section>
 
-          <div style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
-            <div>
-              <span style={{ fontSize: '11px', color: '#7a8e91', display: 'block' }}>Branch</span>
-              <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.branch || employee.loginBranch || 'Head Office'}</strong>
-            </div>
-            <div style={{ height: '32px', width: '1px', background: '#e1e9e8' }} />
-            <div>
-              <span style={{ fontSize: '11px', color: '#7a8e91', display: 'block' }}>Last Login</span>
-              <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.lastLogin || 'Never'}</strong>
-            </div>
+        <section className="form-card employee-view-section">
+          <div className="form-card-title"><Lock size={18} /><span>Login Information</span></div>
+          <div className="employee-view-grid employee-view-login-grid">
+            <ReadOnlyUserField label="User Name" value={employee.userName} />
+            <ReadOnlyUserField label="Password" value="••••••••••••" />
+            <ReadOnlyUserField label="Email ID" value={employee.email} />
           </div>
-        </div>
+        </section>
 
-        <div className="employee-details-grid">
-          <div className="form-card" style={{ marginBottom: 0 }}>
-            <div className="form-card-title"><User size={18} color="#167c78" /><span>Employee and Personal Information</span></div>
-            <div style={{ display: 'grid', gap: '14px' }}>
-              {[['Emp ID', empId], ['First Name', employee.firstName || '-'], ['Middle Name', employee.middleName || '-'], ['Last Name', employee.lastName || '-'], ['Mobile Number', employee.mobile || '-'], ['Date of Birth', employee.dateOfBirth || '-']].map(([label, value], index, arr) => (
-                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: index === arr.length - 1 ? 'none' : '1px solid #f1f5f4' }}>
-                  <span style={{ fontSize: '12px', color: '#6a7e82' }}>{label}</span>
-                  <strong style={{ fontSize: '13px', color: '#173e46' }}>{value}</strong>
-                </div>
-              ))}
-            </div>
+        <section className="form-card employee-view-section">
+          <div className="form-card-title"><Shield size={18} /><span>Role and Access Information</span></div>
+          <div className="employee-view-grid employee-view-role-grid">
+            <ReadOnlyUserField label="Designation" value={employee.designation || 'Staff'} />
+            <ReadOnlyUserField label="User Role" value={employee.userRole || employee.role} />
+            <ReadOnlyUserField label="System Role" value={employee.systemRole} />
+            <ReadOnlyUserField label="Login Branch" value={employee.loginBranch || employee.branch || 'Head Office'} />
+            <ReadOnlyUserField label="Status" value={employee.status} />
           </div>
+        </section>
 
-          <div className="form-card" style={{ marginBottom: 0 }}>
-            <div className="form-card-title"><Lock size={18} color="#167c78" /><span>Login Information</span></div>
-            <div style={{ display: 'grid', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f4' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>User Name</span>
-                <strong style={{ fontSize: '13px', color: '#167c78' }}>{employee.userName}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f4' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>Email Address</span>
-                <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.email || '-'}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f4' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>Password</span>
-                <span style={{ fontSize: '13px', color: '#88999a', letterSpacing: '2px' }}>••••••••••••</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>Account State</span>
-                <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.status}</strong>
-              </div>
-            </div>
+        <section className="form-card employee-view-section">
+          <div className="form-card-title"><Clock size={18} /><span>Session and Login Settings</span></div>
+          <div className="employee-view-grid employee-view-session-grid">
+            <ReadOnlyUserField label="Session Timeout (in sec)" value={employee.sessionTimeout ?? employee.idleTimeout ?? employee.inactiveSessionTimeout} />
+            <ReadOnlyUserField label="Login Time" value={employee.loginTime || '09:00 AM'} />
+            <ReadOnlyUserField label="LogOut Time" value={employee.logoutTime || '06:00 PM'} />
           </div>
-
-          <div className="form-card" style={{ marginBottom: 0 }}>
-            <div className="form-card-title"><Shield size={18} color="#167c78" /><span>Role and Access Information</span></div>
-            <div style={{ display: 'grid', gap: '14px' }}>
-              {[['Designation', employee.designation || 'Staff'], ['User Role', employee.userRole || employee.role || '-'], ['System Role', employee.systemRole || '-'], ['Login Branch', employee.loginBranch || employee.branch || 'Head Office']].map(([label, value], index, arr) => (
-                <div key={label} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: index === arr.length - 1 ? 'none' : '1px solid #f1f5f4' }}>
-                  <span style={{ fontSize: '12px', color: '#6a7e82' }}>{label}</span>
-                  <strong style={{ fontSize: '13px', color: '#173e46' }}>{value}</strong>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="form-card" style={{ marginBottom: 0 }}>
-            <div className="form-card-title"><Clock size={18} color="#167c78" /><span>Session and Login Settings</span></div>
-            <div style={{ display: 'grid', gap: '14px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid #f1f5f4' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>Permitted Login Time</span>
-                <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.loginTime || '09:00:00'}</strong>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 0' }}>
-                <span style={{ fontSize: '12px', color: '#6a7e82' }}>Permitted LogOut Time</span>
-                <strong style={{ fontSize: '13px', color: '#173e46' }}>{employee.logoutTime || '18:00:00'}</strong>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: '28px', marginBottom: '40px' }}>
-          <button
-            type="button"
-            className="secondary-button"
-            onClick={() => router.push('/user_management')}
-            aria-label="Back to User Management"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '0 20px' }}
-          >
-            <ArrowLeft size={16} />
-          </button>
-        </div>
+        </section>
       </div>
+      <style jsx global>{`
+        .los-page-wrap:has(.employee-details-page) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
+        .employee-details-page { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
+        .employee-details-page .page-header { margin:0 0 12px; }
+        .employee-details-page .page-header h1 { color:#183c60; font:700 20px Manrope,sans-serif; letter-spacing:0; }
+        .employee-details-page .page-header p { color:#526a80; }
+        .employee-details-page .form-card { padding:16px 20px; border:1px solid #a9bfd0!important; border-radius:3px!important; background:#edf5f9!important; box-shadow:none!important; }
+        .employee-details-page .form-card-title { border-color:#c1d0db; color:#183b5d; }
+        .employee-details-page .form-card-title svg { color:#346c96!important; }
+        .employee-view-section { margin:0 0 12px; }
+        .employee-view-grid { display:grid; gap:16px 18px; margin-top:16px; }
+        .employee-view-personal-grid { grid-template-columns:.55fr .55fr 1.3fr 1.3fr 1.3fr; }
+        .employee-view-login-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+        .employee-view-role-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+        .employee-view-session-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+        .employee-view-field { min-width:0; }
+        .employee-view-field .form-label { display:block; margin:0 0 8px; color:#385169; }
+        .employee-view-field .form-input { width:100%; min-height:40px; box-sizing:border-box; border:1px solid #a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        .employee-view-field .form-input[readonly] { cursor:default; }
+        .employee-details-page .employee-details-grid { align-items:start; gap:12px; }
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] { gap:8px!important; }
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div { display:grid!important; grid-template-columns:minmax(100px,.65fr) minmax(0,1.35fr); align-items:center; gap:12px; padding:0 0 8px!important; border-bottom:1px solid #c1d0db!important; }
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div:last-child { padding-bottom:0!important; border-bottom:0!important; }
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > span { color:#526a80!important; }
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > strong,
+        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > span:last-child { display:block; min-height:36px; box-sizing:border-box; padding:9px 11px; border:1px solid #a9bfd0; border-radius:3px; background:#f7fafc; color:#183b5d!important; font-size:12px!important; font-weight:500; letter-spacing:normal!important; }
+        .employee-details-page .role-badge { border-color:#a9bfd0; border-radius:3px; background:#dcebf6; color:#183b5d; }
+        .employee-details-page .primary-button { border-color:#346c96!important; border-radius:3px!important; background:#346c96!important; box-shadow:none!important; }
+        .employee-details-page .secondary-button { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        @media(max-width:700px) {
+          .employee-details-page .form-card { padding:13px!important; }
+          .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div { grid-template-columns:1fr; gap:5px; }
+          .employee-view-personal-grid,.employee-view-login-grid,.employee-view-role-grid,.employee-view-session-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+          .employee-view-personal-grid .employee-view-field:nth-child(3),.employee-view-personal-grid .employee-view-field:nth-child(4),.employee-view-personal-grid .employee-view-field:nth-child(5) { grid-column:span 2; }
+        }
+        @media(max-width:480px) {
+          .employee-view-personal-grid,.employee-view-login-grid,.employee-view-role-grid,.employee-view-session-grid { grid-template-columns:1fr; }
+          .employee-view-personal-grid .employee-view-field:nth-child(n) { grid-column:auto; }
+        }
+      `}</style>
     </AppShell>
   );
 }

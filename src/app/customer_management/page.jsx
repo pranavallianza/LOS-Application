@@ -1000,6 +1000,43 @@ export default function CustomerManagementPage() {
           padding: 6px 14px;
           font-size: 12px;
         }
+
+        /* Match the compact blue register layout used by Deposit Loan. */
+        .los-page-wrap:has(.customer-dashboard) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
+        .customer-dashboard { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
+        .customer-dashboard .customer-management-page-header { margin:0 0 12px; }
+        .customer-dashboard .customer-management-page-header h1 { color:#183c60; font:700 20px Manrope,sans-serif; letter-spacing:0; }
+        .customer-dashboard .customer-management-page-header p { color:#526a80; font-size:12px; }
+        .customer-dashboard .customer-add-button { min-height:34px; padding:0 13px; border-radius:3px; font-size:12px; background:#346c96!important; border-color:#346c96!important; }
+        .customer-dashboard .customer-metric-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
+        .customer-dashboard .customer-metric-card { min-height:76px; padding:10px 14px; gap:12px; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
+        .customer-dashboard .customer-metric-card:hover { border-color:#819fb4; box-shadow:none; }
+        .customer-dashboard .customer-metric-icon { width:36px; height:36px; flex-basis:36px; border-radius:3px; background:#dcebf6; color:#183b5d; }
+        .customer-dashboard .customer-metric-label { color:#526a80; font-size:11px; }
+        .customer-dashboard .customer-metric-value { color:#183b5d; font-size:20px; }
+        .customer-dashboard .customer-metric-sub { color:#71869a; font-size:10px; }
+        .customer-dashboard .customer-table-card { padding:0; overflow:hidden; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
+        .customer-dashboard .customer-table-heading { min-height:42px; align-items:center; margin:0; padding:8px 12px; border-bottom:1px solid #c1d0db; }
+        .customer-dashboard .customer-table-heading h2 { color:#183b5d; font:700 15px Manrope,sans-serif; }
+        .customer-dashboard .customer-search-row { gap:8px; margin:0; padding:10px 12px; border-bottom:1px solid #c1d0db; }
+        .customer-dashboard .customer-search-bar { min-height:36px; border-color:#a9bfd0; border-radius:3px; background:#f7fafc; }
+        .customer-dashboard .customer-search-bar input { height:34px; font-size:12px; }
+        .customer-dashboard .customer-filter-select { min-height:36px; border-color:#a9bfd0; border-radius:3px; background:#f7fafc; color:#183b5d; font-size:11px; }
+        .customer-dashboard .customer-search-button { min-height:36px; border-radius:3px; font-size:12px; }
+        .customer-dashboard .customer-table-scroll { border:0; border-radius:0; }
+        .customer-dashboard .customer-directory-table { min-width:960px; color:#385169; font-size:12px; }
+        .customer-dashboard .customer-directory-table th { padding:10px 12px; border-right:1px solid #a9bfd0; border-bottom:1px solid #a9bfd0; background:#dcebf6; color:#183b5d; font-size:11px; letter-spacing:0; }
+        .customer-dashboard .customer-directory-table td { padding:9px 12px; border-bottom:1px solid #c1d0db; background:#edf5f9; }
+        .customer-dashboard .customer-directory-table tbody tr:hover { background:#dcebf6; }
+        .customer-dashboard .customer-id-badge,.customer-dashboard .customer-name-text,.customer-dashboard .customer-amount-cell { color:#183b5d; }
+        .customer-dashboard .customer-loan-pill.active { border:1px solid #9bbbd1; border-radius:3px; background:#dcebf6; color:#183b5d; }
+        .customer-dashboard .customer-loan-pill.zero { border-radius:3px; background:#e4edf3; color:#657b8d; }
+        .customer-dashboard .customer-action-btn { width:29px; height:29px; border-color:#a9bfd0!important; border-radius:3px; background:#f7fafc!important; color:#183b5d!important; }
+        .customer-dashboard .customer-action-btn.view,.customer-dashboard .customer-action-btn.edit { border-color:#a9bfd0!important; background:#f7fafc!important; color:#183b5d!important; }
+        .customer-dashboard .customer-action-btn:hover { background:#dcebf6!important; }
+        .customer-dashboard .customer-pagination { padding:10px 12px; border-top:1px solid #c1d0db; background:#edf5f9; }
+        @media(max-width:860px) { .customer-dashboard .customer-metric-grid { grid-template-columns:1fr; } }
+        @media(max-width:720px) { .customer-dashboard .customer-search-row { flex-direction:column; } }
       `}</style>
     </AppShell>
   );

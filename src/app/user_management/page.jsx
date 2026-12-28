@@ -920,6 +920,47 @@ export default function UserManagementPage() {
 
       </div>
 
+      <style jsx global>{`
+        .los-page-wrap:has(.user-management-page) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
+        .user-management-page { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
+        .user-management-page h1 { color:#183c60!important; font:700 20px Manrope,sans-serif!important; letter-spacing:0; }
+        .user-management-page .user-management-overview { grid-template-columns:repeat(12,minmax(0,1fr)); gap:10px!important; margin-bottom:12px!important; }
+        .user-management-page .user-management-overview article { min-height:60px!important; height:auto!important; padding:8px 12px!important; border-color:#a9bfd0!important; border-radius:3px!important; background:#edf5f9!important; box-shadow:none!important; }
+        .user-management-page .user-management-overview article { grid-column:span 3; }
+        .user-management-page .user-management-overview article span { color:#526a80!important; }
+        .user-management-page .user-management-overview article strong { border-radius:3px!important; background:#dcebf6!important; color:#183b5d!important; }
+        .user-management-page .prominent-search-bar { min-height:42px; gap:8px; margin-bottom:12px; padding:6px 8px; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
+        .user-management-page .user-management-overview > .workspace-toolbar { display:contents!important; }
+        .user-management-page .user-management-overview .prominent-search-bar { grid-column:1 / span 4; grid-row:2; }
+        .user-management-page .user-management-overview .workspace-toolbar > .primary-button { grid-column:10 / span 3; grid-row:1; min-height:60px!important; height:60px!important; justify-content:center; }
+        .user-management-page .prominent-search-input { min-height:34px; border-color:#a9bfd0; border-radius:3px; background:#f7fafc; }
+        .user-management-page .prominent-search-input input { color:#183b5d; font-size:12px; }
+        .user-management-page .primary-button { border-color:#346c96!important; border-radius:3px!important; background:#346c96!important; box-shadow:none!important; }
+        .user-management-page .primary-button:hover { border-color:#285a80!important; background:#285a80!important; }
+        .user-management-page .table-panel { overflow:hidden; padding:0; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
+        .user-management-page .panel-heading { min-height:42px; align-items:center!important; margin:0!important; padding:8px 12px; border-bottom:1px solid #c1d0db; }
+        .user-management-page .panel-heading h2 { color:#183b5d; font:700 15px Manrope,sans-serif; }
+        .user-management-page .panel-heading p { color:#71869a; font-size:11px; }
+        .user-management-page .table-scroll { overflow-x:auto; border:0; border-radius:0; }
+        .user-management-page .employee-directory-table { min-width:900px; color:#385169; font-size:12px; }
+        .user-management-page .employee-directory-table th { padding:10px 9px; border:1px solid #a9bfd0; background:#dcebf6; color:#183b5d; font-size:11px; }
+        .user-management-page .employee-directory-table td { padding:9px; border-bottom:1px solid #c1d0db; background:#edf5f9; }
+        .user-management-page .employee-directory-table tbody tr:hover td { background:#dcebf6; }
+        .user-management-page .id-text { color:#183b5d!important; }
+        .user-management-page .role-badge { border-color:#a9bfd0!important; border-radius:3px!important; background:#dcebf6!important; color:#183b5d!important; }
+        .user-management-page .employee-status-badge { border-radius:3px; }
+        .user-management-page .icon-button { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        .user-management-page footer { border-color:#c1d0db!important; background:#edf5f9; color:#526a80!important; }
+        .user-management-page footer button { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
+        @media(max-width:760px) {
+          .user-management-page .user-management-overview { grid-template-columns:1fr; }
+          .user-management-page .user-management-overview article { grid-column:auto; }
+          .user-management-page .user-management-overview .prominent-search-bar,
+          .user-management-page .user-management-overview .workspace-toolbar > .primary-button { grid-column:auto; grid-row:auto; min-height:44px!important; height:44px!important; }
+          .user-management-page .prominent-search-bar { flex-wrap:wrap; }
+        }
+      `}</style>
+
     </AppShell>
 
   );

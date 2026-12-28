@@ -1129,6 +1129,21 @@ export default function CustomerProfileView({ customerId }) {
           .customer-view-card { padding:20px 18px; }
           .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { grid-template-columns:1fr; }
         }
+        .los-page-wrap:has(.customer-view-page){width:100%;max-width:none;padding:12px 12px 24px;background:#edf5f9}
+        .customer-view-page{max-width:none;padding:10px 8px 22px;color:#183b5d}
+        .customer-view-top-header{margin:0 0 12px!important}
+        .customer-view-heading-copy h1{color:#183c60!important;font:700 20px Manrope,sans-serif!important;letter-spacing:0}
+        .customer-view-heading-copy p{color:#526a80!important;font-size:12px}
+        .customer-view-page .loan-back-button{border-radius:3px!important;background:#346c96!important;border-color:#346c96!important;box-shadow:none!important}
+        .customer-view-page .customer-view-card{border:1px solid #a9bfd0!important;border-radius:3px!important;background:#edf5f9!important;box-shadow:none!important}
+        .customer-view-page .customer-onboarding-stepper{border-color:#a9bfd0!important;border-radius:3px 3px 0 0!important;background:#f4f8fb!important}
+        .customer-view-page .customer-onboarding-step{border-right:1px solid #c6d5e0!important;border-radius:0!important;color:#183b5d!important}
+        .customer-view-page .customer-onboarding-step.active{background:#d7e8f5!important;color:#183b5d!important;box-shadow:inset 0 -3px #346c96!important}
+        .customer-view-page .customer-view-section-card{border-color:#a9bfd0!important;border-radius:3px!important;background:#f4f8fb!important}
+        .customer-view-page .customer-view-section-header{border-color:#c1d0db!important;color:#183b5d!important}
+        .customer-view-page .view-detail-value{border-color:#a9bfd0!important;border-radius:3px!important;background:#f7fafc!important;color:#183b5d!important}
+        .customer-view-page .customer-view-table th{border-color:#a9bfd0!important;background:#dcebf6!important;color:#183b5d!important}
+        .customer-view-page .customer-view-table td{border-color:#c1d0db!important;background:#edf5f9!important}
       `}</style>
     </AppShell>
   );
