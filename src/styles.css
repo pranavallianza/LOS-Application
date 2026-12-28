@@ -4396,10 +4396,10 @@ td strong {
 }
 .customer-onboarding-shell .customer-onboarding-stepper {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0;
-  overflow: visible;
+  overflow: hidden;
   overflow-x: hidden;
   scrollbar-width: none;
   margin: 0 -18px 16px;
@@ -4409,13 +4409,18 @@ td strong {
   border-radius: 0;
   background: #f8fbfd;
 }
+.customer-onboarding-shell .customer-onboarding-stepper::-webkit-scrollbar {
+  display: none;
+}
 .customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: center;
   gap: 0;
-  min-height: 38px;
-  padding: 0 14px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
   border: 1px solid #c8d8e2;
   border-radius: 3px 3px 0 0;
   background: #fff;
@@ -4488,6 +4493,9 @@ td strong {
 .customer-onboarding-shell .field-grid.customer-identity-row {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+.customer-onboarding-shell .field-grid.customer-dob-age-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .customer-onboarding-shell .field-grid > .personal-dob-field {
   grid-column: span 1;
 }
@@ -4543,15 +4551,19 @@ td strong {
   border-top: 1px solid #d6e2e8;
 }
 .customer-onboarding-shell .loan-form-actions.first-step {
-  justify-content: flex-end;
+  justify-content: space-between;
 }
 .customer-onboarding-shell .loan-form-actions .loan-back-button,
 .customer-onboarding-shell .loan-form-actions .loan-continue-button {
   min-width: 74px;
-  height: 36px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 5px;
   font-size: 12px;
+}
+.customer-onboarding-shell .loan-form-actions.first-step .loan-back-button {
+  min-width: 118px;
 }
 @media (max-width: 760px) {
   .customer-onboarding-shell > .loan-application-card {
@@ -4562,13 +4574,24 @@ td strong {
   }
 }
 @media (max-width: 920px) {
+  .customer-onboarding-shell .customer-onboarding-stepper {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+  .customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step {
+    flex: 1 1 calc(25% - 1px);
+  }
   .customer-onboarding-shell .field-grid.three-col {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .customer-onboarding-shell .field-grid.name-four-col,
   .customer-onboarding-shell .field-grid.customer-title-row,
-  .customer-onboarding-shell .field-grid.customer-identity-row {
+  .customer-onboarding-shell .field-grid.customer-identity-row,
+  .customer-onboarding-shell .field-grid.customer-dob-age-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .customer-onboarding-shell .loan-form-actions {
+    flex-direction: row;
   }
 }
 @media (max-width: 600px) {
@@ -4577,11 +4600,20 @@ td strong {
   }
   .customer-onboarding-shell .field-grid.name-four-col,
   .customer-onboarding-shell .field-grid.customer-title-row,
-  .customer-onboarding-shell .field-grid.customer-identity-row {
+  .customer-onboarding-shell .field-grid.customer-identity-row,
+  .customer-onboarding-shell .field-grid.customer-dob-age-row {
     grid-template-columns: 1fr;
   }
   .customer-onboarding-shell .field-grid > .loan-field {
     grid-template-columns: 82px minmax(0, 1fr);
+  }
+  .customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step {
+    flex-basis: calc(50% - 1px);
+  }
+  .customer-onboarding-shell .loan-form-actions .loan-back-button,
+  .customer-onboarding-shell .loan-form-actions .loan-continue-button {
+    width: auto;
+    flex: 1 1 0;
   }
 }
 .loan-inline-button:focus-visible,

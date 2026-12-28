@@ -2519,7 +2519,6 @@ export default function LoanApplicationPage() {
                   placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
                   error={currentStepErrors.title}
                 />
-
                 <Field
                   label="First Name *"
                   value={form.fullName}
@@ -2544,6 +2543,9 @@ export default function LoanApplicationPage() {
                   error={currentStepErrors.lastName}
                 />
 
+              </div>
+
+              <div className="field-grid customer-dob-age-row">
                 <Field
                   label="Date of Birth *"
                   className="personal-dob-field"
@@ -2567,7 +2569,6 @@ export default function LoanApplicationPage() {
                     />
                   )}
                 />
-
                 <Field
                   label="Age"
                   value={form.age}
@@ -3799,6 +3800,15 @@ export default function LoanApplicationPage() {
 
           {/* Navigation */}
           <div className={`loan-form-actions ${currentStep === 0 ? 'first-step' : ''}`}>
+            {currentStep === 0 && (
+              <Link
+                href="/customer_management"
+                className="loan-back-button"
+                style={{ textDecoration: 'none' }}
+              >
+                Cancel
+              </Link>
+            )}
             {currentStep > 0 && (
               <button
                 type="button"
