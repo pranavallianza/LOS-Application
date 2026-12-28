@@ -1,7 +1,11 @@
 import { getRetailLead, getRetailLeads } from './retail_lead_management';
 
 export async function getRetailCustomerOnboardingLeads() {
-  const result = await getRetailLeads({ page: 0, size: 1000 });
+  const result = await getRetailLeads({
+    page: 0,
+    size: 1000,
+    status: 'Customer Approval Pending',
+  });
   return result.items;
 }
 

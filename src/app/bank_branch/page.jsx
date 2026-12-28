@@ -282,12 +282,8 @@ export default function BankBranchPage() {
   return (
     <AppShell title="Bank Branch Master">
       <div className="bank-branch-page">
-        <header className="bank-branch-heading">
-          <div>
-            <p className="bank-branch-eyebrow">Branch management</p>
-            <h1>Bank Branch Master</h1>
-            <span>Manage branch information, registered address, and contact details.</span>
-          </div>
+        <header className="bank-branch-toolbar">
+          <h1 className="sr-only">Bank Branch Master</h1>
           <Link className="bank-branch-back" href="/bank_branch_list">
             <ArrowLeft size={16} aria-hidden="true" />
             Back to branch list
@@ -491,7 +487,7 @@ export default function BankBranchPage() {
                 <p>Provide the primary branch contact channels.</p>
               </div>
             </div>
-            <div className="bank-branch-grid">
+            <div className="bank-branch-grid bank-branch-contact-grid">
               <Field
                 label="Primary Contact Number"
                 name="primaryContactNumber"

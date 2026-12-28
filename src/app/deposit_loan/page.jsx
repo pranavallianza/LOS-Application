@@ -48,6 +48,7 @@ export default function DepositLoanPage() {
   const [searchInput, setSearchInput] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
+  const [totalApplications, setTotalApplications] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,9 +66,20 @@ export default function DepositLoanPage() {
       const pages = Number(data?.totalPages ?? result?.totalPages);
       setApplications(rows);
       setPageCount(Number.isFinite(pages) && pages > 0 ? pages : 1);
+      const reportedTotal = Number(data?.totalElements ?? data?.totalCount ?? data?.total);
+      const estimatedTotal = pages > 1
+        ? (pages - 1) * PAGE_SIZE + rows.length
+        : rows.length;
+      setTotalApplications(
+        Number.isFinite(reportedTotal) && reportedTotal >= 0
+          ? reportedTotal
+          : estimatedTotal,
+      );
     }).catch((requestError) => {
       if (requestError?.name === 'AbortError' || requestError?.code === 'ERR_CANCELED') return;
       setApplications([]);
+      setPageCount(1);
+      setTotalApplications(0);
       setError(requestError instanceof Error ? requestError.message : 'Deposit loan applications could not be loaded.');
     }).finally(() => {
       if (!controller.signal.aborted) setLoaded(true);
@@ -87,31 +99,42 @@ export default function DepositLoanPage() {
   };
 
   return (
-    <AppShell title="Deposit Loan Customers">
+    <AppShell title="Deposit Loan">
       <main className="deposit-loan-page dl-register">
-        <header className="dl-list-heading">
-          <h1>Deposit Loan Customers</h1>
-          <button className="dl-button dl-primary dl-add-button" type="button" onClick={() => router.push('/deposit_loan/apply.jsx')}>
-            <Plus size={17} aria-hidden="true" /> Apply Loan Deposit Customer
-          </button>
-        </header>
-
         {error && <div className="bank-master-alert" role="alert">{error}</div>}
         <section className="dl-list-panel" aria-label="Deposit loan customers">
-          <div className="dl-list-toolbar">
-            <label className="dl-search">
-              <Search size={16} aria-hidden="true" />
+          <header className="dl-list-heading">
+            <div>
+              <h1>Deposit Loan Management</h1>
+              <p>Manage deposit loan customer applications</p>
+            </div>
+            <button className="dl-button dl-primary dl-add-button" type="button" onClick={() => router.push('/deposit_loan/apply.jsx')}>
+              <Plus size={16} aria-hidden="true" /> Apply Loan Deposit Customer
+            </button>
+          </header>
+
+          <div className="dl-dashboard-filters" aria-label="Application filters">
+            <label className="dl-filter-field" htmlFor="deposit-loan-search">
+              <span>Search applications</span>
+              <span className="dl-search">
+                <Search size={15} aria-hidden="true" />
               <input
+                id="deposit-loan-search"
                 type="search"
-                placeholder="Search customer or account"
-                aria-label="Search deposit loan customers"
+                placeholder="Customer ID, name, or account number"
+                aria-label="Search deposit loan applications"
                 value={searchInput}
                 onChange={(event) => {
                   setSearchInput(event.target.value);
                   setCurrentPage(1);
                 }}
               />
+              </span>
             </label>
+          </div>
+          <div className="dl-results-meta">
+            <strong>{totalApplications} {totalApplications === 1 ? 'application' : 'applications'}</strong>
+            <span>Search by customer ID, customer name, or account number.</span>
           </div>
           <div className="dl-list-overflow">
             <table className="dl-list-table">
@@ -131,6 +154,8 @@ export default function DepositLoanPage() {
                 {loaded && applications.map((record) => {
                   const id = getApplicationId(record);
                   const customerName = [getDisplayValue(record, 'accountInfo', 'firstName'), getDisplayValue(record, 'accountInfo', 'middleName'), getDisplayValue(record, 'accountInfo', 'lastName')].filter(Boolean).join(' ');
+                  const status = String(getDisplayValue(record, 'accountInfo', 'accountStatus') || 'Not available');
+                  const statusClass = status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
                   return (
                     <tr key={id || `${customerName}-${getDisplayValue(record, 'accountInfo', 'customerNo')}`}>
                       <td>{getDisplayValue(record, 'accountInfo', 'customerNo') || 'Not available'}</td>
@@ -139,7 +164,7 @@ export default function DepositLoanPage() {
                       <td>{getDisplayValue(record, 'accountInfo', 'branch') || 'Not available'}</td>
                       <td>{getDisplayValue(record, 'limit', 'sanctionedLimit') || getDisplayValue(record, 'repayment', 'loanAmount') || 'Not available'}</td>
                       <td>{formatDate(getDisplayValue(record, 'accountInfo', 'accountOpeningDate'))}</td>
-                      <td>{getDisplayValue(record, 'accountInfo', 'accountStatus') || 'Not available'}</td>
+                      <td><span className={`dl-status-badge status-${statusClass}`}>{status}</span></td>
                       <td className="dl-action-cell">
                         <button type="button" className="dl-action-button" onClick={() => openApplication('view', record)} aria-label={`View deposit loan application ${id}`} title="View application"><Eye size={15} aria-hidden="true" /></button>
                         <button type="button" className="dl-action-button" onClick={() => openApplication('edit', record)} aria-label={`Edit deposit loan application ${id}`} title="Edit application"><Pencil size={14} aria-hidden="true" /></button>
@@ -147,16 +172,23 @@ export default function DepositLoanPage() {
                     </tr>
                   );
                 })}
+                {loaded && applications.length === 0 && (
+                  <tr><td className="dl-table-empty" colSpan={8}>No deposit loan applications found.</td></tr>
+                )}
+                {!loaded && (
+                  <tr><td className="dl-table-empty" colSpan={8}>Loading applications...</td></tr>
+                )}
               </tbody>
             </table>
           </div>
-          {loaded && applications.length === 0 && <div className="dl-empty-state"><strong>No deposit loan applications found</strong><span>Apply for a deposit loan customer to create the first record.</span></div>}
-          {!loaded && <div className="dl-empty-state"><strong>Loading applications...</strong></div>}
           {loaded && applications.length > 0 && (
             <div className="dl-pagination">
-              <span>Page {currentPage} of {pageCount}</span>
-              <button type="button" className="dl-button dl-secondary" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1}><ChevronLeft size={15} aria-hidden="true" /> Previous</button>
-              <button type="button" className="dl-button dl-secondary" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={currentPage === pageCount}>Next <ChevronRight size={15} aria-hidden="true" /></button>
+              <span>Showing {totalApplications ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–{Math.min(currentPage * PAGE_SIZE, totalApplications)} of {totalApplications}</span>
+              <div className="dl-pagination-controls">
+                <button type="button" className="dl-page-button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1} aria-label="Previous page" title="Previous page"><ChevronLeft size={15} aria-hidden="true" /></button>
+                <strong>{currentPage} / {pageCount}</strong>
+                <button type="button" className="dl-page-button" onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))} disabled={currentPage === pageCount} aria-label="Next page" title="Next page"><ChevronRight size={15} aria-hidden="true" /></button>
+              </div>
             </div>
           )}
         </section>

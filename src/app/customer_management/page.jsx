@@ -3,13 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  Banknote,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Eye,
   FilePlus2,
   Pencil,
   Search,
-  ShieldCheck,
   Trash2,
   UsersRound,
   X,
@@ -176,6 +176,8 @@ export default function CustomerManagementPage() {
     (activePage - 1) * customersPerPage,
     activePage * customersPerPage
   );
+  const pageStart = filteredCustomers.length ? (activePage - 1) * customersPerPage + 1 : 0;
+  const pageEnd = Math.min(activePage * customersPerPage, filteredCustomers.length);
 
   const draftCount = customers.filter(isDraftCustomer).length;
   const registeredCount = customers.length - draftCount;
@@ -211,57 +213,13 @@ export default function CustomerManagementPage() {
           </p>
         )}
 
-        {/* 3 Metric Cards: Total Customers, KYC details, Active loan */}
-        <section className="customer-metric-grid" aria-label="Customer directory summary">
-          <Card className="customer-metric-card">
-            <div className="customer-metric-icon teal">
-              <UsersRound size={20} aria-hidden="true" />
-            </div>
-            <div className="customer-metric-body">
-              <span className="customer-metric-label">Total Customers</span>
-              <strong className="customer-metric-value">{registeredCount}</strong>
-              <span className="customer-metric-sub">
-                Total registered individuals{draftCount > 0 ? ` • ${draftCount} draft${draftCount === 1 ? '' : 's'} in progress` : ''}
-              </span>
-            </div>
-          </Card>
-
-          <Card className="customer-metric-card">
-            <div className="customer-metric-icon green">
-              <ShieldCheck size={20} aria-hidden="true" />
-            </div>
-            <div className="customer-metric-body">
-              <span className="customer-metric-label">KYC details</span>
-              <strong className="customer-metric-value">{verifiedCount}</strong>
-              <span className="customer-metric-sub">{verifiedCount} Verified • {pendingCount} Pending</span>
-            </div>
-          </Card>
-
-          <Card className="customer-metric-card">
-            <div className="customer-metric-icon blue">
-              <Banknote size={20} aria-hidden="true" />
-            </div>
-            <div className="customer-metric-body">
-              <span className="customer-metric-label">Active loan</span>
-              <strong className="customer-metric-value">{loanCount}</strong>
-              <span className="customer-metric-sub">Active customer loan accounts</span>
-            </div>
-          </Card>
-        </section>
-
-        {/* Customer Directory Table Card */}
-        <Card className="customer-table-card">
-          <div className="customer-table-heading">
-            <div>
-              <h2>Customer Directory</h2>
-            </div>
-          </div>
-
-          {/* Full Size Search Bar like Retail Loan Dashboard */}
-          <form className="customer-search-row" onSubmit={handleSearchSubmit}>
-            <label className="customer-search-bar" aria-label="Search customers">
+        <form className="customer-search-row customer-filter-panel" onSubmit={handleSearchSubmit}>
+          <div className="customer-filter-field customer-search-field">
+            <label htmlFor="customer-search-input">Search customers</label>
+            <div className="customer-search-bar">
               <Search size={17} className="customer-search-icon" aria-hidden="true" />
               <input
+                id="customer-search-input"
                 type="text"
                 value={searchInput}
                 onChange={(event) => {
@@ -282,18 +240,22 @@ export default function CustomerManagementPage() {
                   <X size={14} aria-hidden="true" />
                 </button>
               )}
-            </label>
+            </div>
+          </div>
 
-            <button
-              className={`secondary-button customer-search-button${searchInput.trim() ? ' has-search-text' : ''}`}
-              type="submit"
-            >
-              <Search size={15} aria-hidden="true" />
-              <span>Search</span>
-            </button>
+          <button
+            className={`secondary-button customer-search-button${searchInput.trim() ? ' has-search-text' : ''}`}
+            type="submit"
+          >
+            <Search size={15} aria-hidden="true" />
+            <span>Search</span>
+          </button>
 
-            <div className="customer-filter-select-wrapper">
+          <label className="customer-filter-field" htmlFor="customer-onboarding-filter">
+            <span>Onboarding status</span>
+            <span className="customer-filter-select-wrapper">
               <select
+                id="customer-onboarding-filter"
                 className="customer-filter-select"
                 value={onboardingFilter}
                 onChange={(event) => {
@@ -307,10 +269,14 @@ export default function CustomerManagementPage() {
                 <option value="Completed">Completed ({registeredCount})</option>
               </select>
               <ChevronDown size={14} className="customer-select-chevron" aria-hidden="true" />
-            </div>
+            </span>
+          </label>
 
-            <div className="customer-filter-select-wrapper">
+          <label className="customer-filter-field" htmlFor="customer-kyc-filter">
+            <span>KYC status</span>
+            <span className="customer-filter-select-wrapper">
               <select
+                id="customer-kyc-filter"
                 className="customer-filter-select"
                 value={kycFilter}
                 onChange={(event) => {
@@ -324,10 +290,32 @@ export default function CustomerManagementPage() {
                 <option value="Pending">Pending Only</option>
               </select>
               <ChevronDown size={14} className="customer-select-chevron" aria-hidden="true" />
-            </div>
+            </span>
+          </label>
 
-          </form>
+          {(searchInput || kycFilter !== 'All' || onboardingFilter !== 'All') && (
+            <button
+              type="button"
+              className="customer-filter-clear"
+              onClick={() => {
+                clearSearch();
+                setKycFilter('All');
+                setOnboardingFilter('All');
+              }}
+            >
+              <X size={14} aria-hidden="true" />
+              Clear filters
+            </button>
+          )}
+        </form>
 
+        <Card className="customer-table-card">
+          <div className="customer-results-meta">
+            <strong>{filteredCustomers.length} {filteredCustomers.length === 1 ? 'customer' : 'customers'}</strong>
+            <span>
+              {registeredCount} registered · {draftCount} drafts · {verifiedCount} KYC verified · {pendingCount} pending · {loanCount} active loans. Search covers customer ID, name, phone, and email.
+            </span>
+          </div>
           {/* Table with columns: Srno, CustomerID, customer name, email, phone number, loan amount, active loan, action */}
           <div className="customer-table-scroll">
             <table className="customer-directory-table">
@@ -478,23 +466,24 @@ export default function CustomerManagementPage() {
           </div>
           {filteredCustomers.length > 0 && (
             <nav className="customer-pagination" aria-label="Customer pages">
-              <span>Page {activePage} of {pageCount}</span>
+              <span>Showing {pageStart}–{pageEnd} of {filteredCustomers.length}</span>
               <div className="customer-pagination-controls">
                 <button
                   type="button"
-                  className="secondary-button"
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                   disabled={activePage === 1}
+                  aria-label="Previous page"
                 >
-                  Previous
+                  <ChevronLeft size={15} aria-hidden="true" />
                 </button>
+                <span className="customer-page-number">{activePage} / {pageCount}</span>
                 <button
                   type="button"
-                  className="secondary-button"
                   onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
                   disabled={activePage === pageCount}
+                  aria-label="Next page"
                 >
-                  Next
+                  <ChevronRight size={15} aria-hidden="true" />
                 </button>
               </div>
             </nav>
@@ -1001,42 +990,370 @@ export default function CustomerManagementPage() {
           font-size: 12px;
         }
 
-        /* Match the compact blue register layout used by Deposit Loan. */
-        .los-page-wrap:has(.customer-dashboard) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
-        .customer-dashboard { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
-        .customer-dashboard .customer-management-page-header { margin:0 0 12px; }
-        .customer-dashboard .customer-management-page-header h1 { color:#183c60; font:700 20px Manrope,sans-serif; letter-spacing:0; }
-        .customer-dashboard .customer-management-page-header p { color:#526a80; font-size:12px; }
-        .customer-dashboard .customer-add-button { min-height:34px; padding:0 13px; border-radius:3px; font-size:12px; background:#346c96!important; border-color:#346c96!important; }
-        .customer-dashboard .customer-metric-grid { grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:12px; }
-        .customer-dashboard .customer-metric-card { min-height:76px; padding:10px 14px; gap:12px; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
-        .customer-dashboard .customer-metric-card:hover { border-color:#819fb4; box-shadow:none; }
-        .customer-dashboard .customer-metric-icon { width:36px; height:36px; flex-basis:36px; border-radius:3px; background:#dcebf6; color:#183b5d; }
-        .customer-dashboard .customer-metric-label { color:#526a80; font-size:11px; }
-        .customer-dashboard .customer-metric-value { color:#183b5d; font-size:20px; }
-        .customer-dashboard .customer-metric-sub { color:#71869a; font-size:10px; }
-        .customer-dashboard .customer-table-card { padding:0; overflow:hidden; border:1px solid #a9bfd0; border-radius:3px; background:#edf5f9; box-shadow:none; }
-        .customer-dashboard .customer-table-heading { min-height:42px; align-items:center; margin:0; padding:8px 12px; border-bottom:1px solid #c1d0db; }
-        .customer-dashboard .customer-table-heading h2 { color:#183b5d; font:700 15px Manrope,sans-serif; }
-        .customer-dashboard .customer-search-row { gap:8px; margin:0; padding:10px 12px; border-bottom:1px solid #c1d0db; }
-        .customer-dashboard .customer-search-bar { min-height:36px; border-color:#a9bfd0; border-radius:3px; background:#f7fafc; }
-        .customer-dashboard .customer-search-bar input { height:34px; font-size:12px; }
-        .customer-dashboard .customer-filter-select { min-height:36px; border-color:#a9bfd0; border-radius:3px; background:#f7fafc; color:#183b5d; font-size:11px; }
-        .customer-dashboard .customer-search-button { min-height:36px; border-radius:3px; font-size:12px; }
-        .customer-dashboard .customer-table-scroll { border:0; border-radius:0; }
-        .customer-dashboard .customer-directory-table { min-width:960px; color:#385169; font-size:12px; }
-        .customer-dashboard .customer-directory-table th { padding:10px 12px; border-right:1px solid #a9bfd0; border-bottom:1px solid #a9bfd0; background:#dcebf6; color:#183b5d; font-size:11px; letter-spacing:0; }
-        .customer-dashboard .customer-directory-table td { padding:9px 12px; border-bottom:1px solid #c1d0db; background:#edf5f9; }
-        .customer-dashboard .customer-directory-table tbody tr:hover { background:#dcebf6; }
-        .customer-dashboard .customer-id-badge,.customer-dashboard .customer-name-text,.customer-dashboard .customer-amount-cell { color:#183b5d; }
-        .customer-dashboard .customer-loan-pill.active { border:1px solid #9bbbd1; border-radius:3px; background:#dcebf6; color:#183b5d; }
-        .customer-dashboard .customer-loan-pill.zero { border-radius:3px; background:#e4edf3; color:#657b8d; }
-        .customer-dashboard .customer-action-btn { width:29px; height:29px; border-color:#a9bfd0!important; border-radius:3px; background:#f7fafc!important; color:#183b5d!important; }
-        .customer-dashboard .customer-action-btn.view,.customer-dashboard .customer-action-btn.edit { border-color:#a9bfd0!important; background:#f7fafc!important; color:#183b5d!important; }
-        .customer-dashboard .customer-action-btn:hover { background:#dcebf6!important; }
-        .customer-dashboard .customer-pagination { padding:10px 12px; border-top:1px solid #c1d0db; background:#edf5f9; }
-        @media(max-width:860px) { .customer-dashboard .customer-metric-grid { grid-template-columns:1fr; } }
-        @media(max-width:720px) { .customer-dashboard .customer-search-row { flex-direction:column; } }
+        .los-page-wrap:has(.customer-dashboard) {
+          width: 100%;
+          max-width: none;
+          padding: 16px 20px 24px;
+          background: #f3f6f7;
+        }
+
+        .customer-dashboard {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: none;
+          min-height: calc(100vh - 108px);
+          padding: 12px 14px 20px;
+          border: 1px solid #d5e0e8;
+          border-radius: 11px;
+          background: #fff;
+          color: #20383a;
+        }
+
+        .customer-dashboard .customer-management-page-header {
+          align-items: flex-end;
+          gap: 20px;
+          margin: 0 0 19px;
+        }
+
+        .customer-dashboard .customer-management-page-header h1 {
+          margin: 5px 0 4px;
+          color: #193f42;
+          font-size: 24px;
+          font-weight: 750;
+          letter-spacing: 0;
+        }
+
+        .customer-dashboard .customer-management-page-header p {
+          margin: 0;
+          color: #748587;
+          font-size: 12px;
+          line-height: 1.5;
+        }
+
+        .customer-dashboard .customer-add-button {
+          min-height: 40px;
+          padding: 0 15px;
+          border: 1px solid #177e7a !important;
+          border-radius: 5px;
+          background: #177e7a !important;
+          box-shadow: none;
+          color: #fff !important;
+          font-size: 12px;
+          font-weight: 700;
+          white-space: nowrap;
+        }
+
+        .customer-dashboard .customer-add-button:hover {
+          border-color: #0c6662 !important;
+          background: #0c6662 !important;
+        }
+
+        .customer-dashboard .customer-filter-panel {
+          display: grid;
+          grid-template-columns: minmax(230px, 1.5fr) auto repeat(2, minmax(160px, 1fr));
+          align-items: end;
+          gap: 12px;
+          margin: 0 0 14px;
+          padding: 14px;
+          border: 1px solid #d3e1e9;
+          border-radius: 6px;
+          background: #f2f7fa;
+        }
+
+        .customer-dashboard .customer-filter-field {
+          display: grid;
+          gap: 6px;
+          min-width: 0;
+          color: #52696b;
+          font-size: 10px;
+          font-weight: 700;
+        }
+
+        .customer-dashboard .customer-search-bar {
+          box-sizing: border-box;
+          min-height: 39px;
+          padding: 0 10px;
+          border: 1px solid #cbd9d7;
+          border-radius: 5px;
+          background: #fff;
+        }
+
+        .customer-dashboard .customer-search-bar:focus-within {
+          border-color: #568e88;
+          box-shadow: 0 0 0 3px rgba(23, 126, 122, 0.1);
+        }
+
+        .customer-dashboard .customer-search-bar input {
+          height: 37px;
+          font-size: 12px;
+        }
+
+        .customer-dashboard .customer-filter-select-wrapper {
+          width: 100%;
+          min-width: 0;
+        }
+
+        .customer-dashboard .customer-filter-select {
+          box-sizing: border-box;
+          width: 100%;
+          min-height: 39px;
+          padding: 0 32px 0 10px;
+          border-color: #cbd9d7;
+          border-radius: 5px;
+          background: #fff;
+          color: #30494b;
+          font-size: 12px;
+        }
+
+        .customer-dashboard .customer-search-button {
+          min-height: 39px;
+          padding: 0 12px;
+          border: 1px solid #d8e3e1;
+          border-radius: 5px;
+          background: #fff;
+          color: #315d5b;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .customer-dashboard .customer-search-button.has-search-text {
+          border-color: #177e7a;
+          background: #177e7a;
+          color: #fff;
+        }
+
+        .customer-dashboard .customer-filter-clear {
+          grid-column: 1 / -1;
+          display: inline-flex;
+          align-items: center;
+          justify-self: start;
+          gap: 6px;
+          min-height: 30px;
+          padding: 0 10px;
+          border: 1px solid #cfddda;
+          border-radius: 5px;
+          background: #fff;
+          color: #536a6c;
+          font-size: 10px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .customer-dashboard .customer-table-card {
+          padding: 0 !important;
+          overflow: hidden;
+          border: 1px solid #d3e1e9 !important;
+          border-radius: 6px;
+          background: #fff !important;
+          box-shadow: none !important;
+        }
+
+        .customer-dashboard .customer-results-meta {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 12px 14px;
+          border-bottom: 1px solid #e8eeec;
+          color: #738486;
+          font-size: 10px;
+        }
+
+        .customer-dashboard .customer-results-meta strong {
+          flex: none;
+          color: #355356;
+          font-size: 11px;
+        }
+
+        .customer-dashboard .customer-results-meta span {
+          text-align: right;
+        }
+
+        .customer-dashboard .customer-table-scroll {
+          overflow: auto;
+          border: 0;
+          border-radius: 0;
+          scrollbar-width: none;
+        }
+
+        .customer-dashboard .customer-table-scroll::-webkit-scrollbar {
+          display: none;
+        }
+
+        .customer-dashboard .customer-directory-table {
+          width: 100%;
+          min-width: 1040px;
+          color: #354d4f;
+          font-size: 11px;
+        }
+
+        .customer-dashboard .customer-directory-table th {
+          height: 40px;
+          padding: 9px 12px;
+          border-bottom: 1px solid #e5ebe9;
+          background: #f5f8f7;
+          color: #5a7072;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 0.035em;
+        }
+
+        .customer-dashboard .customer-directory-table td {
+          height: 48px;
+          padding: 9px 12px;
+          border-bottom: 1px solid #edf1f0;
+          background: #fff;
+          font-size: 11px;
+        }
+
+        .customer-dashboard .customer-directory-table tbody tr:hover td {
+          background: #fafcfb;
+        }
+
+        .customer-dashboard .customer-id-badge {
+          color: #176e67;
+          font-size: 11px;
+          font-weight: 750;
+        }
+
+        .customer-dashboard .customer-name-text {
+          color: #354d4f;
+          font-size: 11px;
+          font-weight: 650;
+        }
+
+        .customer-dashboard .customer-email-cell,
+        .customer-dashboard .customer-phone-cell {
+          color: #536a6c;
+          font-size: 11px;
+        }
+
+        .customer-dashboard .customer-amount-cell {
+          color: #354d4f;
+          font-size: 11px;
+        }
+
+        .customer-dashboard .customer-loan-pill {
+          min-width: 26px;
+          border-radius: 5px;
+          font-size: 10px;
+        }
+
+        .customer-dashboard .customer-loan-pill.active {
+          border: 1px solid #cce3dc;
+          background: #eff8f5;
+          color: #327568;
+        }
+
+        .customer-dashboard .customer-loan-pill.zero {
+          background: #f5f7f7;
+          color: #829091;
+        }
+
+        .customer-dashboard .customer-action-btn {
+          width: 30px;
+          height: 30px;
+          border-color: #d8e3e1 !important;
+          border-radius: 4px;
+          background: #fff !important;
+          color: #315d5b !important;
+        }
+
+        .customer-dashboard .customer-action-btn:hover {
+          border-color: #a9cbc3 !important;
+          background: #f1f8f5 !important;
+        }
+
+        .customer-dashboard .customer-pagination {
+          padding: 10px 14px;
+          border-top: 1px solid #e8eeec;
+          color: #718284;
+          font-size: 10px;
+        }
+
+        .customer-dashboard .customer-pagination-controls {
+          align-items: center;
+          gap: 7px;
+        }
+
+        .customer-dashboard .customer-pagination-controls button {
+          display: grid;
+          width: 30px;
+          height: 30px;
+          place-items: center;
+          padding: 0;
+          border: 1px solid #d8e3e1;
+          border-radius: 4px;
+          background: #fff;
+          color: #456567;
+          cursor: pointer;
+        }
+
+        .customer-dashboard .customer-pagination-controls button:hover:not(:disabled) {
+          background: #f1f8f5;
+        }
+
+        .customer-dashboard .customer-pagination-controls button:disabled {
+          cursor: not-allowed;
+          opacity: 0.45;
+        }
+
+        .customer-dashboard .customer-page-number {
+          min-width: 48px;
+          color: #496163;
+          font-weight: 700;
+          text-align: center;
+        }
+
+        @media (max-width: 880px) {
+          .customer-dashboard .customer-filter-panel {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
+
+        @media (max-width: 540px) {
+          .los-page-wrap:has(.customer-dashboard) {
+            padding: 10px;
+          }
+
+          .customer-dashboard {
+            min-height: 0;
+            padding: 10px;
+          }
+
+          .customer-dashboard .customer-management-page-header {
+            align-items: flex-start;
+            flex-direction: column;
+            gap: 12px;
+          }
+
+          .customer-dashboard .customer-management-page-header > a {
+            width: 100%;
+          }
+
+          .customer-dashboard .customer-filter-panel {
+            grid-template-columns: minmax(0, 1fr);
+            padding: 12px;
+          }
+
+          .customer-dashboard .customer-filter-clear {
+            grid-column: auto;
+          }
+
+          .customer-dashboard .customer-results-meta {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+
+          .customer-dashboard .customer-results-meta span {
+            text-align: left;
+          }
+
+          .customer-dashboard .customer-pagination {
+            align-items: flex-start;
+            flex-direction: column;
+          }
+        }
       `}</style>
     </AppShell>
   );

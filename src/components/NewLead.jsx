@@ -1866,7 +1866,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
 
         <label className="lead-field">
-          <span>Employment Type</span>
+          <span>Employment Type <em>*</em></span>
           <select name="employmentType" value={form.employmentType} onChange={handleChange}>
             {getSelectPlaceholder('employmentType')}
             {getLookupValues('employmentType', form.employmentType).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
@@ -2036,6 +2036,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
             value={form.referralDate}
             onChange={(value) => handleChange({ target: { name: 'referralDate', value } })}
             disabled={!referralEnabled}
+            popupPlacement="auto"
           />
         </label>
 

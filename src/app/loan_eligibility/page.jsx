@@ -12,6 +12,7 @@ import {
   CirclePlus,
   Clock3,
   House,
+  Mail,
   Printer,
   Search,
   ShieldCheck,
@@ -290,81 +291,54 @@ function getLeadId(lead) {
   return String(leadValue(lead, 'leadId', 'lead_id', 'id', '_id')).trim();
 }
 
-function InPrincipleApprovalLetter({ lead, form, assessment }) {
-  const letter = approvalLetter(form, assessment);
-  const generatedAt = assessment.generatedAt ? new Date(assessment.generatedAt) : null;
-  const issueDate = !generatedAt || Number.isNaN(generatedAt.getTime())
-    ? 'Not available'
-    : new Intl.DateTimeFormat('en-IN', { dateStyle: 'long' }).format(generatedAt);
-  const address = [
-    leadValue(lead, 'addressLine1', 'address_line1', 'address', 'residentialAddress', 'residential_address'),
-    leadValue(lead, 'addressLine2', 'address_line2'),
-    leadValue(lead, 'city', 'district'),
-    leadValue(lead, 'state', 'stateName', 'state_name'),
-    leadValue(lead, 'pinCode', 'pin_code', 'postalCode', 'postal_code')
-  ].filter(Boolean).join(', ');
+function getLeadEmail(lead) {
+  return String(leadValue(
+    lead,
+    'email',
+    'emailAddress',
+    'email_address',
+    'registeredEmail',
+    'registered_email'
+  ) || '').trim();
+}
 
-  return (
-    <article className="approval-letter-document">
-      <header className="approval-letter-head">
-        <div>
-          <p className="approval-letter-eyebrow">Loan Origination System</p>
-          <h2>In-Principle Loan Approval</h2>
-          <p>Preliminary eligibility assessment</p>
-        </div>
-        <span className="approval-letter-seal">In-Principle<br />Approval</span>
-      </header>
-      <div className="approval-letter-references">
-        {[
-          ['Lead reference', getLeadId(lead)],
-          ['Assessment reference', assessment.assessmentId],
-          ['Issue date', issueDate]
-        ].map(([label, value]) => (
-          <div key={label}>
-            <span>{label}</span>
-            <strong>{reportText(value)}</strong>
-          </div>
-        ))}
-      </div>
-      <div className="approval-letter-recipient">
-        <div>
-          <span>Prepared for</span>
-          <strong>{getLeadName(lead) || form.applicantName}</strong>
-          {address ? <p>{address}</p> : null}
-        </div>
-        <p className="approval-letter-subject">
-          Subject: In-principle approval for {form.productName}
-        </p>
-      </div>
-      <div className="approval-letter-table-wrap">
-        <table className="approval-letter-table">
-          <tbody>
-            <tr><th>Loan product</th><td>{reportText(form.productName)}</td></tr>
-            <tr><th>Requested loan amount</th><td>{reportCurrency(numberValue(form.requestedAmount))}</td></tr>
-            <tr className="approval-letter-highlight"><th>Indicative eligible amount</th><td>{reportCurrency(assessment.eligibleAmount)}</td></tr>
-            <tr><th>Applicable interest rate</th><td>{rateText(assessment, form)}</td></tr>
-            <tr><th>Indicative monthly EMI</th><td>{reportCurrency(assessment.eligibleEmi)}</td></tr>
-            <tr><th>Repayment tenure</th><td>{form.tenureMonths ? `${form.tenureMonths} months` : 'Not available'}</td></tr>
-          </tbody>
-        </table>
-      </div>
-      <div className="approval-letter-body">
-        <p>Dear {getLeadName(lead) || form.applicantName},</p>
-        {letter.introduction.map((paragraph, index) => <p key={`intro-${index}`}>{paragraph}</p>)}
-        <div className="approval-letter-disclaimer">
-          <strong>Important: This is not a final loan sanction</strong>
-          <p>{letter.disclaimer}</p>
-        </div>
-        <h3>Acceptance to Proceed</h3>
-        {letter.acceptance.map((paragraph, index) => <p key={`acceptance-${index}`}>{paragraph}</p>)}
-      </div>
-      <div className="approval-letter-signoff">
-        <p>Yours sincerely,</p>
-        <strong>Authorized Signatory</strong>
-        <span>For and on behalf of the Bank / Financial Institution</span>
-      </div>
-    </article>
-  );
+function eligibilityEmailDraft(lead, form, assessment) {
+  const applicantName = getLeadName(lead) || form.applicantName || 'Customer';
+  const productName = form.productName || 'loan product';
+  const isEligible = assessment.isEligible;
+  const subject = isEligible
+    ? `Preliminary eligibility update - ${productName}`
+    : `Loan eligibility update - ${productName}`;
+  const body = [`Dear ${applicantName},`];
+
+  if (isEligible) {
+    body.push(
+      `With reference to your interest in ${productName} for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, we are pleased to inform you that the preliminary eligibility assessment indicates that your application is eligible to proceed to the next stage, based on the information provided.`
+    );
+    if (assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount)) {
+      body.push(`The indicative eligible amount returned by the assessment service is Rs. ${money(assessment.eligibleAmount)}.`);
+    }
+    if (Number.isFinite(assessment.finalInterestRate)) {
+      body.push(`The indicative interest rate returned by the assessment service is ${assessment.finalInterestRate}%.`);
+    }
+    if (assessment.eligibleEmiSource === 'backend' && Number.isFinite(assessment.eligibleEmi)) {
+      body.push(`The indicative monthly EMI returned by the assessment service is Rs. ${money(assessment.eligibleEmi)}.`);
+    }
+    body.push(
+      'This is a preliminary eligibility outcome only. It does not constitute a final loan sanction or an unconditional commitment to disburse a loan. Any loan terms remain subject to document verification, credit assessment, and the applicable lending policies and approvals.'
+    );
+    body.push('If you wish to proceed or need clarification, please contact us.');
+  } else {
+    body.push(
+      `After reviewing the information provided for ${productName} for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, the preliminary eligibility assessment indicates that the application does not currently meet the eligibility criteria.`
+    );
+    body.push(
+      'This outcome is based on the information available at the time of assessment and is not a final loan sanction or commitment. If you need clarification or believe any information should be updated, please contact us.'
+    );
+  }
+
+  body.push('Yours sincerely,\nAuthorized Signatory\nFor and on behalf of the Bank / Financial Institution');
+  return { subject, body: body.join('\n\n') };
 }
 
 const statusToken = value => String(value || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -875,24 +849,6 @@ function normalizeAssessment(result, assessmentId, form) {
   };
 }
 
-function approvalLetter(form, assessment) {
-  return {
-    introduction: [
-      `With reference to your interest in availing of ${form.productName} from us for a requested loan amount of Rs. ${money(numberValue(form.requestedAmount))}, and based on the information and details provided by you, we are pleased to inform you that your application has been assessed for preliminary eligibility.`,
-      `Accordingly, an in-principle loan approval for an amount of Rs. ${money(assessment.eligibleAmount)} has been accorded, subject to verification of the documents submitted, satisfactory credit assessment, and compliance with the applicable lending policies, terms, and conditions of the Bank/Financial Institution. The rate of interest shall be ${assessedRate(assessment, form)}% and the EMI will be Rs. ${money(assessment.eligibleEmi)} for a tenure of ${form.tenureMonths} months.`,
-      'The final loan amount, applicable interest rate, repayment tenure, EMI, and other relevant terms and conditions will be communicated to you upon completion of the required verification and approval formalities.'
-    ],
-    disclaimer: 'This communication is an intimation of in-principle approval only. It does not constitute a final loan sanction or an unconditional commitment to disburse the loan.',
-    acceptance: [
-      `If you wish to proceed with the loan application and the subsequent disbursement process for the above-mentioned eligible loan amount of Rs. ${money(assessment.eligibleAmount)}, kindly confirm your acceptance by replying to this communication.`,
-      'Upon receipt of your acceptance, the application will proceed to the next stage, subject to the applicable verification and approval requirements.',
-      'The Key Facts Statement (KFS), containing applicable loan terms, charges and fees, EMI details, and other relevant disclosures, along with the loan sanction terms and loan agreement, as applicable, will be provided before final disbursement.',
-      'Should you require any further clarification or assistance, please feel free to contact us.',
-      'Thank you for your interest in our loan services. We look forward to assisting you.'
-    ]
-  };
-}
-
 export default function LoanEligibilityPage() {
   const [loanProductNamesLoaded, setLoanProductNamesLoaded] = useState(false);
   const [loanProductLookupError, setLoanProductLookupError] = useState('');
@@ -974,11 +930,23 @@ export default function LoanEligibilityPage() {
   const [leadVerificationWarning, setLeadVerificationWarning] = useState(null);
   const [selectedLead, setSelectedLead] = useState(null);
   const [leadStatusMessage, setLeadStatusMessage] = useState('');
+  const [emailComposerOpen, setEmailComposerOpen] = useState(false);
+  const [emailSendNotice, setEmailSendNotice] = useState('');
 
   const activeSelectedLead = selectedLead && form.leadId.trim() === getLeadId(selectedLead)
     ? selectedLead
     : null;
+  const registeredLeadEmail = getLeadEmail(activeSelectedLead);
+  const customerEmailDraft = assessment && activeSelectedLead && (assessment.isEligible || assessment.isRejected)
+    ? eligibilityEmailDraft(activeSelectedLead, form, assessment)
+    : null;
   const apiLoanProductName = activeSelectedLead ? getLeadProductLabel(activeSelectedLead, loanProducts) : '';
+  useEffect(() => {
+    if (!assessment || !activeSelectedLead) {
+      setEmailComposerOpen(false);
+      setEmailSendNotice('');
+    }
+  }, [assessment, activeSelectedLead]);
   useEffect(() => {
     if (!activeSelectedLead || (!loanProductNamesLoaded && !loanProductsLoaded)) return;
     const productName = getLeadProduct(activeSelectedLead, loanProducts);
@@ -1234,12 +1202,13 @@ export default function LoanEligibilityPage() {
     setApiValidationErrors([]);
   }
 
-  function printApprovalLetter() {
-    const clearPrintTarget = () => document.body.classList.remove('print-approval-letter');
-    document.body.classList.add('print-approval-letter');
-    window.addEventListener('afterprint', clearPrintTarget, { once: true });
-    window.print();
-    window.setTimeout(clearPrintTarget, 0);
+  function openCustomerEmail() {
+    setEmailSendNotice('');
+    setEmailComposerOpen(true);
+  }
+
+  function showEmailIntegrationNotice() {
+    setEmailSendNotice('Email sending is not connected yet. No email was sent.');
   }
 
   function addRow() {
@@ -1623,6 +1592,7 @@ export default function LoanEligibilityPage() {
                       onChange={value => update('securityValue', value)}
                       error={errors.securityValue}
                       inputMode="decimal"
+                      helpText="Enter the offered security value to calculate LTV."
                     />
                     <Field
                       label="Existing Monthly Debt (₹)"
@@ -1630,6 +1600,7 @@ export default function LoanEligibilityPage() {
                       onChange={value => update('existingMonthlyDebt', value)}
                       error={errors.existingMonthlyDebt}
                       inputMode="decimal"
+                      helpText="Current monthly EMIs on other loans."
                     />
                   </div>
                 </section>
@@ -1912,6 +1883,20 @@ export default function LoanEligibilityPage() {
                     The eligibility result and rules are provided by the assessment service.
                   </p>
                 )}
+                {(assessment.isEligible || assessment.isRejected) && (
+                  <div className="customer-email-action">
+                    <div className="customer-email-recipient">
+                      <Mail size={17} aria-hidden="true" />
+                      <div>
+                        <strong>Customer email</strong>
+                        <span>{registeredLeadEmail || 'No registered email on this lead'}</span>
+                      </div>
+                    </div>
+                    <button className="customer-email-preview-button" type="button" onClick={openCustomerEmail}>
+                      Preview email
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1934,24 +1919,74 @@ export default function LoanEligibilityPage() {
               </ul>
             )}
 
-            {assessment?.isEligible && assessment.eligibleAmountSource === 'backend' && Number.isFinite(assessment.eligibleAmount) && (
-              <details className="approval-letter">
-                <summary>View in-principle approval letter</summary>
-                <div className="approval-letter-toolbar">
-                  <p>Preliminary approval document · For customer communication</p>
-                  <button className="approval-letter-print-button" type="button" onClick={printApprovalLetter}>
-                    <Printer size={15} /> Print letter
-                  </button>
-                </div>
-                <InPrincipleApprovalLetter
-                  lead={selectedLead}
-                  form={form}
-                  assessment={assessment}
-                />
-              </details>
-            )}
           </fieldset>
         </form>
+
+        {emailComposerOpen && customerEmailDraft && (
+          <div
+            className="customer-email-overlay"
+            role="presentation"
+            onMouseDown={event => {
+              if (event.target === event.currentTarget) setEmailComposerOpen(false);
+            }}
+          >
+            <section
+              className="customer-email-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="customer-email-title"
+              onKeyDown={event => {
+                if (event.key === 'Escape') setEmailComposerOpen(false);
+              }}
+            >
+              <header className="customer-email-header">
+                <div>
+                  <h2 id="customer-email-title">Customer email preview</h2>
+                  <p>{assessment.isEligible ? 'Eligible outcome' : 'Not eligible outcome'} · Review the draft before sending</p>
+                </div>
+                <button
+                  className="lead-picker-close"
+                  type="button"
+                  onClick={() => setEmailComposerOpen(false)}
+                  aria-label="Close email preview"
+                >
+                  <X size={18} />
+                </button>
+              </header>
+              <div className="customer-email-fields">
+                <div className="customer-email-field">
+                  <span>To</span>
+                  <strong>{registeredLeadEmail || 'No registered email address found on this lead'}</strong>
+                </div>
+                <div className="customer-email-field">
+                  <span>Subject</span>
+                  <strong>{customerEmailDraft.subject}</strong>
+                </div>
+                <div className="customer-email-message">
+                  <span>Message</span>
+                  <pre>{customerEmailDraft.body}</pre>
+                </div>
+              </div>
+              <p className="customer-email-integration-note">
+                Frontend preview only. Email service integration is pending; this screen will not send an email.
+              </p>
+              {emailSendNotice && <p className="customer-email-send-notice" role="status">{emailSendNotice}</p>}
+              <footer className="customer-email-footer">
+                <button className="secondary-button" type="button" onClick={() => setEmailComposerOpen(false)}>
+                  Close
+                </button>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={showEmailIntegrationNotice}
+                  disabled={!registeredLeadEmail}
+                >
+                  Send email
+                </button>
+              </footer>
+            </section>
+          </div>
+        )}
 
         {leadPickerOpen && (
           <div
@@ -2329,43 +2364,29 @@ const styles = `
 .assessment-note{font-size:11px;font-weight:700;letter-spacing:.025em}
 .assessment-result ul{margin:7px 0 0;padding-left:20px}
 .assessment-result.not-eligible{border-color:#e3bcbc;background:#fff6f6;color:#8f3030}
-.approval-letter{margin-top:14px;border:1px solid #d5dce1;border-radius:9px;background:#fff}
-.approval-letter summary{padding:13px 15px;color:#263c56;font-size:13px;font-weight:700;cursor:pointer}
-.approval-letter-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 15px 12px;padding:9px 11px;border:1px solid #dce5ed;border-radius:6px;background:#f6f9fc}
-.approval-letter-toolbar p{margin:0;color:#64788e;font-size:10px}
-.approval-letter-print-button{display:inline-flex;min-height:32px;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #345a7e;border-radius:5px;background:#345a7e;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
-.approval-letter-print-button:hover{background:#274767}
-.approval-letter-document{width:100%;max-width:820px;margin:0 auto 18px;padding:42px 48px;border:1px solid #e1e6eb;background:#fff;color:#2d3947;box-shadow:0 8px 26px #1a304712;font-family:Arial,sans-serif;font-size:12px;line-height:1.65}
-.approval-letter-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:20px;border-bottom:3px solid #244c70}
-.approval-letter-head h2{margin:2px 0 5px;color:#1f3d5a;font-size:21px;letter-spacing:-.02em}
-.approval-letter-head p{margin:2px 0;color:#5d6e7d;font-size:10px}
-.approval-letter-eyebrow{color:#426c8f!important;font-size:9px!important;font-weight:700;letter-spacing:.14em;text-transform:uppercase}
-.approval-letter-seal{flex:0 0 auto;padding:8px 12px;border:1px solid #8da7bd;border-radius:4px;color:#315b7e;font-size:9px;font-weight:700;letter-spacing:.08em;text-align:center;text-transform:uppercase}
-.approval-letter-references{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:1px solid #e2e7ec}
-.approval-letter-references div{display:grid;gap:3px;min-width:0}
-.approval-letter-references span,.approval-letter-recipient>div>span{color:#788795;font-size:9px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
-.approval-letter-references strong{color:#293f53;font-size:10px;overflow-wrap:anywhere}
-.approval-letter-recipient{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;padding:18px 0}
-.approval-letter-recipient>div{display:grid;gap:3px}
-.approval-letter-recipient strong{color:#263c56;font-size:13px}
-.approval-letter-recipient p{margin:0;color:#5d6e7d;font-size:10px}
-.approval-letter-recipient .approval-letter-subject{max-width:270px;color:#2d4d69;font-size:11px;font-weight:700;text-align:right}
-.approval-letter-body>p{margin:0 0 12px}
-.approval-letter-body h3{margin:19px 0 8px;padding-bottom:5px;border-bottom:1px solid #dbe3ea;color:#244c70;font-size:12px;letter-spacing:.015em}
-.approval-letter-table-wrap{overflow-x:auto;margin:8px 0 14px}
-.approval-letter-table{width:100%;border-collapse:collapse;font-size:10px}
-.approval-letter-table th,.approval-letter-table td{padding:8px 10px;border:1px solid #dce3e9;text-align:left}
-.approval-letter-table th{width:55%;background:#f5f8fa;color:#4e6172;font-weight:600}
-.approval-letter-table td{color:#293a49;font-weight:600}
-.approval-letter-table tr.approval-letter-highlight th,.approval-letter-table tr.approval-letter-highlight td{background:#edf3f8;color:#244c70;font-weight:700}
-.approval-letter-terms{display:grid;gap:7px;margin:8px 0 15px;padding-left:22px}
-.approval-letter-terms li{padding-left:3px}
-.approval-letter-disclaimer{margin:16px 0;padding:12px 14px;border-left:3px solid #b1873b;background:#fbf8f0;color:#59636c}
-.approval-letter-disclaimer strong{color:#735719;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
-.approval-letter-disclaimer p{margin:4px 0 0;font-size:10px;line-height:1.55}
-.approval-letter-signoff{display:grid;justify-items:start;gap:2px;margin-top:22px;padding-top:15px;border-top:1px solid #dce3e9;color:#5d6e7d;font-size:10px}
-.approval-letter-signoff p{margin:0 0 18px}
-.approval-letter-signoff strong{color:#263c56;font-size:12px}
+.customer-email-action{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:10px 12px;border:1px solid #dce5f2;border-radius:10px;background:#fff}
+.customer-email-recipient{display:flex;align-items:center;gap:9px;min-width:0;color:#4b4ac6}
+.customer-email-recipient>div{display:grid;gap:2px;min-width:0}
+.customer-email-recipient strong{color:#26375d;font-size:11px}
+.customer-email-recipient span{overflow-wrap:anywhere;color:#65728c;font-size:10px}
+.customer-email-preview-button{flex:none;min-height:32px;padding:0 11px;border:1px solid #4d55c9;border-radius:7px;background:#f4f4ff;color:#4144b8;font-size:10px;font-weight:700;cursor:pointer}
+.customer-email-preview-button:hover{background:#e9eaff}
+.customer-email-overlay{position:fixed;inset:0;z-index:110;display:grid;place-items:center;padding:18px;background:#17283da6}
+.customer-email-dialog{display:flex;flex-direction:column;width:min(680px,100%);max-height:90vh;overflow:hidden;border:1px solid #dce3eb;border-radius:14px;background:#fff;box-shadow:0 24px 70px #0d262d40}
+.customer-email-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:17px 20px;border-bottom:1px solid #e5eaf0;background:#f8f9ff}
+.customer-email-header h2{margin:0;color:#26375d;font-size:17px}
+.customer-email-header p{margin:4px 0 0;color:#69758f;font-size:11px}
+.customer-email-fields{display:grid;gap:11px;min-height:0;padding:16px 20px;overflow:auto}
+.customer-email-field{display:grid;gap:4px}
+.customer-email-field span,.customer-email-message>span{color:#69758f;font-size:10px;font-weight:700;text-transform:uppercase}
+.customer-email-field strong{padding:9px 10px;border:1px solid #e1e6f0;border-radius:7px;background:#fafbfe;color:#26364c;font-size:12px;font-weight:600;overflow-wrap:anywhere}
+.customer-email-message{display:grid;gap:5px}
+.customer-email-message pre{min-height:170px;margin:0;padding:12px;border:1px solid #e1e6f0;border-radius:7px;background:#fff;color:#334155;font:12px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
+.customer-email-integration-note{margin:0 20px;padding:10px 11px;border:1px solid #ead8a8;border-radius:7px;background:#fff9e9;color:#765713;font-size:10px;line-height:1.45}
+.customer-email-send-notice{margin:10px 20px 0;padding:9px 11px;border:1px solid #d7dff0;border-radius:7px;background:#f3f6ff;color:#3e5180;font-size:11px}
+.customer-email-footer{display:flex;justify-content:flex-end;gap:10px;padding:12px 20px;border-top:1px solid #e8ebf2}
+.customer-email-footer .primary-button{min-height:36px;border-radius:7px;font-size:11px}
+.customer-email-footer .primary-button:disabled{cursor:not-allowed}
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
 .form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
@@ -2428,7 +2449,7 @@ const styles = `
   .lead-picker-table tbody td[data-label="Action"]:before{display:none}
   .lead-picker-table tbody td.lead-picker-empty{display:block!important;height:auto!important;padding:25px 12px;text-align:center}
 }
-@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}.approval-letter-document{padding:26px 20px}.approval-letter-head{gap:10px}.approval-letter-head h2{font-size:17px}.approval-letter-references{grid-template-columns:1fr;gap:8px}.approval-letter-recipient{align-items:flex-start;flex-direction:column}.approval-letter-recipient .approval-letter-subject{text-align:left}.approval-letter-toolbar{align-items:flex-start;flex-direction:column}}
+@media(max-width:560px){.cam-report-print{padding:0 14px 14px}.cam-report-brandbar{align-items:flex-start;flex-direction:column;margin:0 -14px 20px;padding:10px 14px}.cam-report-header{align-items:center;flex-direction:column}.cam-report-header h2{font-size:20px}.cam-report-generated{position:static;text-align:center}.cam-report-toolbar{align-items:flex-start;flex-direction:column}.cam-report-reference{grid-template-columns:minmax(0,1fr)}.cam-report-reference>div{border-right:0!important;border-bottom:1px solid #dce3eb!important}.cam-report-reference>div:last-child{border-bottom:0!important}.cam-report-facts{grid-template-columns:minmax(0,1fr)}}
 
 .eligibility-page{position:relative;box-sizing:border-box;width:100%;max-width:none;min-width:0;min-height:calc(100vh - 108px);padding:16px 20px 28px;border-radius:0;background:radial-gradient(760px 360px at 56% -8%,rgba(190,231,255,.42),transparent 72%),linear-gradient(135deg,#f3f5ff 0%,#f8fbff 52%,#eff4ff 100%);color:#182750}
 .los-page-wrap:has(> .eligibility-page){box-sizing:border-box;min-width:0;padding:16px 20px 24px}
@@ -2578,20 +2599,24 @@ const styles = `
 @media(max-width:760px){.los-page-wrap:has(> .eligibility-page){padding:10px 10px 14px}.eligibility-page{min-height:0;padding:10px}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{height:auto}.eligibility-brand{gap:9px}.eligibility-brand-icon{width:38px;height:38px;flex-basis:38px}.eligibility-title{font-size:19px}.eligibility-status{max-width:44%;padding:6px 9px;font-size:9px}.form-panel,.assessment-panel{padding:10px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.income-table{min-width:620px}.table-scroll{overflow-x:auto}}
 @media(max-width:480px){.eligibility-heading{align-items:flex-start;flex-wrap:wrap}.eligibility-status{max-width:none}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.eligibility-results{grid-template-columns:repeat(3,minmax(0,1fr))}.assessment-panel{padding:10px}.ratio-description{font-size:8px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.customer-email-action{align-items:stretch;flex-direction:column}.customer-email-preview-button{align-self:flex-start}.customer-email-overlay{padding:10px}.customer-email-dialog{max-height:92dvh}.customer-email-header,.customer-email-fields{padding-right:14px;padding-left:14px}.customer-email-integration-note,.customer-email-send-notice{margin-right:14px;margin-left:14px}.customer-email-footer{padding-right:14px;padding-left:14px}}
+.los-page-wrap:has(> .eligibility-page){width:100%;max-width:none;overflow-x:hidden}
+.eligibility-page,.eligibility-form-fields,.eligibility-layout,.eligibility-main,.form-panel,.assessment-panel{min-width:0}
+.eligibility-page{max-width:100%;overflow-x:hidden}
+.ratio-scroll{width:100%;max-width:100%;min-width:0;overflow:hidden}
+.ratio-table{width:100%;max-width:100%;min-width:0;table-layout:fixed}
+.ratio-table th:first-child,.ratio-table tbody th:first-child{width:48%}
+.ratio-table thead th:nth-child(2),.ratio-table tbody td:nth-child(2){width:26%}
+.ratio-table thead th:last-child,.ratio-table tbody td:last-child{width:26%}
+.ratio-table th[scope=row],.ratio-table td{min-width:0;overflow-wrap:anywhere}
+.ratio-table td:nth-child(2),.ratio-table td:nth-child(3){text-align:center}
+.ratio-value,.ratio-status{max-width:100%;padding:0 6px;white-space:normal;overflow-wrap:anywhere;line-height:1.2}
 @page{size:A4 portrait;margin:14mm}
 @media print{
   body *{visibility:hidden!important}
   .cam-report-print,.cam-report-print *{visibility:visible!important}
   .cam-report-print{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
-  body.print-approval-letter .cam-report-print,body.print-approval-letter .cam-report-print *{visibility:hidden!important}
-  body.print-approval-letter .approval-letter-document,body.print-approval-letter .approval-letter-document *{visibility:visible!important}
-  body.print-approval-letter .approval-letter-document{position:absolute!important;top:0!important;left:0!important;width:100%!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;background:#fff!important;color:#111!important}
-  body.print-approval-letter .approval-letter-head{border-color:#244c70!important}
-  body.print-approval-letter .approval-letter-table th{background:#f5f8fa!important}
-  body.print-approval-letter .approval-letter-table tr.approval-letter-highlight th,body.print-approval-letter .approval-letter-table tr.approval-letter-highlight td{background:#edf3f8!important}
-  body.print-approval-letter .approval-letter-disclaimer{background:#fbf8f0!important}
   .cam-report-brandbar,.cam-report-section-heading>span,.cam-report-table th{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  .approval-letter-head,.approval-letter-table th,.approval-letter-table tr.approval-letter-highlight th,.approval-letter-table tr.approval-letter-highlight td,.approval-letter-disclaimer{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .cam-report-toolbar{display:none!important}
   .cam-report-section,.cam-report-table tr{break-inside:avoid}
   .cam-report-table-wrap{overflow:visible}

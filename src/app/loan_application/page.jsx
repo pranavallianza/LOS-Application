@@ -3,8 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from '../../lib/navigation';
 import {
-  Banknote,
-  CheckCircle2,
   FilePlus2,
   Search,
   ArrowLeft,
@@ -17,7 +15,6 @@ import {
 } from 'lucide-react';
 import AppShell from '../../components/AppShell';
 import Card from '../../components/Card';
-import PageHeader from '../../components/PageHeader';
 import {
   isGoldLoanApplication,
   readSavedGoldLoanApplications,
@@ -48,6 +45,33 @@ import { ensurePermission } from '../../lib/permissions';
 const PAGE_SIZE = 10;
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+function getApplicationDateKey(value) {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+
+  const isoDate = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoDate) return `${isoDate[1]}-${isoDate[2]}-${isoDate[3]}`;
+
+  const localDate = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (localDate) {
+    const day = Number(localDate[1]);
+    const month = Number(localDate[2]);
+    if (day <= 31 && month <= 12) {
+      return `${localDate[3]}-${localDate[2].padStart(2, '0')}-${localDate[1].padStart(2, '0')}`;
+    }
+  }
+
+  const parsedDate = new Date(text);
+  if (!Number.isNaN(parsedDate.getTime())) {
+    const year = parsedDate.getFullYear();
+    const month = String(parsedDate.getMonth() + 1).padStart(2, '0');
+    const day = String(parsedDate.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  return '';
+}
+
 function withCurrentLookupValue(options, currentValue) {
   const value = String(currentValue ?? '');
   return value && !options.some((option) => option.value === value)
@@ -71,6 +95,9 @@ export default function LoanDashboardPage() {
   const [applicationSaveNotice, setApplicationSaveNotice] = useState('');
   const [showRetailForm, setShowRetailForm] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [applicationStatusOptions, setApplicationStatusOptions] = useState([]);
   const [applicationStatusLoading, setApplicationStatusLoading] = useState(true);
   const [applicationStatusError, setApplicationStatusError] = useState('');
@@ -270,36 +297,53 @@ export default function LoanDashboardPage() {
         customerName: getCustomerName(application),
         category: getCustomerCategory(application, []),
         loanType: application.product || application.loanType || 'Not specified',
+        applicationDateKey: getApplicationDateKey(
+          application.applicationDate || application.createdAt || application.date,
+        ),
       })),
     [applications],
   );
 
-  const applicationCounts = useMemo(
-    () => ({
-      total: applications.length,
-      approved: applications.filter(
-        (application) =>
-          String(application.status || '').trim().toLowerCase() === 'approved',
-      ).length,
-      disbursed: applications.filter(
-        (application) =>
-          String(application.status || '').trim().toLowerCase() ===
-          'disbursed',
-      ).length,
-    }),
-    [applications],
-  );
+  const statusFilterOptions = useMemo(() => {
+    const optionsByStatus = new Map();
+    applicationStatusOptions.forEach((option) => {
+      const key = normalizeLookupName(getStatusLabel(option.label || option.value));
+      if (key && !optionsByStatus.has(key)) optionsByStatus.set(key, option);
+    });
+    applications.forEach((application) => {
+      const value = String(application.status ?? '').trim();
+      const label = String(getStatusLabel(value));
+      const key = normalizeLookupName(label);
+      if (value && key && !optionsByStatus.has(key)) {
+        optionsByStatus.set(key, { value, label });
+      }
+    });
+    return Array.from(optionsByStatus.values());
+  }, [applicationStatusOptions, applications]);
 
   const filteredRows = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
-    if (!normalizedSearch) return applicationRows;
+    const selectedStatus = statusFilterOptions.find((option) => option.value === statusFilter);
+    const selectedStatusKeys = [statusFilter, selectedStatus?.label]
+      .map(normalizeLookupName)
+      .filter(Boolean);
 
-    return applicationRows.filter(({ id, customerName, category, loanType }) =>
-      [id, customerName, category, loanType].some((value) =>
-        String(value).toLowerCase().includes(normalizedSearch),
-      ),
-    );
-  }, [applicationRows, searchTerm]);
+    return applicationRows.filter(({ application, id, customerName, category, loanType, applicationDateKey }) => {
+      const searchMatches = !normalizedSearch
+        || [id, customerName, category, loanType].some((value) =>
+          String(value).toLowerCase().includes(normalizedSearch),
+        );
+      const recordStatusKeys = [
+        application.status,
+        getStatusLabel(application.status),
+      ].map(normalizeLookupName);
+      const statusMatches = statusFilter === 'All'
+        || selectedStatusKeys.some((key) => recordStatusKeys.includes(key));
+      const fromDateMatches = !fromDate || Boolean(applicationDateKey && applicationDateKey >= fromDate);
+      const toDateMatches = !toDate || Boolean(applicationDateKey && applicationDateKey <= toDate);
+      return searchMatches && statusMatches && fromDateMatches && toDateMatches;
+    });
+  }, [applicationRows, searchTerm, statusFilter, statusFilterOptions, fromDate, toDate]);
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const pageRows = filteredRows.slice(
     (currentPage - 1) * PAGE_SIZE,
@@ -309,27 +353,6 @@ export default function LoanDashboardPage() {
     const text = String(value ?? '').replace(/\s+/g, ' ').trim();
     return text || 'Not available';
   };
-
-  const metrics = [
-    {
-      label: 'Total No. of Applications',
-      value: applicationCounts.total,
-      icon: FilePlus2,
-      tone: 'teal',
-    },
-    {
-      label: 'Approved Applications',
-      value: applicationCounts.approved,
-      icon: CheckCircle2,
-      tone: 'green',
-    },
-    {
-      label: 'Disbursed Applications',
-      value: applicationCounts.disbursed,
-      icon: Banknote,
-      tone: 'blue',
-    },
-  ];
 
   const openApplication = (application, index, mode) => {
     if (mode === 'edit' && !ensurePermission('loan_application.update')) return;
@@ -598,11 +621,12 @@ export default function LoanDashboardPage() {
             <span>{applicationSaveNotice}</span>
           </div>
         )}
-        <PageHeader
-          // eyebrow="LOAN ORIGINATION"
-          title=" Loan Dashboard "
-          // description="Track loan applications, approvals, and disbursements in one place."
-          action={
+        <section className="loan-management-surface" aria-labelledby="loan-management-title">
+          <header className="loan-management-header">
+            <div>
+              <h1 id="loan-management-title">Loan Application Management</h1>
+              <p>Review and manage loan applications</p>
+            </div>
             <button
               className="primary-button apply-button"
               type="button"
@@ -611,60 +635,93 @@ export default function LoanDashboardPage() {
               <FilePlus2 size={16} />
               Apply for Loan
             </button>
-          }
-        />
-
-        <section className="loan-metrics" aria-label="Loan application summary">
-          {metrics.map(({ label, value, icon: Icon, tone }) => (
-            <Card className="loan-metric-card" key={label}>
-              <div className={`loan-metric-icon ${tone}`}>
-                <Icon size={19} aria-hidden="true" />
-              </div>
-              <div>
-                <p>{label}</p>
-                <strong>{value}</strong>
-              </div>
-            </Card>
-          ))}
-        </section>
-
-        <Card className="loan-table-card">
-          <div className="loan-table-heading">
-            <div>
-              <h2>Loan Applications</h2>
-              {/* <p>Review application details and current status.</p> */}
-            </div>
-          </div>
-
-          {applicationsError && applications.length > 0 && (
-            <div className="loan-table-message error-message" role="alert">
-              Unable to refresh retail loan applications: {applicationsError}
-            </div>
-          )}
+          </header>
 
           <form
-            className="loan-search-row"
+            className="loan-filter-panel"
             onSubmit={(event) => {
               event.preventDefault();
               setSearchTerm(searchInput);
               setCurrentPage(1);
             }}
           >
-            <label className="loan-search">
-              <Search size={17} aria-hidden="true" />
+            <label className="loan-filter-field loan-search-field" htmlFor="loan-application-search">
+              <span>Search applications</span>
+              <div className="loan-filter-control loan-search-control">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  id="loan-application-search"
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="ID, customer, category, or loan type"
+                  aria-label="Search loan applications"
+                />
+                <button type="submit" aria-label="Search applications" title="Search">
+                  <Search size={15} aria-hidden="true" />
+                </button>
+              </div>
+            </label>
+            <label className="loan-filter-field" htmlFor="loan-application-status-filter">
+              <span>Status</span>
+              <select
+                id="loan-application-status-filter"
+                className="loan-filter-control"
+                value={statusFilter}
+                onChange={(event) => {
+                  setStatusFilter(event.target.value);
+                  setCurrentPage(1);
+                }}
+              >
+                <option value="All">All Status</option>
+                {statusFilterOptions.map((option) => (
+                  <option key={`${option.value}-${option.label}`} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="loan-filter-field" htmlFor="loan-application-from-date">
+              <span>Application date from</span>
               <input
-                type="search"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                placeholder="Search by application ID, customer, category, or loan type"
-                aria-label="Search loan applications"
+                id="loan-application-from-date"
+                className="loan-filter-control"
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(event) => {
+                  setFromDate(event.target.value);
+                  setCurrentPage(1);
+                }}
               />
             </label>
-            <button className="secondary-button loan-search-button" type="submit">
-              <Search size={15} aria-hidden="true" />
-              Search
-            </button>
+            <label className="loan-filter-field" htmlFor="loan-application-to-date">
+              <span>Application date to</span>
+              <input
+                id="loan-application-to-date"
+                className="loan-filter-control"
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(event) => {
+                  setToDate(event.target.value);
+                  setCurrentPage(1);
+                }}
+              />
+            </label>
           </form>
+
+          <Card className="loan-table-card">
+            <div className="loan-table-summary">
+              <strong>{filteredRows.length} {filteredRows.length === 1 ? 'application' : 'applications'}</strong>
+              <span>Search covers application ID, customer name, category, and loan type.</span>
+            </div>
+
+          {applicationsError && applications.length > 0 && (
+            <div className="loan-table-message error-message" role="alert">
+              Unable to refresh retail loan applications: {applicationsError}
+            </div>
+          )}
 
           {applicationsLoading && applications.length === 0 ? (
             <div className="loan-table-message" role="status">
@@ -770,35 +827,39 @@ export default function LoanDashboardPage() {
                 </tbody>
               </table>
             </div>
-            <div className="loan-pagination" aria-label="Retail Loan application pagination">
+            <div className="loan-pagination" aria-label="Loan application pagination">
+              <span className="loan-pagination-summary" aria-live="polite">
+                Showing {filteredRows.length ? (currentPage - 1) * PAGE_SIZE + 1 : 0}–
+                {Math.min(currentPage * PAGE_SIZE, filteredRows.length)} of {filteredRows.length}
+              </span>
               <div className="loan-pagination-controls">
-                <span className="loan-pagination-page" aria-live="polite">Page {currentPage} of {pageCount}</span>
                 <button
                   className="secondary-button loan-pagination-btn"
                   type="button"
                   onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
                   disabled={currentPage === 1}
                   aria-label="Previous page"
+                  title="Previous page"
                 >
                   <ChevronLeft size={15} aria-hidden="true" />
-                  Previous
                 </button>
+                <span className="loan-pagination-page">{currentPage} / {pageCount}</span>
                 <button
                   className="secondary-button loan-pagination-btn"
                   type="button"
                   onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
                   disabled={currentPage === pageCount}
                   aria-label="Next page"
+                  title="Next page"
                 >
-                  Next
                   <ChevronRight size={15} aria-hidden="true" />
                 </button>
               </div>
             </div>
             </>
           )}
-
-        </Card>
+          </Card>
+        </section>
 
         {selectedApplication && (
           <div
@@ -1586,6 +1647,268 @@ export default function LoanDashboardPage() {
             :global(.loan-table-card) { padding: 0; }
             .loan-table-heading { flex-direction: row; }
             .loan-search-row { flex-direction: column; }
+          }
+
+          .loan-management-surface {
+            max-width: 1540px;
+            margin: 4px auto 0;
+            padding: 14px;
+            border: 1px solid #dce7ed;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 2px 8px rgba(31, 49, 71, .035);
+          }
+
+          .loan-management-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            margin: 0 0 15px;
+          }
+
+          .loan-management-header h1 {
+            margin: 0;
+            color: #1e3f45;
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -.025em;
+          }
+
+          .loan-management-header p {
+            margin: 5px 0 0;
+            color: #718185;
+            font-size: 11px;
+          }
+
+          .loan-management-header :global(.apply-button) {
+            min-height: 38px;
+            border-radius: 5px;
+            background: #16877f !important;
+            border-color: #16877f !important;
+            font-size: 11px;
+          }
+
+          .loan-management-header :global(.apply-button:hover) {
+            background: #11736c !important;
+            border-color: #11736c !important;
+          }
+
+          .loan-filter-panel {
+            display: grid;
+            grid-template-columns: minmax(220px, 1.15fr) repeat(3, minmax(150px, 1fr));
+            align-items: end;
+            gap: 11px;
+            margin: 0 0 13px;
+            padding: 12px;
+            border: 1px solid #dce8ee;
+            border-radius: 6px;
+            background: #f2f7fa;
+          }
+
+          .loan-filter-field {
+            display: grid;
+            min-width: 0;
+            gap: 5px;
+            color: #526a80;
+            font-size: 10px;
+            font-weight: 600;
+          }
+
+          .loan-filter-control {
+            box-sizing: border-box;
+            width: 100%;
+            min-width: 0;
+            height: 38px;
+            padding: 0 10px;
+            border: 1px solid #d5e0e7;
+            border-radius: 5px;
+            outline: 0;
+            color: #314b60;
+            background: #fff;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 400;
+          }
+
+          .loan-filter-control:focus {
+            border-color: #6ea7a1;
+            box-shadow: 0 0 0 3px rgba(22, 135, 127, .1);
+          }
+
+          .loan-search-control {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-left: 10px;
+            color: #778b98;
+          }
+
+          .loan-search-control input {
+            flex: 1;
+            width: 100%;
+            min-width: 0;
+            height: 34px;
+            padding: 0;
+            border: 0;
+            outline: 0;
+            color: #314b60;
+            background: transparent;
+            font-size: 11px;
+          }
+
+          .loan-search-control button {
+            display: grid;
+            width: 34px;
+            height: 34px;
+            flex: 0 0 34px;
+            place-items: center;
+            border: 0;
+            border-radius: 4px;
+            color: #fff;
+            background: #16877f;
+            cursor: pointer;
+          }
+
+          .loan-search-control button:hover { background: #11736c; }
+          .loan-search-control button:focus-visible { outline: 2px solid #16877f; outline-offset: 2px; }
+
+          .loan-dashboard :global(.loan-table-card) {
+            overflow: hidden;
+            min-width: 0;
+            padding: 0;
+            border: 1px solid #dce7ed;
+            border-radius: 6px;
+            background: #fff;
+            box-shadow: none;
+          }
+
+          .loan-table-summary {
+            display: flex;
+            min-height: 36px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 7px 12px;
+            border-bottom: 1px solid #e6edf0;
+          }
+
+          .loan-table-summary strong {
+            color: #405d70;
+            font-size: 10px;
+            font-weight: 700;
+          }
+
+          .loan-table-summary span {
+            color: #80909b;
+            font-size: 9px;
+            text-align: right;
+          }
+
+          .loan-table-scroll {
+            overflow-x: auto;
+            border: 0;
+            border-radius: 0;
+          }
+
+          .loan-applications-table {
+            width: 100%;
+            min-width: 1040px;
+            border-collapse: collapse;
+            color: #385169;
+            font-size: 11px;
+          }
+
+          .loan-applications-table th {
+            padding: 10px 9px;
+            border: 0;
+            border-bottom: 1px solid #e5ecef;
+            background: #f5f8f8;
+            color: #627b8c;
+            font-size: 9px;
+            font-weight: 700;
+            text-align: left;
+            text-transform: uppercase;
+            white-space: nowrap;
+          }
+
+          .loan-applications-table td {
+            padding: 9px;
+            border: 0;
+            border-bottom: 1px solid #edf1f3;
+            background: #fff;
+            color: #455e70;
+            vertical-align: middle;
+          }
+
+          .loan-applications-table tbody tr:hover td { background: #f8fbfc; }
+          .loan-applications-table tbody tr:last-child td { border-bottom: 0; }
+          .loan-applications-table .application-id { color: #157b77; font-weight: 700; }
+          .loan-applications-table .loan-amount { white-space: nowrap; }
+          .loan-applications-table .loan-status { white-space: nowrap; }
+
+          .loan-dashboard .loan-pagination {
+            display: flex;
+            min-height: 42px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin: 0;
+            padding: 6px 10px;
+            border-top: 1px solid #e6edf0;
+          }
+
+          .loan-pagination-summary {
+            color: #7a8e9b;
+            font-size: 9px;
+          }
+
+          .loan-dashboard .loan-pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+          }
+
+          .loan-pagination-page {
+            min-width: 30px;
+            color: #405d70;
+            font-size: 10px;
+            font-weight: 700;
+            text-align: center;
+          }
+
+          .loan-dashboard .loan-pagination-btn {
+            display: grid;
+            width: 30px;
+            min-width: 30px;
+            height: 30px;
+            min-height: 30px;
+            place-items: center;
+            padding: 0;
+            border: 1px solid #dce6eb;
+            border-radius: 5px;
+            color: #527385;
+            background: #fff;
+          }
+
+          .loan-dashboard .loan-pagination-btn:disabled {
+            color: #bdc9cf;
+            background: #f8fafb;
+            cursor: not-allowed;
+          }
+
+          @media (max-width: 1050px) {
+            .loan-filter-panel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          }
+
+          @media (max-width: 640px) {
+            .loan-management-surface { margin-top: 0; padding: 11px; }
+            .loan-management-header { align-items: flex-start; flex-direction: column; }
+            .loan-management-header h1 { font-size: 20px; }
+            .loan-filter-panel { grid-template-columns: minmax(0, 1fr); gap: 9px; padding: 10px; }
+            .loan-table-summary { align-items: flex-start; flex-direction: column; gap: 3px; }
+            .loan-table-summary span { text-align: left; }
+            .loan-applications-table { min-width: 920px; }
           }
         `}</style>
       </div>

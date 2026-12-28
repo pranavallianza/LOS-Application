@@ -3,13 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from '../lib/navigation';
 import {
-  Banknote,
-  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Coins,
   Eye,
-  FilePlus2,
   Pencil,
   Search,
 } from 'lucide-react';
@@ -75,11 +72,6 @@ function getApplicationRows(result) {
   return rows;
 }
 
-function getCount(value, fallback) {
-  const count = Number(value);
-  return Number.isFinite(count) && count >= 0 ? count : fallback;
-}
-
 export default function GoldLoanDashboard() {
   const router = useRouter();
   const [applications, setApplications] = useState([]);
@@ -90,7 +82,6 @@ export default function GoldLoanDashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [totalElements, setTotalElements] = useState(0);
-  const [counts, setCounts] = useState({ approved: 0, disbursed: 0 });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -119,14 +110,6 @@ export default function GoldLoanDashboard() {
       setApplications(rows.map((application) => normalizeGoldLoanApplication(application)));
       setTotalElements(Number.isFinite(total) && total >= 0 ? total : rows.length);
       setPageCount(Number.isFinite(pages) && pages > 0 ? pages : 1);
-      setCounts({
-        approved: getCount(data?.counts?.approved ?? result?.counts?.approved, rows.filter(
-          (application) => String(application.status || '').toLowerCase() === 'approved',
-        ).length),
-        disbursed: getCount(data?.counts?.disbursed ?? result?.counts?.disbursed, rows.filter(
-          (application) => String(application.status || '').toLowerCase() === 'disbursed',
-        ).length),
-      });
     }).catch((error) => {
       if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return;
       setApplications([]);
@@ -142,23 +125,19 @@ export default function GoldLoanDashboard() {
     return () => controller.abort();
   }, [currentPage, searchTerm]);
 
-  const metrics = [
-    { label: 'Total No. of Applications', value: totalElements, icon: FilePlus2, tone: 'teal' },
-    { label: 'Approved Applications', value: counts.approved, icon: CheckCircle2, tone: 'green' },
-    { label: 'Disbursed Applications', value: counts.disbursed, icon: Banknote, tone: 'blue' },
-  ];
-
   const pageApplications = applications;
+  const firstResult = totalElements === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+  const lastResult = Math.min(currentPage * PAGE_SIZE, totalElements);
 
   return (
-    <AppShell title="Gold Loan Dashboard">
-      <div className="loan-dashboard">
+    <AppShell title="Gold Loan Application Management">
+      <div className="gold-loan-dashboard">
         {persistenceError && (
           <div className="bank-master-alert" role="alert">{persistenceError}</div>
         )}
         <PageHeader
-          title="Gold Loan Dashboard"
-          description="Review application progress and manage gold-loan requests."
+          title="Gold Loan Application Management"
+          description="View and manage Gold Loan applications."
           action={(
             <button
               className="primary-button apply-button"
@@ -171,35 +150,24 @@ export default function GoldLoanDashboard() {
           )}
         />
 
-        <section className="loan-metrics" aria-label="Gold Loan application summary">
-          {metrics.map(({ label, value, icon: Icon, tone }) => (
-            <Card className="loan-metric-card" key={label}>
-              <div className={`loan-metric-icon ${tone}`}>
-                <Icon size={19} aria-hidden="true" />
-              </div>
-              <div>
-                <p>{label}</p>
-                <strong>{value}</strong>
-              </div>
-            </Card>
-          ))}
-        </section>
-
-        <Card className="loan-table-card">
-          <div className="loan-table-heading">
-            <div><h2>Gold Loan Applications</h2></div>
-            <span className="sample-data-label">Live API data</span>
+        <Card className="gold-applications-card">
+          <div className="gold-applications-heading">
+            <div>
+              <h2>Gold Loan Applications</h2>
+              <p>Search and review submitted applications.</p>
+            </div>
+            <span className="gold-live-label">Live API data</span>
           </div>
 
           <form
-            className="loan-search-row"
+            className="gold-search-row"
             onSubmit={(event) => {
               event.preventDefault();
               setSearchTerm(searchInput);
               setCurrentPage(1);
             }}
           >
-            <label className="loan-search">
+            <label className="gold-search-field">
               <Search size={17} aria-hidden="true" />
               <input
                 type="search"
@@ -209,324 +177,451 @@ export default function GoldLoanDashboard() {
                 aria-label="Search Gold Loan applications"
               />
             </label>
-            <button className="secondary-button loan-search-button" type="submit">
+            <button className="gold-search-button" type="submit">
               <Search size={15} aria-hidden="true" />
               Search
             </button>
           </form>
 
-          {!loaded ? (
-            <div className="loan-table-message" role="status">Loading Gold Loan applications...</div>
-          ) : applications.length === 0 ? (
-            <div className="loan-table-message">
-              <FilePlus2 size={22} aria-hidden="true" />
-              <strong>
-                {!searchTerm
-                  ? 'No Gold Loan applications yet'
-                  : 'No applications match your search'}
-              </strong>
-              <span>
-                {!searchTerm
-                  ? 'Applications will appear here when they are available.'
-                  : 'Try another application ID, customer name, customer ID, or account number.'}
-              </span>
-            </div>
-          ) : (
-            <>
-              <div className="loan-applications-list">
-                {pageApplications.map((application, index) => {
+          <div className="gold-results-summary">
+            <strong>{totalElements} {totalElements === 1 ? 'application' : 'applications'}</strong>
+            <span>Showing {firstResult}-{lastResult} of {totalElements}</span>
+          </div>
+
+          <div className="gold-table-scroll">
+            <table className="gold-applications-table">
+              <thead>
+                <tr>
+                  <th scope="col">Application ID</th>
+                  <th scope="col">Customer Name</th>
+                  <th scope="col">Customer ID</th>
+                  <th scope="col">Loan Account No.</th>
+                  <th scope="col">Loan Amount</th>
+                  <th scope="col">Application Date</th>
+                  <th scope="col">Branch</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!loaded ? (
+                  <tr>
+                    <td className="gold-table-message" colSpan={9} role="status">
+                      Loading Gold Loan applications...
+                    </td>
+                  </tr>
+                ) : applications.length === 0 ? (
+                  <tr>
+                    <td className="gold-table-message" colSpan={9}>
+                      {searchTerm
+                        ? 'No applications match your search. Try another application ID, customer, customer ID, or account number.'
+                        : 'No Gold Loan applications are available yet.'}
+                    </td>
+                  </tr>
+                ) : pageApplications.map((application) => {
                   const id = getApplicationId(application);
                   const displayId = formatApplicationIdDisplay(id);
                   return (
-                    <article className="loan-application-row" key={id}>
-                      <div className="loan-application-row-heading">
-                        <div className="loan-application-row-title">
-                          <span className="loan-row-number">
-                            {(currentPage - 1) * PAGE_SIZE + index + 1}
-                          </span>
-                          <div>
-                            <span className="loan-row-label">Application ID</span>
-                            <strong className="application-id">{displayId}</strong>
-                          </div>
+                    <tr key={id}>
+                      <td className="gold-application-id" title={displayId}>{displayId}</td>
+                      <td title={getCustomerName(application)}>{getCustomerName(application)}</td>
+                      <td title={application.customerId || application.goldLoanForm?.customerId || 'Not available'}>
+                        {application.customerId || application.goldLoanForm?.customerId || 'Not available'}
+                      </td>
+                      <td title={application.goldLoanForm?.loanAccountNumber || 'Not available'}>
+                        {application.goldLoanForm?.loanAccountNumber || 'Not available'}
+                      </td>
+                      <td className="gold-loan-amount">
+                        {formatAmount(application.amount)}
+                      </td>
+                      <td>
+                        {formatApplicationDate(application.applicationDate || application.createdAt || application.date)}
+                      </td>
+                      <td title={application.branch || application.goldLoanForm?.branch || 'Not available'}>
+                        {application.branch || application.goldLoanForm?.branch || 'Not available'}
+                      </td>
+                      <td>
+                        <span className={`gold-status ${getStatusClass(application.status)}`}>
+                          {getStatusLabel(application.status)}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="gold-row-actions">
+                          <button
+                            className="gold-action-button"
+                            type="button"
+                            onClick={() => router.push(`/gold_loan_application/view/${encodeURIComponent(id)}`)}
+                            aria-label={`View Gold Loan application ${displayId}`}
+                            title="View application"
+                          >
+                            <Eye size={16} aria-hidden="true" />
+                          </button>
+                          <button
+                            className="gold-action-button"
+                            type="button"
+                            onClick={() => router.push(`/gold_loan_application/edit/${encodeURIComponent(id)}`)}
+                            aria-label={`Edit Gold Loan application ${displayId}`}
+                            title="Edit application"
+                          >
+                            <Pencil size={15} aria-hidden="true" />
+                          </button>
                         </div>
-                        <div className="loan-application-row-actions">
-                          <span className={`loan-status ${getStatusClass(application.status)}`}>
-                            {getStatusLabel(application.status)}
-                          </span>
-                          <div className="application-actions">
-                            <button
-                              className="application-action-button"
-                              type="button"
-                              onClick={() => router.push(`/gold_loan_application/view/${encodeURIComponent(id)}`)}
-                              aria-label={`View Gold Loan application ${displayId}`}
-                              title="View application"
-                            >
-                              <Eye size={16} aria-hidden="true" />
-                            </button>
-                            <button
-                              className="application-action-button"
-                              type="button"
-                              onClick={() => router.push(`/gold_loan_application/edit/${encodeURIComponent(id)}`)}
-                              aria-label={`Edit Gold Loan application ${displayId}`}
-                              title="Edit application"
-                            >
-                              <Pencil size={15} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <dl className="loan-application-details">
-                        <div>
-                          <dt>Customer Name</dt>
-                          <dd>{getCustomerName(application)}</dd>
-                        </div>
-                        <div>
-                          <dt>Customer ID</dt>
-                          <dd>{application.customerId || application.goldLoanForm?.customerId || 'Not available'}</dd>
-                        </div>
-                        <div>
-                          <dt>Loan Account Number</dt>
-                          <dd>{application.goldLoanForm?.loanAccountNumber || 'Not available'}</dd>
-                        </div>
-                        <div>
-                          <dt>Loan Amount</dt>
-                          <dd className="loan-amount">{formatAmount(application.amount)}</dd>
-                        </div>
-                        <div>
-                          <dt>Application Date</dt>
-                          <dd>{formatApplicationDate(application.applicationDate || application.createdAt || application.date)}</dd>
-                        </div>
-                        <div>
-                          <dt>Branch</dt>
-                          <dd>{application.branch || application.goldLoanForm?.branch || 'Not available'}</dd>
-                        </div>
-                      </dl>
-                    </article>
+                      </td>
+                    </tr>
                   );
                 })}
-              </div>
-
-              <div className="loan-pagination" aria-label="Gold Loan application pagination">
-                <div className="loan-pagination-controls">
-                  <span className="loan-page-indicator" aria-live="polite">Page {currentPage} of {pageCount}</span>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                    disabled={currentPage === 1}
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft size={15} aria-hidden="true" />
-                    Previous
-                  </button>
-                  <button
-                    className="secondary-button"
-                    type="button"
-                    onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
-                    disabled={currentPage === pageCount}
-                    aria-label="Next page"
-                  >
-                    Next
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            </>
-          )}
+              </tbody>
+            </table>
+          </div>
 
           {loaded && applications.length > 0 && (
-            <p className="data-note">
-              These records come from the Gold Loan application service.
-            </p>
+            <div className="gold-pagination" aria-label="Gold Loan application pagination">
+              <span className="gold-page-indicator" aria-live="polite">
+                Page {currentPage} of {pageCount}
+              </span>
+              <div className="gold-pagination-buttons">
+                <button
+                  className="gold-page-button"
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+                  disabled={currentPage === 1}
+                  aria-label="Previous page"
+                  title="Previous page"
+                >
+                  <ChevronLeft size={17} aria-hidden="true" />
+                </button>
+                <button
+                  className="gold-page-button"
+                  type="button"
+                  onClick={() => setCurrentPage((page) => Math.min(pageCount, page + 1))}
+                  disabled={currentPage === pageCount}
+                  aria-label="Next page"
+                  title="Next page"
+                >
+                  <ChevronRight size={17} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
           )}
         </Card>
       </div>
       <LoanDashboardStyles />
       <style jsx>{`
-        .loan-dashboard {
+        .gold-loan-dashboard {
           min-width: 0;
           font-size: 12px;
         }
 
-        .loan-dashboard :global(.page-header) {
+        .gold-loan-dashboard :global(.page-header) {
           margin-top: 0;
-          margin-bottom: 12px;
+          margin-bottom: 14px;
           padding-top: 0;
         }
 
-        .loan-dashboard :global(.page-header h1) {
+        .gold-loan-dashboard :global(.page-header h1) {
           margin: 0;
-          font-size: 24px;
+          font-size: 23px;
           line-height: 1.2;
         }
 
-        .loan-dashboard :global(.loan-metrics) {
-          gap: 12px;
+        .gold-loan-dashboard :global(.gold-applications-card) {
+          min-width: 0;
+          padding: 17px;
+          border-radius: 10px;
+        }
+
+        .gold-applications-heading {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 16px;
           margin-bottom: 14px;
         }
 
-        .loan-dashboard :global(.loan-metric-card.card) {
-          display: grid;
-          grid-template-columns: 36px minmax(0, 1fr);
-          align-items: center;
-          gap: 10px;
-          min-height: 72px;
-          padding: 12px 14px;
-          border-radius: 10px;
-        }
-
-        .loan-dashboard :global(.loan-metric-icon) {
-          width: 36px;
-          height: 36px;
-          border-radius: 9px;
-        }
-
-        .loan-dashboard :global(.loan-metric-card p) {
-          margin: 0 0 2px;
-          font-size: 11px;
-          line-height: 1.25;
-        }
-
-        .loan-dashboard :global(.loan-metric-card strong) {
-          font-size: 20px;
-          line-height: 1.1;
-        }
-
-        .loan-dashboard :global(.loan-table-card.card) {
-          padding: 14px;
-          border-radius: 10px;
-        }
-
-        .loan-dashboard :global(.loan-table-heading) {
-          margin-bottom: 10px;
-          gap: 10px;
-        }
-
-        .loan-dashboard :global(.loan-table-heading h2) {
+        .gold-applications-heading h2 {
           margin: 0;
-          font-size: 15px;
+          color: #23474c;
+          font: 700 16px Manrope, sans-serif;
         }
 
-        .loan-dashboard :global(.sample-data-label),
-        .loan-dashboard :global(.data-note),
-        .loan-dashboard :global(.loan-table-message) {
+        .gold-applications-heading p {
+          margin: 5px 0 0;
+          color: #829195;
           font-size: 11px;
         }
 
-        .loan-dashboard :global(.loan-search-row) {
-          gap: 8px;
-          margin-bottom: 10px;
+        .gold-live-label {
+          flex: 0 0 auto;
+          padding: 5px 9px;
+          border: 1px solid #e3ebea;
+          border-radius: 20px;
+          color: #718185;
+          background: #f8fbfa;
+          font-size: 10px;
+          font-weight: 600;
         }
 
-        .loan-dashboard :global(.loan-search) {
-          min-height: 36px;
-          padding: 0 10px;
-          gap: 8px;
+        .gold-search-row {
+          display: flex;
+          align-items: stretch;
+          gap: 9px;
+          margin-bottom: 14px;
         }
 
-        .loan-dashboard :global(.loan-search input) {
-          height: 34px;
+        .gold-search-field {
+          min-width: 0;
+          min-height: 39px;
+          flex: 1;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          padding: 0 11px;
+          border: 1px solid #dfe8e8;
+          border-radius: 6px;
+          color: #849497;
+          background: #fff;
+        }
+
+        .gold-search-field:focus-within {
+          border-color: #70aaa4;
+          box-shadow: 0 0 0 3px #177e7a18;
+        }
+
+        .gold-search-field input {
+          width: 100%;
+          min-width: 0;
+          height: 37px;
+          padding: 0;
+          border: 0;
+          outline: 0;
+          color: #33474c;
+          background: transparent;
           font-size: 12px;
         }
 
-        .loan-dashboard :global(.loan-search-button) {
-          min-height: 36px;
-          padding: 0 12px;
-          font-size: 12px;
+        .gold-search-field input::placeholder {
+          color: #9aa8aa;
         }
 
-        .loan-dashboard :global(.loan-application-row) {
-          padding: 12px;
-        }
-
-        .loan-dashboard :global(.loan-application-details) {
-          grid-template-columns: repeat(6, minmax(0, 1fr));
-          gap: 8px;
-        }
-
-        .loan-dashboard :global(.loan-application-details > div) {
-          padding: 8px;
-        }
-
-        .loan-dashboard :global(.application-actions) {
+        .gold-search-button {
+          min-height: 39px;
+          flex: 0 0 auto;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
+          gap: 7px;
+          padding: 0 15px;
+          border: 1px solid #177e7a;
+          border-radius: 6px;
+          color: #fff;
+          background: #177e7a;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
         }
 
-        .loan-dashboard :global(.application-action-button) {
-          width: 28px;
-          height: 28px;
+        .gold-search-button:hover {
+          background: #126d69;
         }
 
-        .loan-pagination {
+        .gold-results-summary {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 10px;
+          color: #7b8b8f;
+          font-size: 11px;
+        }
+
+        .gold-results-summary strong {
+          color: #3b5a5e;
+          font-size: 12px;
+        }
+
+        .gold-table-scroll {
+          width: 100%;
+          overflow-x: auto;
+          border: 1px solid #e7eded;
+          border-radius: 7px;
+        }
+
+        .gold-applications-table {
+          width: 100%;
+          min-width: 1120px;
+          border-collapse: separate;
+          border-spacing: 0;
+          text-align: left;
+        }
+
+        .gold-applications-table th {
+          height: 40px;
+          padding: 0 11px;
+          border-bottom: 1px solid #e7eded;
+          color: #7d8e92;
+          background: #f7faf9;
+          font-size: 10px;
+          font-weight: 700;
+          letter-spacing: .035em;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+
+        .gold-applications-table td {
+          max-width: 210px;
+          height: 47px;
+          padding: 0 11px;
+          border-bottom: 1px solid #edf1f1;
+          color: #405b60;
+          font-size: 11px;
+          font-weight: 500;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+
+        .gold-applications-table tbody tr:last-child td {
+          border-bottom: 0;
+        }
+
+        .gold-applications-table tbody tr:hover {
+          background: #fbfdfc;
+        }
+
+        .gold-applications-table .gold-application-id {
+          color: #267a7a;
+          font-weight: 700;
+        }
+
+        .gold-applications-table .gold-loan-amount {
+          color: #344f55;
+          font-weight: 700;
+        }
+
+        .gold-status {
+          display: inline-flex;
+          align-items: center;
+          min-height: 23px;
+          padding: 3px 8px;
+          border-radius: 20px;
+          color: #617377;
+          background: #eef2f2;
+          font-size: 11px;
+          font-weight: 700;
+        }
+
+        .gold-status.approved,
+        .gold-status.disbursed {
+          color: #31815e;
+          background: #e7f3eb;
+        }
+
+        .gold-status.pending,
+        .gold-status.awaiting-kyc,
+        .gold-status.returned {
+          color: #a16f35;
+          background: #fbf1e2;
+        }
+
+        .gold-status.under-review {
+          color: #4d7c9f;
+          background: #eaf1f7;
+        }
+
+        .gold-status.rejected {
+          color: #a95757;
+          background: #faeaea;
+        }
+
+        .gold-row-actions {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+        }
+
+        .gold-action-button,
+        .gold-page-button {
+          width: 29px;
+          height: 29px;
+          display: inline-grid;
+          place-items: center;
+          border: 1px solid #dfe8e8;
+          border-radius: 6px;
+          color: #267a7a;
+          background: #fff;
+          cursor: pointer;
+        }
+
+        .gold-action-button:hover,
+        .gold-page-button:hover:not(:disabled) {
+          border-color: #8bbab4;
+          color: #165f5c;
+          background: #edf6f4;
+        }
+
+        .gold-table-message {
+          height: 105px !important;
+          max-width: none !important;
+          color: #849497 !important;
+          text-align: center;
+          white-space: normal !important;
+        }
+
+        .gold-pagination {
           display: flex;
           align-items: center;
           justify-content: flex-end;
           gap: 12px;
-          padding: 12px 0 0;
+          padding-top: 12px;
           color: #718185;
           font-size: 11px;
         }
 
-        .loan-pagination-controls {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          margin-left: auto;
-        }
-
-        .loan-page-indicator {
-          font-weight: 600;
+        .gold-page-indicator {
+          margin-right: 2px;
           color: #5f7075;
+          font-weight: 600;
           white-space: nowrap;
         }
 
-        .loan-pagination button {
-          display: inline-flex;
+        .gold-pagination-buttons {
+          display: flex;
           align-items: center;
-          gap: 5px;
-          min-height: 32px;
-          padding: 0 10px;
-          font-size: 11px;
+          gap: 6px;
         }
 
-        .loan-pagination button:disabled {
+        .gold-page-button:disabled {
           cursor: not-allowed;
-          opacity: 0.5;
+          opacity: .48;
         }
 
-        @media (max-width: 900px) {
-          .loan-dashboard :global(.loan-application-details) {
-            grid-template-columns: repeat(3, minmax(0, 1fr));
-          }
+        .gold-action-button:focus-visible,
+        .gold-page-button:focus-visible,
+        .gold-search-button:focus-visible {
+          outline: 3px solid #177e7a33;
+          outline-offset: 2px;
         }
 
         @media (max-width: 640px) {
-          .loan-pagination {
-            justify-content: flex-start;
+          .gold-loan-dashboard :global(.gold-applications-card) {
+            padding: 13px;
           }
 
-          .loan-pagination-controls {
-            width: 100%;
-            justify-content: space-between;
-            margin-left: 0;
-            flex-wrap: wrap;
-          }
-
-          .loan-dashboard :global(.loan-application-row-heading) {
-            align-items: flex-start;
+          .gold-applications-heading {
             flex-direction: column;
+            gap: 9px;
           }
 
-          .loan-dashboard :global(.loan-application-row-actions) {
-            width: 100%;
+          .gold-search-row {
+            align-items: stretch;
+          }
+
+          .gold-search-button {
+            padding: 0 11px;
+          }
+
+          .gold-pagination {
             justify-content: space-between;
-          }
-
-          .loan-dashboard :global(.loan-application-details) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
         }
       `}</style>

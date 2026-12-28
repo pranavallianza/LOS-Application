@@ -1532,8 +1532,19 @@ export default function LoanApplicationPage() {
   };
 
   const matchingLeads = availableLeads.filter((lead) => {
-    const status = String(lead.status || lead.leadStatus || lead.statusKey || '').trim().toLowerCase();
-    if (status !== 'verified') return false;
+    const rawStatus = lead.status
+      || lead.leadStatus
+      || lead.lead_status
+      || lead.statusName
+      || lead.status_name
+      || lead.leadStatusName
+      || lead.lead_status_name
+      || lead.statusKey;
+    const statusValue = rawStatus && typeof rawStatus === 'object'
+      ? rawStatus.name || rawStatus.description || rawStatus.label || ''
+      : rawStatus;
+    const status = String(statusValue || '').trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (status !== 'customerapprovalpending') return false;
 
     const query = leadSearch.trim().toLowerCase();
     const leadId = String(lead.leadId || lead.id || '');
@@ -3846,7 +3857,7 @@ export default function LoanApplicationPage() {
         <div className="customer-lead-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setLeadPickerOpen(false); }}>
           <section className="customer-lead-picker" role="dialog" aria-modal="true" aria-labelledby="customer-lead-picker-title" onKeyDown={(event) => { if (event.key === 'Escape') setLeadPickerOpen(false); }}>
             <header className="customer-lead-picker-head">
-              <div><h2 id="customer-lead-picker-title">Select a verified lead</h2></div>
+              <div><h2 id="customer-lead-picker-title">Select a lead pending customer approval</h2></div>
               <button className="icon-button" type="button" onClick={() => setLeadPickerOpen(false)} aria-label="Close lead search"><X size={18} /></button>
             </header>
             <div className="customer-lead-picker-body">
@@ -3874,7 +3885,7 @@ export default function LoanApplicationPage() {
                             </tr>
                           );
                         })}
-                    {!leadPickerLoading && !leadPickerError && matchingLeads.length === 0 && <tr><td className="customer-lead-picker-empty" colSpan="4">No verified leads match your search.</td></tr>}
+                    {!leadPickerLoading && !leadPickerError && matchingLeads.length === 0 && <tr><td className="customer-lead-picker-empty" colSpan="4">No Customer Approval Pending leads match your search.</td></tr>}
                   </tbody>
                 </table>
               </div>

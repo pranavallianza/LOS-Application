@@ -34,6 +34,7 @@ import {
   getIndividualCustomer,
   getIndividualCustomers,
 } from '../services/individual_customer_onboarding';
+import { getAllRetailLeads } from '../services/retail_lead_management';
 import { confirmAction } from '../lib/confirm';
 
 export const RETAIL_LOAN_STORAGE_KEY = 'los.retailLoanApplications';
@@ -69,6 +70,30 @@ function firstCustomerValue(...values) {
     && String(candidate).trim()
   ));
   return value === undefined ? '' : String(value).trim();
+}
+
+function getCustomerLeadIdentifier(customer) {
+  const customerForm = customer?.onboardingForm || customer?.formData || {};
+  const personal = customer?.personal || customerForm.personal || {};
+  return firstCustomerValue(
+    customer?.leadId,
+    customer?.lead_id,
+    customer?.lead?.leadId,
+    customer?.lead?.id,
+    personal.leadId,
+    personal.lead_id,
+    customerForm.leadId,
+    customerForm.lead_id,
+  );
+}
+
+function getRetailLeadIdentifier(lead) {
+  return firstCustomerValue(lead?.leadId, lead?.lead_id, lead?.id, lead?.code);
+}
+
+function hasSanctionedLeadStatus(lead) {
+  return [lead?.status, lead?.leadStatus, lead?.lead_status]
+    .some((value) => normalizeLookupName(toCustomerText(value)) === 'sanctioned');
 }
 
 function splitCustomerName(value) {
@@ -934,9 +959,8 @@ function RetailField({
 }) {
   const [inputError, setInputError] = useState('');
   const inputId = `field-${name}`;
-  const fieldError = inputError || error
-    ? `Enter valid ${label}.`
-    : '';
+  const fieldError = inputError
+    || (typeof error === 'string' ? error : error ? `Enter a valid ${label.toLowerCase()}.` : '');
   const hasValue = value !== undefined && value !== null && String(value).trim() !== '';
   useEffect(() => {
     setInputError('');
@@ -1419,11 +1443,23 @@ export default function RetailLoanApplicationForm({
 
     async function loadCustomers() {
       try {
-        const customers = await getIndividualCustomers({
-          size: 50,
-          signal: controller.signal,
-        });
-        if (!controller.signal.aborted) setCustomerPickerCustomers(customers);
+        const [customers, leadResult] = await Promise.all([
+          getIndividualCustomers({ size: 50, signal: controller.signal }),
+          getAllRetailLeads({ status: 'Sanctioned' }),
+        ]);
+        if (!controller.signal.aborted) {
+          const sanctionedLeadIds = new Set(
+            leadResult.items
+              .filter(hasSanctionedLeadStatus)
+              .map(getRetailLeadIdentifier)
+              .filter(Boolean)
+              .map(normalizeLookupName),
+          );
+          setCustomerPickerCustomers(customers.filter((customer) => {
+            const leadId = getCustomerLeadIdentifier(customer);
+            return leadId && sanctionedLeadIds.has(normalizeLookupName(leadId));
+          }));
+        }
       } catch (error) {
         if (!controller.signal.aborted) {
           setCustomerPickerError(error instanceof Error ? error.message : 'Unable to load customers.');
@@ -2252,6 +2288,13 @@ export default function RetailLoanApplicationForm({
       setErrors({});
       return;
     }
+    if (target > currentStep && currentStep === 0) {
+      const stepErrors = validateStep(0);
+      if (Object.keys(stepErrors).length) {
+        setErrors(stepErrors);
+        return;
+      }
+    }
     setErrors({});
     setCurrentStep(target);
     setTimeout(() => setErrors({}), 0);
@@ -2404,6 +2447,7 @@ export default function RetailLoanApplicationForm({
 
   const input = (label, name, options = {}) => {
     const [inputPattern, invalidInputMessage] = INPUT_VALIDATION[name] || [];
+    const { pickerOnly = false, ...fieldOptions } = options;
     const lookupDisabled = Object.prototype.hasOwnProperty.call(RETAIL_FORM_LOOKUPS, name)
       && (lookupsLoading || !lookupOptions[name]?.length);
     return (
@@ -2418,9 +2462,9 @@ export default function RetailLoanApplicationForm({
         lookupCode={lookupCodes[name]}
         inputPattern={inputPattern}
         invalidInputMessage={invalidInputMessage}
-        {...options}
-        readOnly={readOnly || Boolean(options.readOnly)}
-        disabled={readOnly || Boolean(options.readOnly) || Boolean(options.disabled) || lookupDisabled}
+        {...fieldOptions}
+        readOnly={readOnly || Boolean(fieldOptions.readOnly) || pickerOnly}
+        disabled={readOnly || Boolean(fieldOptions.readOnly) || Boolean(fieldOptions.disabled) || lookupDisabled}
       />
     );
   };
@@ -2490,7 +2534,7 @@ export default function RetailLoanApplicationForm({
 
               {/* Step 0: Borrower Details */}
               {currentStep === 0 && (
-                <section className="retail-section-card retail-form-rows">
+                <section className="retail-section-card retail-form-rows borrower-details-step">
                   <div className="retail-grid four-column">
                     {input('Loan Account No', 'loanAccountNumber', { maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
                     {input('Branch', 'branch', {
@@ -2505,6 +2549,7 @@ export default function RetailLoanApplicationForm({
                           required: true,
                           placeholder: 'Select Customer ID',
                           className: 'customer-id-clear-field customer-id-picker-field',
+                          pickerOnly: true,
                           onClick: readOnly ? undefined : () => {
                             setCustomerPickerSearch('');
                             setCustomerPickerOpen(true);
@@ -3212,7 +3257,7 @@ export default function RetailLoanApplicationForm({
                   <header className="customer-picker-header">
                     <div>
                       <h2 id="customer-picker-title">Select Customer</h2>
-                      <p>Find a customer by ID or name.</p>
+                      <p>Choose a customer linked to a sanctioned lead.</p>
                     </div>
                     <button
                       type="button"
@@ -3252,7 +3297,7 @@ export default function RetailLoanApplicationForm({
                     <div className="customer-picker-message" role="status">
                       {customerPickerSearch.trim()
                         ? 'No customers match your search.'
-                        : 'No customers are available.'}
+                        : 'No customers linked to a sanctioned lead are available.'}
                     </div>
                   ) : !customerPickerError && (
                     <div className="customer-picker-results">
@@ -4777,7 +4822,7 @@ export default function RetailLoanApplicationForm({
         .retail-form-panel > .retail-section-card {
           width: 100%;
           min-width: 0;
-          padding: 8px 0;
+          padding: 12px 8px;
           border: 0;
           border-radius: 0;
           background: transparent;
@@ -4794,7 +4839,7 @@ export default function RetailLoanApplicationForm({
           width: 100%;
           min-width: 0;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 16px 18px;
+          gap: 18px 20px;
         }
         .retail-grid.two-column { max-width: none; }
         .retail-grid:has(> .retail-field:nth-child(3):last-child) {
@@ -4817,10 +4862,10 @@ export default function RetailLoanApplicationForm({
         }
         :global(.retail-form-panel .retail-field) {
           display: grid;
-          grid-template-columns: 90px minmax(0, 1fr);
+          grid-template-columns: 100px minmax(0, 1fr);
           align-items: center;
-          column-gap: 8px;
-          row-gap: 3px;
+          column-gap: 10px;
+          row-gap: 4px;
           min-width: 0;
         }
         :global(.retail-form-panel .retail-field-label) {
@@ -4862,8 +4907,8 @@ export default function RetailLoanApplicationForm({
           background: #fff;
         }
         .retail-form-actions {
-          margin-top: 8px;
-          padding-top: 8px;
+          margin-top: 12px;
+          padding-top: 12px;
           border-top: 1px solid #d6e2e8;
         }
         .retail-btn-primary {
@@ -4913,6 +4958,47 @@ export default function RetailLoanApplicationForm({
           }
           .retail-stepper { gap: 0; }
           .retail-step-back { margin-left: auto; }
+        }
+
+        @media (min-width: 821px) {
+          .retail-form-page {
+            display: flex;
+            align-items: stretch;
+          }
+
+          .retail-form-page :global(.loan-application-card) {
+            box-sizing: border-box;
+            display: flex;
+            min-height: clamp(470px, calc(100vh - 125px), 640px);
+          }
+
+          .retail-form-container,
+          .retail-form-panel {
+            flex: 1;
+          }
+
+          .borrower-details-step {
+            display: flex;
+            flex: 1;
+            flex-direction: column;
+            justify-content: space-evenly;
+            gap: 12px;
+            min-height: 390px;
+          }
+
+          .retail-form-actions { margin-top: auto; }
+        }
+
+        .customer-id-search-pair.borrower-customer-id-row { align-items: center; }
+        .customer-picker-trigger { margin-top: 0; }
+        .retail-step-back { align-self: center; }
+
+        @media (max-width: 820px) {
+          .retail-form-page :global(.loan-application-card) { min-height: 0; }
+          .borrower-details-step {
+            min-height: 0;
+            justify-content: flex-start;
+          }
         }
       `}</style>
     </AppShell>
