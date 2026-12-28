@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 
 import AppShell from '../../../../components/AppShell';
-import PageHeader from '../../../../components/PageHeader';
 import Card from '../../../../components/Card';
 import { getUserById, normalizeUserRecord } from '../../../../services/user_management';
 
@@ -147,32 +146,24 @@ export default function ViewUserPage() {
             Showing employee details from the directory because the full record could not be refreshed: {error}
           </div>
         )}
-        <PageHeader
-          eyebrow="EMPLOYEE DIRECTORY"
-          title="View Employee"
-          action={
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={() => router.push('/user_management')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-              >
-                <ArrowLeft size={16} />
-                Back
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => router.push(`/user_management/edit/${employee.id ?? empId}`)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-              >
-                <Edit3 size={15} />
-                Edit Employee
-              </button>
-            </div>
-          }
-        />
+        <div className="employee-view-toolbar">
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => router.push('/user_management')}
+          >
+            <ArrowLeft size={15} aria-hidden="true" />
+            Back
+          </button>
+          <button
+            type="button"
+            className="primary-button"
+            onClick={() => router.push(`/user_management/edit/${employee.id ?? empId}`)}
+          >
+            <Edit3 size={15} aria-hidden="true" />
+            Edit Employee
+          </button>
+        </div>
 
         <section className="form-card employee-view-section">
           <div className="form-card-title"><User size={18} /><span>Employee and Personal Information</span></div>
@@ -217,43 +208,157 @@ export default function ViewUserPage() {
         </section>
       </div>
       <style jsx global>{`
-        .los-page-wrap:has(.employee-details-page) { width:100%; max-width:none; padding:12px; background:#edf5f9; }
-        .employee-details-page { max-width:none; min-height:calc(100vh - 78px); padding:10px 8px 22px; color:#183b5d; }
-        .employee-details-page .page-header { margin:0 0 12px; }
-        .employee-details-page .page-header h1 { color:#183c60; font:700 20px Manrope,sans-serif; letter-spacing:0; }
-        .employee-details-page .page-header p { color:#526a80; }
-        .employee-details-page .form-card { padding:16px 20px; border:1px solid #a9bfd0!important; border-radius:3px!important; background:#edf5f9!important; box-shadow:none!important; }
-        .employee-details-page .form-card-title { border-color:#c1d0db; color:#183b5d; }
-        .employee-details-page .form-card-title svg { color:#346c96!important; }
-        .employee-view-section { margin:0 0 12px; }
-        .employee-view-grid { display:grid; gap:16px 18px; margin-top:16px; }
-        .employee-view-personal-grid { grid-template-columns:.55fr .55fr 1.3fr 1.3fr 1.3fr; }
-        .employee-view-login-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
-        .employee-view-role-grid { grid-template-columns:repeat(5,minmax(0,1fr)); }
-        .employee-view-session-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
-        .employee-view-field { min-width:0; }
-        .employee-view-field .form-label { display:block; margin:0 0 8px; color:#385169; }
-        .employee-view-field .form-input { width:100%; min-height:40px; box-sizing:border-box; border:1px solid #a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
-        .employee-view-field .form-input[readonly] { cursor:default; }
-        .employee-details-page .employee-details-grid { align-items:start; gap:12px; }
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] { gap:8px!important; }
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div { display:grid!important; grid-template-columns:minmax(100px,.65fr) minmax(0,1.35fr); align-items:center; gap:12px; padding:0 0 8px!important; border-bottom:1px solid #c1d0db!important; }
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div:last-child { padding-bottom:0!important; border-bottom:0!important; }
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > span { color:#526a80!important; }
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > strong,
-        .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div > span:last-child { display:block; min-height:36px; box-sizing:border-box; padding:9px 11px; border:1px solid #a9bfd0; border-radius:3px; background:#f7fafc; color:#183b5d!important; font-size:12px!important; font-weight:500; letter-spacing:normal!important; }
-        .employee-details-page .role-badge { border-color:#a9bfd0; border-radius:3px; background:#dcebf6; color:#183b5d; }
-        .employee-details-page .primary-button { border-color:#346c96!important; border-radius:3px!important; background:#346c96!important; box-shadow:none!important; }
-        .employee-details-page .secondary-button { border-color:#a9bfd0!important; border-radius:3px!important; background:#f7fafc!important; color:#183b5d!important; }
-        @media(max-width:700px) {
-          .employee-details-page .form-card { padding:13px!important; }
-          .employee-details-page .employee-details-grid > .form-card > div[style*="display: grid"] > div { grid-template-columns:1fr; gap:5px; }
-          .employee-view-personal-grid,.employee-view-login-grid,.employee-view-role-grid,.employee-view-session-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
-          .employee-view-personal-grid .employee-view-field:nth-child(3),.employee-view-personal-grid .employee-view-field:nth-child(4),.employee-view-personal-grid .employee-view-field:nth-child(5) { grid-column:span 2; }
+        .los-page-wrap:has(.employee-details-page) {
+          width: 100%;
+          max-width: none;
+          padding: 8px;
+          background: #edf5f9;
+          scrollbar-width: none;
         }
-        @media(max-width:480px) {
-          .employee-view-personal-grid,.employee-view-login-grid,.employee-view-role-grid,.employee-view-session-grid { grid-template-columns:1fr; }
-          .employee-view-personal-grid .employee-view-field:nth-child(n) { grid-column:auto; }
+        .los-page-wrap:has(.employee-details-page)::-webkit-scrollbar {
+          display: none;
+        }
+        .employee-details-page {
+          width: 100%;
+          max-width: none;
+          min-height: calc(100vh - 78px);
+          padding: 4px 8px 18px;
+          color: #183b5d;
+        }
+        .employee-view-toolbar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          margin: 0 0 10px;
+        }
+        .employee-view-toolbar button {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          min-height: 32px;
+          padding: 0 12px;
+          border-radius: 3px !important;
+          font-size: 11px;
+        }
+        .employee-details-page .form-card {
+          padding: 12px 16px;
+          border: 1px solid #a9bfd0 !important;
+          border-radius: 3px !important;
+          background: #edf5f9 !important;
+          box-shadow: none !important;
+        }
+        .employee-details-page .form-card-title {
+          min-height: 28px;
+          margin-bottom: 0;
+          border-color: #c1d0db;
+          color: #183b5d;
+          font-size: 13px;
+        }
+        .employee-details-page .form-card-title svg {
+          color: #346c96 !important;
+        }
+        .employee-view-section {
+          margin: 0 0 9px;
+        }
+        .employee-view-grid {
+          display: grid;
+          grid-template-columns: repeat(12, minmax(0, 1fr));
+          gap: 9px 14px;
+          margin-top: 10px;
+        }
+        .employee-view-personal-grid > .employee-view-field {
+          grid-column: span 3;
+        }
+        .employee-view-personal-grid > .employee-view-field:nth-child(n + 5) {
+          grid-column: span 4;
+        }
+        .employee-view-login-grid > .employee-view-field,
+        .employee-view-session-grid > .employee-view-field {
+          grid-column: span 4;
+        }
+        .employee-view-role-grid > .employee-view-field {
+          grid-column: span 3;
+        }
+        .employee-view-role-grid > .employee-view-field:last-child {
+          grid-column: span 6;
+        }
+        .employee-view-field {
+          display: grid;
+          grid-template-columns: minmax(90px, 40%) minmax(0, 1fr);
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+        }
+        .employee-view-field .form-label {
+          display: block;
+          min-width: 0;
+          margin: 0;
+          color: #385169;
+          font-size: 10px;
+          line-height: 1.25;
+        }
+        .employee-view-field .form-input {
+          width: 100%;
+          min-width: 0;
+          height: 32px;
+          min-height: 32px;
+          box-sizing: border-box;
+          padding: 0 8px;
+          border: 1px solid #a9bfd0 !important;
+          border-radius: 3px !important;
+          background: #f7fafc !important;
+          color: #183b5d !important;
+          font-size: 11px;
+        }
+        .employee-view-field .form-input[readonly] {
+          cursor: default;
+        }
+        .employee-details-page .role-badge {
+          border-color: #a9bfd0;
+          border-radius: 3px;
+          background: #dcebf6;
+          color: #183b5d;
+        }
+        .employee-view-toolbar .primary-button {
+          border-color: #346c96 !important;
+          background: #346c96 !important;
+          box-shadow: none !important;
+        }
+        .employee-view-toolbar .secondary-button {
+          border-color: #a9bfd0 !important;
+          background: #f7fafc !important;
+          color: #183b5d !important;
+        }
+        @media (max-width: 900px) {
+          .employee-view-grid {
+            grid-template-columns: repeat(6, minmax(0, 1fr));
+          }
+          .employee-view-personal-grid > .employee-view-field,
+          .employee-view-personal-grid > .employee-view-field:nth-child(n + 5),
+          .employee-view-login-grid > .employee-view-field,
+          .employee-view-role-grid > .employee-view-field,
+          .employee-view-role-grid > .employee-view-field:last-child,
+          .employee-view-session-grid > .employee-view-field {
+            grid-column: span 3;
+          }
+        }
+        @media (max-width: 480px) {
+          .employee-details-page .form-card {
+            padding: 11px !important;
+          }
+          .employee-view-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .employee-view-personal-grid > .employee-view-field,
+          .employee-view-personal-grid > .employee-view-field:nth-child(n + 5),
+          .employee-view-login-grid > .employee-view-field,
+          .employee-view-role-grid > .employee-view-field,
+          .employee-view-role-grid > .employee-view-field:last-child,
+          .employee-view-session-grid > .employee-view-field {
+            grid-column: 1 / -1;
+          }
         }
       `}</style>
     </AppShell>

@@ -2739,37 +2739,37 @@ export function LoanApplicationFormPage({
     <AppShell>
       <div className="loan-application-shell gold-loan-application-page">
         <Card className="loan-application-card">
-          <div className="loan-form-back-row">
-            <button
-              className="loan-form-back"
-              type="button"
-              onClick={handleReturnToDashboard}
-              aria-label={`Back to ${backLabel}`}
-              title={`Back to ${backLabel}`}
-            >
-              <ArrowLeft size={14} aria-hidden="true" />
-            </button>
-          </div>
           <div className="loan-form-layout">
-            <nav className="loan-form-nav" role="tablist" aria-label="Gold Loan application sections">
-              {steps.map((label, index) => {
-                const isCurrent = index === currentStep;
-                return (
-                  <button
-                    className={`loan-form-nav-item ${isCurrent ? 'active' : ''}`}
-                    key={label}
-                    type="button"
-                    role="tab"
-                    onClick={() => navigateToStep(index)}
-                    aria-selected={isCurrent}
-                    aria-controls="gold-loan-form-panel"
-                    id={`gold-loan-tab-${index}`}
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </nav>
+            <div className="loan-form-tab-header">
+              <button
+                className="loan-form-back"
+                type="button"
+                onClick={handleReturnToDashboard}
+                aria-label={`Back to ${backLabel}`}
+                title={`Back to ${backLabel}`}
+              >
+                <ArrowLeft size={14} aria-hidden="true" />
+              </button>
+              <nav className="loan-form-nav" role="tablist" aria-label="Gold Loan application sections">
+                {steps.map((label, index) => {
+                  const isCurrent = index === currentStep;
+                  return (
+                    <button
+                      className={`loan-form-nav-item ${isCurrent ? 'active' : ''}`}
+                      key={label}
+                      type="button"
+                      role="tab"
+                      onClick={() => navigateToStep(index)}
+                      aria-selected={isCurrent}
+                      aria-controls="gold-loan-form-panel"
+                      id={`gold-loan-tab-${index}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
 
             <div className="loan-form-panel" id="gold-loan-form-panel" role="tabpanel" aria-labelledby={`gold-loan-tab-${currentStep}`}>
           {showFrontendSuccess && (
@@ -2934,7 +2934,7 @@ export function LoanApplicationFormPage({
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-context-two')}
-                  <div className="loan-form-grid gold-limit-entry-grid gold-form-row">
+                  <div className="loan-form-grid gold-limit-entry-grid gold-limit-entry-three-grid gold-form-row">
                     <LoanField id="sanctionLimit" label="Sanctioned Limit" type="number" min="0.01" step="any" value={form.sanctionLimit} onChange={(value) => updateField('sanctionLimit', value)} error={validationErrors.sanctionLimit} required />
                     <LoanField id="cibilScore" label="CIBIL Score" type="number" min="0" max="900" step="1" value={form.cibilScore} onChange={(value) => updateField('cibilScore', value)} error={validationErrors.cibilScore} />
                     <LoanField id="effectiveDate-limit" label="Effective Date" type="date" value={form.effectiveDate} onChange={(value) => updateField('effectiveDate', value)} error={validationErrors.effectiveDate} required />
@@ -3292,13 +3292,6 @@ export function LoanApplicationFormPage({
             border-color: #244b67;
             background: #244b67;
             color: #fff;
-          }
-
-          .loan-form-back-row {
-            position: absolute;
-            top: 4px;
-            right: 6px;
-            z-index: 2;
           }
 
           :global(.loan-dashboard-back:hover) {
@@ -3895,27 +3888,45 @@ export function LoanApplicationFormPage({
           }
 
           .loan-form-nav {
-            flex-wrap: nowrap;
-            align-items: flex-end;
-            gap: 0;
-            padding: 0 3px;
+            display: flex;
+            flex: 1 1 auto;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 4px;
+            min-width: 0;
+            width: auto;
+            padding: 5px 3px 0;
             border-bottom: 1px solid #afc4d2;
             background: #fff;
           }
 
+          .loan-form-tab-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+          }
+
+          :global(.loan-form-tab-header .loan-form-back) {
+            flex: 0 0 28px;
+            width: 28px;
+            height: 28px;
+            min-height: 28px;
+          }
+
           .loan-form-nav-item {
-            flex: 0 0 auto;
-            min-height: 26px;
-            padding: 3px 8px;
+            flex: 1 1 125px;
+            min-width: 0;
+            min-height: 32px;
+            padding: 5px 8px;
             border: 1px solid #b7cbd8;
-            border-bottom: 0;
-            border-radius: 3px 3px 0 0;
+            border-radius: 4px 4px 0 0;
             background: #f7fafc;
             color: #315a75;
             font-size: 10px;
             font-weight: 500;
             text-align: center;
-            white-space: nowrap;
+            white-space: normal;
           }
 
           .loan-form-nav-item:hover {
@@ -3925,6 +3936,7 @@ export function LoanApplicationFormPage({
 
           .loan-form-nav-item.active {
             border-color: #9fb8c8;
+            border-bottom: 3px solid #315f80;
             background: #dcebf5;
             color: #1d4e6d;
             font-weight: 700;
@@ -3935,6 +3947,11 @@ export function LoanApplicationFormPage({
             border: 1px solid #b7cbd7;
             border-top: 0;
             background: #edf5fa;
+            scrollbar-width: none;
+          }
+
+          :global(.loan-form-panel::-webkit-scrollbar) {
+            display: none;
           }
 
           :global(.loan-application-shell .gold-maintenance-section) {
@@ -3962,8 +3979,11 @@ export function LoanApplicationFormPage({
           :global(.loan-application-shell .gold-maintenance-fields > .gold-account-primary-grid),
           :global(.loan-application-shell .gold-maintenance-fields > .gold-account-charges-grid),
           :global(.loan-application-shell .gold-maintenance-fields > .gold-account-dates-grid),
+          :global(.loan-application-shell .gold-maintenance-fields > .gold-section-context) {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+
           :global(.loan-application-shell .gold-maintenance-fields > .gold-account-manager-grid),
-          :global(.loan-application-shell .gold-maintenance-fields > .gold-section-context),
           :global(.loan-application-shell .gold-maintenance-fields > .gold-valuer-grid) {
             grid-template-columns: repeat(2, minmax(0, 1fr));
           }
@@ -3977,6 +3997,10 @@ export function LoanApplicationFormPage({
 
           :global(.loan-application-shell .gold-maintenance-fields > .gold-limit-entry-grid),
           :global(.loan-application-shell .gold-maintenance-fields > .gold-basic-maintenance-grid) {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-maintenance-fields > .gold-limit-entry-three-grid) {
             grid-template-columns: repeat(3, minmax(0, 1fr));
           }
 
@@ -4143,6 +4167,10 @@ export function LoanApplicationFormPage({
             border-top: 1px solid #c6d6df;
           }
 
+          :global(.loan-application-shell .loan-form-panel .loan-step-actions .loan-primary-btn) {
+            margin-left: auto;
+          }
+
           :global(.loan-application-shell .loan-primary-btn) {
             background: #315f80;
             border-color: #315f80;
@@ -4167,6 +4195,7 @@ export function LoanApplicationFormPage({
             :global(.loan-application-shell .gold-account-manager-grid),
             :global(.loan-application-shell .gold-section-context),
             :global(.loan-application-shell .gold-limit-entry-grid),
+            :global(.loan-application-shell .gold-limit-entry-three-grid),
             :global(.loan-application-shell .gold-basic-maintenance-grid),
             :global(.loan-application-shell .gold-valuer-grid) {
               grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4269,11 +4298,9 @@ export function LoanApplicationFormPage({
               padding: 16px;
             }
 
-            .loan-form-back-row {
-              position: static;
-              display: flex;
-              justify-content: flex-end;
-              margin-bottom: 2px;
+            .loan-form-tab-header {
+              align-items: flex-start;
+              gap: 5px;
             }
 
             .loan-form-layout {
@@ -4361,6 +4388,12 @@ export function LoanApplicationFormPage({
             .gold-four-column-grid,
             .gold-two-column-grid {
               grid-template-columns: 1fr;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .loan-form-panel .loan-step-actions .loan-primary-btn) {
+              margin-left: 0;
             }
           }
         `}</style>
