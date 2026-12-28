@@ -498,12 +498,17 @@ function DepositLoanApplicationContent() {
   return (
     <AppShell title={isView ? 'View Deposit Loan Application' : isEdit ? 'Edit Deposit Loan Application' : 'Deposit Loan Account Creation'}>
       <main className="deposit-loan-page dl-application">
-        <div className="dl-application-topbar">
-          <h1>{isView ? 'View Deposit Loan Application' : isEdit ? 'Edit Deposit Loan Application' : 'Deposit Loan Account Creation'}</h1>
-          <button type="button" className="dl-back-button" onClick={() => router.push('/deposit_loan')}><ArrowLeft size={16} aria-hidden="true" /> Back</button>
-        </div>
         <nav className="dl-tabs" aria-label="Account sections">
           {tabs.map((tab) => <button type="button" key={tab} className={tab === activeTab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}</button>)}
+          <button
+            type="button"
+            className="dl-tab-back"
+            onClick={() => router.push('/deposit_loan')}
+            aria-label="Back to Deposit Loan Customers"
+            title="Back to Deposit Loan Customers"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
         </nav>
         <section className="dl-panel">
           <div className="dl-panel-heading"><div><h2>{activeTab}</h2><p>Enter the details for this section.</p></div>{common}</div>

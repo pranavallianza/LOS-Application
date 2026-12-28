@@ -951,3 +951,288 @@
     .dl-application .dl-common .dl-field { grid-template-columns: minmax(105px, .8fr) minmax(125px, 1fr) }
     .dl-application .dl-field>span { text-align: left }
 }
+
+.los-page-wrap:has(.dl-application) {
+    padding: 8px 18px 16px;
+    scrollbar-width: none
+}
+
+.los-page-wrap:has(.dl-application)::-webkit-scrollbar,
+.los-main-content:has(.dl-application)::-webkit-scrollbar {
+    display: none
+}
+
+.los-main-content:has(.dl-application) {
+    scrollbar-width: none
+}
+
+.dl-application {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    color: #24465b
+}
+
+.dl-application .dl-tabs {
+    flex-wrap: wrap;
+    align-items: center;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-bottom: 1px solid #bdcfda;
+    border-radius: 0;
+    background: #f8fbfd;
+    scrollbar-width: none
+}
+
+.dl-application .dl-tabs button {
+    flex: 0 0 auto;
+    min-height: 38px;
+    padding: 0 14px;
+    border: 1px solid #c8d8e2;
+    border-radius: 3px 3px 0 0;
+    background: #fff;
+    color: #567084;
+    font-size: 11px
+}
+
+.dl-application .dl-tabs button:hover,
+.dl-application .dl-tabs button.active {
+    border-color: #9fbccc;
+    background: #e1edf5;
+    color: #244e68
+}
+
+.dl-application .dl-tabs button.active {
+    box-shadow: none
+}
+
+.dl-application .dl-tabs .dl-tab-back {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    margin: 0 0 0 auto;
+    padding: 0;
+    border: 0;
+    border-radius: 5px;
+    background: #355f7c;
+    color: #fff
+}
+
+.dl-application .dl-tabs .dl-tab-back:hover {
+    border-color: #294f69;
+    background: #294f69;
+    color: #fff
+}
+
+.dl-application .dl-tabs .dl-tab-back:focus-visible {
+    outline: 3px solid rgba(53, 95, 124, .3);
+    outline-offset: 2px
+}
+
+.dl-application .dl-panel {
+    min-height: 0;
+    padding: 14px 20px 16px;
+    border-color: #c9dbe5;
+    border-radius: 0 0 14px 14px;
+    background: #f3f7fb;
+    box-shadow: 0 8px 26px rgba(31, 72, 96, .07)
+}
+
+.dl-application .dl-panel-heading {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-end;
+    padding: 0 0 12px;
+    margin: 0 0 14px;
+    border-color: #d6e2e8
+}
+
+.dl-application .dl-common {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(100%, 760px);
+    justify-content: initial;
+    gap: 14px 18px;
+    margin-left: auto
+}
+
+.dl-application .dl-common .dl-field {
+    grid-template-columns: 90px minmax(0, 1fr);
+    gap: 8px
+}
+
+.dl-application .dl-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px 18px;
+    padding-bottom: 17px
+}
+
+.dl-application .dl-field {
+    grid-template-columns: 90px minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    color: #294b61;
+    font-size: 11px;
+    font-weight: 600
+}
+
+.dl-application .dl-field>span {
+    text-align: left;
+    line-height: 1.3
+}
+
+.dl-application .dl-field input,
+.dl-application .dl-field select {
+    height: 40px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-color: #cbd9df;
+    border-radius: 6px;
+    background: #fff;
+    color: #24465b;
+    font-size: 12px
+}
+
+.dl-application .dl-field .dl-validation-message {
+    grid-column: 2;
+    text-align: left
+}
+
+.dl-application .dl-limit-grid,
+.dl-application .dl-basic-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: none;
+    align-items: start;
+    gap: 16px 18px;
+    padding: 0 0 6px
+}
+
+.dl-application .dl-limit-grid::before,
+.dl-application .dl-basic-grid::before {
+    display: none
+}
+
+.dl-application .dl-limit-grid .dl-field,
+.dl-application .dl-basic-grid .dl-field {
+    grid-column: auto !important;
+    grid-row: auto !important;
+    grid-template-columns: 90px minmax(0, 1fr) !important;
+    gap: 8px
+}
+
+.dl-application .dl-limit-grid .dl-field.dl-wide,
+.dl-application .dl-basic-grid .dl-field.dl-wide {
+    grid-column: span 2 !important
+}
+
+.dl-application .dl-table-actions {
+    gap: 8px;
+    margin: 4px 0 12px
+}
+
+.dl-application .dl-overflow {
+    border-color: #c9dbe5;
+    border-radius: 8px
+}
+
+.dl-application .dl-table {
+    min-width: 900px
+}
+
+.dl-application .dl-table th {
+    border-color: #c9dbe5;
+    background: #e1edf5;
+    color: #294b61
+}
+
+.dl-application .dl-table td {
+    border-color: #d6e2e8;
+    background: #fff
+}
+
+.dl-application .dl-footer {
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0 0;
+    border-top: 1px solid #d6e2e8
+}
+
+.dl-application .dl-footer .dl-primary {
+    min-width: 74px;
+    min-height: 36px;
+    margin-left: auto;
+    padding: 0 12px;
+    border-radius: 5px;
+    background: #147d80;
+    box-shadow: none
+}
+
+.dl-application .dl-footer .dl-primary:hover {
+    background: #116d70
+}
+
+.dl-application .dl-footer .dl-secondary {
+    min-width: 74px;
+    min-height: 36px;
+    padding: 0 12px;
+    border-color: #cbd9df;
+    border-radius: 5px;
+    background: #fff
+}
+
+@media(max-width:900px) {
+    .dl-application .dl-grid,
+    .dl-application .dl-limit-grid,
+    .dl-application .dl-basic-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr))
+    }
+
+    .dl-application .dl-limit-grid .dl-field.dl-wide,
+    .dl-application .dl-basic-grid .dl-field.dl-wide {
+        grid-column: span 2 !important
+    }
+}
+
+@media(max-width:640px) {
+    .dl-application .dl-panel {
+        padding: 12px
+    }
+
+    .dl-application .dl-grid,
+    .dl-application .dl-limit-grid,
+    .dl-application .dl-basic-grid {
+        grid-template-columns: minmax(0, 1fr)
+    }
+
+    .dl-application .dl-field,
+    .dl-application .dl-limit-grid .dl-field,
+    .dl-application .dl-basic-grid .dl-field,
+    .dl-application .dl-common .dl-field {
+        grid-column: auto !important;
+        grid-row: auto !important;
+        grid-template-columns: 90px minmax(0, 1fr) !important
+    }
+
+    .dl-application .dl-common {
+        grid-template-columns: minmax(0, 1fr);
+        width: 100%;
+        margin-left: 0
+    }
+
+    .dl-application .dl-limit-grid .dl-field.dl-wide,
+    .dl-application .dl-basic-grid .dl-field.dl-wide {
+        grid-column: auto !important
+    }
+
+    .dl-application .dl-tabs button {
+        padding: 0 10px;
+        font-size: 10px
+    }
+}
