@@ -3099,6 +3099,15 @@ td strong {
     margin-left: auto;
   }
 }
+.los-page-wrap:has(.customer-onboarding-shell) {
+  padding: 8px 18px 16px;
+}
+.los-main-content:has(.customer-onboarding-shell) {
+  scrollbar-width: none;
+}
+.los-main-content:has(.customer-onboarding-shell)::-webkit-scrollbar {
+  display: none;
+}
 .user-management-page {
   box-sizing: border-box;
   width: 100%;
@@ -4371,6 +4380,210 @@ td strong {
   color: #b33737;
   font-weight: 700;
 }
+
+.customer-onboarding-shell {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 18px 12px;
+  background: #f3f7fb;
+}
+.customer-onboarding-shell > .loan-application-card {
+  padding: 8px 18px 16px;
+  border-color: #c9dbe5;
+  border-radius: 14px;
+  background: #f3f7fb;
+  box-shadow: 0 8px 26px rgba(31, 72, 96, 0.07);
+}
+.customer-onboarding-shell .customer-onboarding-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0;
+  overflow: visible;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  margin: 0 -18px 16px;
+  padding: 0 18px;
+  border: 0;
+  border-bottom: 1px solid #bdcfda;
+  border-radius: 0;
+  background: #f8fbfd;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid #c8d8e2;
+  border-radius: 3px 3px 0 0;
+  background: #fff;
+  color: #567084;
+  opacity: 1;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step.active {
+  border-color: #9fbccc;
+  background: #e1edf5;
+  color: #244e68;
+  box-shadow: none;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step.done {
+  border-color: #c8d8e2;
+  background: #f4f8fa;
+  color: #456477;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step:disabled {
+  opacity: 1;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .loan-step-bubble {
+  display: none;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .loan-step-text {
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step:not(:last-child)::after {
+  display: none;
+}
+.customer-onboarding-shell .customer-onboarding-step-back {
+  display: inline-flex;
+  flex: 0 0 36px;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 0 0 auto;
+  border: 0;
+  border-radius: 5px;
+  background: #355f7c;
+  color: #fff;
+  text-decoration: none;
+}
+.customer-onboarding-shell .customer-onboarding-step-back:hover {
+  background: #294f69;
+}
+.customer-onboarding-shell .loan-form-section {
+  padding-top: 0;
+}
+.customer-onboarding-shell .loan-form-section h2 {
+  margin: 0 0 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e3ebf0;
+  color: #24465b;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.customer-onboarding-shell .field-grid {
+  row-gap: 16px;
+  column-gap: 20px;
+}
+.customer-onboarding-shell .field-grid.three-col {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.customer-onboarding-shell .field-grid.name-four-col,
+.customer-onboarding-shell .field-grid.customer-title-row,
+.customer-onboarding-shell .field-grid.customer-identity-row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.customer-onboarding-shell .field-grid > .personal-dob-field {
+  grid-column: span 1;
+}
+.customer-onboarding-shell .loan-field {
+  color: #294b61;
+  font-size: 11px;
+  font-weight: 600;
+}
+.customer-onboarding-shell .field-grid > .loan-field {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
+  min-width: 0;
+}
+.customer-onboarding-shell .field-grid > .loan-field > span:first-child {
+  align-self: center;
+  line-height: 1.3;
+}
+.customer-onboarding-shell .field-grid > .loan-field > .field-error {
+  grid-column: 2;
+}
+.customer-onboarding-shell .loan-field input,
+.customer-onboarding-shell .loan-field select,
+.customer-onboarding-shell .loan-field .lead-date-picker-trigger {
+  height: 40px;
+  min-height: 40px;
+  border-color: #cbd9df;
+  border-radius: 6px;
+  background-color: #fff;
+  font-size: 12px;
+}
+.customer-onboarding-shell .field-grid > .loan-field .lead-calendar-picker .lead-date-picker-trigger {
+  height: 40px;
+  min-height: 40px;
+  border-color: #cbd9df;
+  border-radius: 6px;
+  background-color: #fff;
+  font-size: 12px;
+}
+.customer-onboarding-shell .loan-field input:focus,
+.customer-onboarding-shell .loan-field select:focus,
+.customer-onboarding-shell .loan-field textarea:focus,
+.customer-onboarding-shell .loan-field .lead-date-picker-trigger:focus {
+  border-color: #16877b;
+  box-shadow: 0 0 0 3px rgba(22, 135, 123, 0.12);
+}
+.customer-onboarding-shell .loan-form-actions {
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  border-top: 1px solid #d6e2e8;
+}
+.customer-onboarding-shell .loan-form-actions.first-step {
+  justify-content: flex-end;
+}
+.customer-onboarding-shell .loan-form-actions .loan-back-button,
+.customer-onboarding-shell .loan-form-actions .loan-continue-button {
+  min-width: 74px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 5px;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .customer-onboarding-shell > .loan-application-card {
+    padding: 8px 12px 14px;
+  }
+  .customer-onboarding-shell .field-grid > .loan-field {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+}
+@media (max-width: 920px) {
+  .customer-onboarding-shell .field-grid.three-col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .customer-onboarding-shell .field-grid.name-four-col,
+  .customer-onboarding-shell .field-grid.customer-title-row,
+  .customer-onboarding-shell .field-grid.customer-identity-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .customer-onboarding-shell .field-grid.three-col {
+    grid-template-columns: 1fr;
+  }
+  .customer-onboarding-shell .field-grid.name-four-col,
+  .customer-onboarding-shell .field-grid.customer-title-row,
+  .customer-onboarding-shell .field-grid.customer-identity-row {
+    grid-template-columns: 1fr;
+  }
+  .customer-onboarding-shell .field-grid > .loan-field {
+    grid-template-columns: 82px minmax(0, 1fr);
+  }
+}
 .loan-inline-button:focus-visible,
 .loan-back-button:focus-visible,
 .loan-continue-button:focus-visible {
@@ -4468,17 +4681,17 @@ td strong {
 }
 .customer-onboarding-shell .loan-form-actions .loan-back-button {
   box-sizing: border-box;
-  height: 36px;
-  min-width: 112px;
+  height: 38px;
+  min-width: 104px;
   width: auto;
   padding: 0 14px;
   gap: 6px;
-  border-radius: 7px;
-  font-size: 13px;
+  border-radius: 6px;
+  font-size: 12px;
 }
 @media (max-width: 920px) {
   .customer-onboarding-shell .loan-form-actions .loan-back-button {
-    width: 100%;
+    width: auto;
   }
 }
 .customer-onboarding-shell .loan-history-table-wrap .loan-data-table td input,

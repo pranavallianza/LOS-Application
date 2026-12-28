@@ -2372,21 +2372,7 @@ export default function LoanApplicationPage() {
           width: "100%",
         }}
       >
-        <div className="loan-onboarding-heading" style={{ marginTop: '-15px', marginBottom: '26px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'baseline', gap: '18px' }}>
-            <h1 style={{ margin: 10, color: '#23474C', font: '700 23px Manrope' }}>{isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}</h1>
-            {isEditMode && <p className="customer-edit-id" style={{ margin: 0, color: '#4f686c', font: '500 15px Manrope' }}>Customer ID: {customerId}</p>}
-          </div>
-          <Link href="/customer_management" className="loan-back-button" style={{ height: '32px', minWidth: 'auto', padding: '0 10px', gap: '5px', fontSize: '13px', background: '#368262', borderColor: '#368262', color: '#fff', textDecoration: 'none' }}>
-            <ArrowLeft size={14} />
-            Back
-          </Link>
-        </div>
         <div className="loan-application-card" style={{
-          paddingLeft: "60px",
-          paddingRight: "60px",
-          paddingTop: "40px",
-          paddingBottom: "40px",
           boxSizing: "border-box",
         }}>
           <nav className="loan-stepper customer-onboarding-stepper" aria-label="Customer onboarding steps">
@@ -2414,6 +2400,14 @@ export default function LoanApplicationPage() {
                 </button>
               );
             })}
+            <Link
+              href="/customer_management"
+              className="customer-onboarding-step-back"
+              aria-label="Back to customer management"
+              title="Back to customer management"
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+            </Link>
           </nav>
 
           {submissionSuccess && (
@@ -3808,9 +3802,9 @@ export default function LoanApplicationPage() {
               className="loan-continue-button"
               onClick={goNext}
               disabled={isSaving}
-              style={{ height: '36px', minWidth: '112px', width: 'auto', padding: '0 14px', gap: '6px', borderRadius: '7px', fontSize: '13px', background: '#368262', borderColor: '#368262' }}
+              style={{ height: '36px', minWidth: '74px', width: 'auto', padding: '0 12px', gap: '6px', borderRadius: '5px', fontSize: '12px', background: '#147d80', borderColor: '#147d80' }}
             >
-              {isSaving ? 'Saving...' : isLastStep ? 'Save and Finish' : 'Save and Continue'}
+              {isSaving ? 'Saving...' : isLastStep ? 'Save and Finish' : 'Next'}
               <ArrowRight size={14} />
             </button>
           </div>
