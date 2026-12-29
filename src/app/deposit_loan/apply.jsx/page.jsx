@@ -2,115 +2,79 @@
 
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronLeft, ChevronRight } from 'lucide-react';
 import AppShell from '../../../components/AppShell';
 import {
   createDepositLoanApplication,
   getDepositLoanApplications,
   updateDepositLoanApplication,
 } from '../../../services/deposit_loan';
-import '../deposit-loan.css';
+import './deposit-loan-apply.css';
 
-const tabs = ['Account Info', 'Nomination', 'Security Details', 'Limit', 'Repayment', 'Basic Details', 'Disbursement Details'];
+const tabs = [
+  'Account Info',
+  'Nomination',
+  'Security Details',
+  'Limit',
+  'Repayment',
+  'Basic Details',
+  'Disbursement Details',
+];
+
+const BRANCH_OPTIONS = ['BR-001', '001 - Head Office', '002 - Main Branch'];
+const PRODUCT_OPTIONS = ['FD01', 'Deposit Loan'];
+const TITLE_OPTIONS = ['Mr', 'Mrs', 'Ms', 'Dr', 'M/s', 'Single'];
+const MODE_OF_OP_OPTIONS = ['Single', 'Jointly', 'Either or Survivor', 'Anyone or Survivor'];
+const FREEZE_TYPE_OPTIONS = ['None', 'Debit Freeze', 'Credit Freeze', 'Total Freeze'];
+const YES_NO_OPTIONS = ['Yes', 'No'];
+const FREQUENCY_OPTIONS = ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly'];
+const BASE_CCY_OPTIONS = ['INR'];
+const RELATION_OPTIONS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
+const SECURITY_TYPE_OPTIONS = ['Fixed Deposit', 'Recurring Deposit', 'Term Deposit', 'Other'];
+const SECURITY_STATUS_OPTIONS = ['Active', 'Pledged', 'Lien Marked', 'Released', 'Closed'];
+const MORATORIUM_FROM_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
+const ASSET_CLASS_OPTIONS = ['Standard', 'Sub-Standard', 'Doubtful', 'Loss'];
+const TERM_CODE_OPTIONS = ['12M'];
+const BORROWER_CAT_OPTIONS = ['Individual'];
+const WEAKER_CAT_OPTIONS = ['None'];
+const PRIORITY_CAT_OPTIONS = ['None'];
+const ADVANCE_TYPE_OPTIONS = ['Secured', 'Unsecured'];
+const ADVANCE_NATURE_OPTIONS = ['Fixed Deposit'];
+const INDUSTRY_TYPE_OPTIONS = ['Other'];
+const DISBURSEMENT_MODE_OPTIONS = ['NEFT', 'RTGS', 'IMPS', 'Cheque'];
+
 const nomineeColumns = [
-  { key: 'fullName', label: 'Full Name' },
-  { key: 'relation', label: 'Relation' },
-  { key: 'dateOfBirth', label: 'Date of Birth', type: 'date' },
-  { key: 'guardianName', label: 'Name of the Guardian (if nominee is minor)' },
-  { key: 'place', label: 'Place' },
-  { key: 'documents', label: 'Documents' },
-  { key: 'upload', label: 'Upload' },
-  { key: 'mobile', label: 'Mobile' },
-  { key: 'sharePercentage', label: '% of Share' },
+  { key: 'fullName', label: 'Full Name', type: 'text', minWidth: 135 },
+  { key: 'relation', label: 'Relation', type: 'select', options: RELATION_OPTIONS, placeholder: '-- Select --', minWidth: 96 },
+  { key: 'dateOfBirth', label: 'Date of Birth', type: 'date', minWidth: 120 },
+  { key: 'guardianName', label: 'Name of the Guardian (in case if Nominee is minor)', type: 'text', minWidth: 265 },
+  { key: 'place', label: 'Place', type: 'text', minWidth: 95 },
+  { key: 'documents', label: 'Documents', type: 'text', minWidth: 110 },
+  { key: 'upload', label: 'Upload', type: 'file', minWidth: 140 },
+  { key: 'mobile', label: 'Mobile', type: 'text', minWidth: 105 },
+  { key: 'sharePercentage', label: '% of Share', type: 'text', minWidth: 100 },
 ];
+
 const securityColumns = [
-  { key: 'securityType', label: 'Security Type' },
-  { key: 'securityDescription', label: 'Security Description' },
-  { key: 'accountNo', label: 'Account No' },
-  { key: 'depositDate', label: 'Deposit Date', type: 'date' },
-  { key: 'depositAmount', label: 'Deposit Amount' },
-  { key: 'interestRate', label: 'Int Rate' },
-  { key: 'maturityValue', label: 'Maturity Value' },
-  { key: 'maturityDate', label: 'Maturity Date', type: 'date' },
-  { key: 'margin', label: 'Margin' },
-  { key: 'sanctionedAmount', label: 'Sanctioned Amount' },
-  { key: 'status', label: 'Status' },
+  { key: 'securityType', label: 'Security Type', type: 'select', options: SECURITY_TYPE_OPTIONS, placeholder: '-- Select --', minWidth: 108 },
+  { key: 'securityDescription', label: 'Security Description', type: 'text', minWidth: 140 },
+  { key: 'accountNo', label: 'Account No', type: 'text', minWidth: 98 },
+  { key: 'depositDate', label: 'Deposit Date', type: 'date', minWidth: 116 },
+  { key: 'depositAmount', label: 'Deposit Amount', type: 'text', minWidth: 112 },
+  { key: 'interestRate', label: 'Int Rate', type: 'text', minWidth: 78 },
+  { key: 'maturityValue', label: 'Maturity Value', type: 'text', minWidth: 112 },
+  { key: 'maturityDate', label: 'Maturity Date', type: 'date', minWidth: 116 },
+  { key: 'margin', label: 'Margin', type: 'text', minWidth: 78 },
+  { key: 'sanctionedAmount', label: 'Sanctioned Amount', type: 'text', minWidth: 122 },
+  { key: 'status', label: 'Status', type: 'select', options: SECURITY_STATUS_OPTIONS, placeholder: '-- Select --', minWidth: 72 },
 ];
+
 const repaymentColumns = [
-  { key: 'loanAmount', label: 'Loan Amount' },
-  { key: 'instalmentStartDate', label: 'Instalment Start Date', type: 'date' },
-  { key: 'rateOfInterest', label: 'Rate of Interest' },
-  { key: 'instalmentFrequency', label: 'Instalment Frequency' },
-  { key: 'numberOfInstalments', label: 'No. of Instalments' },
-  { key: 'instalmentAmount', label: 'Instalment Amount' },
-];
-
-const text = (label, key, placeholder = '', wide = false) => ({ label, key, placeholder, wide });
-const select = (label, key, options = []) => ({ label, key, type: 'select', options });
-const date = (label, key) => ({ label, key, type: 'date' });
-
-const accountFields = [
-  text('Customer No', 'customerNo'), text('Account No', 'accountNo', 'New account: leave blank'),
-  select('Product Code', 'productCode', ['FD01', 'Deposit Loan']), text('Product Name', 'productName'),
-  select('Scheme Code', 'schemeCode', ['FD-SCH']), text('Scheme Name', 'schemeName'),
-  select('A/c Name', 'accountNameType', ['Single']), text('First Name', 'firstName'),
-  text('Middle Name', 'middleName'), text('Last Name', 'lastName'),
-  select('Alias Type', 'aliasType'), text('Alias Name', 'aliasName'),
-  text('Customer Type', 'customerType', 'Set by the system'),
-  select('Mode of Operation', 'modeOfOperation', ['Single']),
-  text('Account Type', 'accountType', 'Set by the system'),
-  select('Freeze Type', 'freezeType'), text('Freeze Reason', 'freezeReason'),
-  text('Account Status', 'accountStatus', 'Set by the system'), text('PAN No', 'panNo'),
-  select('Collect Charges', 'collectCharges', ['Yes', 'No']),
-  select('Statement Frequency', 'statementFrequency', ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly']),
-  select('Allow Sweep', 'allowSweep', ['Yes', 'No']), date('Next Printing Date', 'nextPrintingDate'),
-  select('Base CCY', 'baseCurrency', ['INR']), date('Last Transaction Date', 'lastTransactionDate'),
-  text('Relationship Manager Code', 'relationshipManagerCode'),
-  text('Relationship Manager Name', 'relationshipManagerName'),
-  select('HNI Indicator', 'hniIndicator', ['Yes', 'No']),
-];
-const limitFields = [
-  text('Name', 'name', '', true), text('Sanctioned Limit', 'sanctionedLimit'),
-  text('CIBIL Score', 'cibilScore'), date('Sanctioned Date', 'sanctionedDate'),
-  text('Sanctioning Authority', 'sanctioningAuthority'), text('Interest Rate %', 'interestRatePercent'),
-  text('Offset Rate %', 'offsetRatePercent'), text('Total Interest Rate %', 'totalInterestRatePercent'),
-  select('EMI Date Fixed', 'emiDateFixed', ['Yes', 'No']),
-  select('Bullet Payment', 'bulletPayment', ['Yes', 'No']),
-  select('EMI [Y/N]', 'emiApplicable', ['Yes', 'No']),
-  text('Instalment Amount', 'instalmentAmount'), text('Tenure (months)', 'tenureMonths'),
-  select('Moratorium [Y/N]', 'moratoriumApplicable', ['Yes', 'No']),
-  text('Moratorium Period (months)', 'moratoriumPeriodMonths'),
-  select('Moratorium from (month)', 'moratoriumFromMonth'),
-  text('Moratorium to (month)', 'moratoriumToMonth'),
-  select('Moratorium Principal', 'moratoriumPrincipal', ['Yes', 'No']),
-  select('Moratorium Interest', 'moratoriumInterest', ['Yes', 'No']),
-  date('Instalment Start Date', 'instalmentStartDate'), date('Instalment End Date', 'instalmentEndDate'),
-  date('Expiry Date', 'expiryDate'), select('Asset Classification', 'assetClassification', ['Standard']),
-  select('Rescheduled [Y/N]', 'rescheduled', ['Yes', 'No']),
-];
-const basicFields = [
-  text('Name', 'name', '', true), text('Sanctioned Limit', 'sanctionedLimit'),
-  select('Term Code', 'termCode', ['12M']),
-  select('Borrower Category', 'borrowerCategory', ['Individual']),
-  select('Weaker Section', 'weakerSection', ['Yes', 'No']),
-  select('Weaker Category', 'weakerCategory', ['None']),
-  select('Women Category', 'womenCategory', ['Yes', 'No']),
-  select('Priority Sector', 'prioritySector', ['Yes', 'No']),
-  select('Priority Category', 'priorityCategory', ['None']),
-  select('Priority Sub Category', 'prioritySubCategory', ['None']),
-  text('Purpose Code', 'purposeCode'), text('Purpose Sub Code', 'purposeSubCode'),
-  select('Type of Advance', 'typeOfAdvance', ['Secured', 'Unsecured']),
-  select('Nature of Advance', 'natureOfAdvance', ['Fixed Deposit']),
-  select('Industry Type', 'industryType', ['Other']),
-  select('NPA Frequency', 'npaFrequency', ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly']),
-  select('Industry Sub Type', 'industrySubType', ['Other']),
-  select('Secured', 'secured', ['Yes', 'No']),
-];
-const disbursementFields = [
-  text('Link Account ID', 'linkAccountId'),
-  select('Branch', 'branch', ['BR-001', '001 - Head Office', '002 - Main Branch']),
-  text('Sanction Amount', 'sanctionAmount'), date('Effective Date', 'effectiveDate'),
-  select('Disbursement Mode', 'disbursementMode', ['NEFT', 'RTGS', 'IMPS', 'Cheque']),
+  { key: 'loanAmount', label: 'Loan Amount', type: 'text', minWidth: 140 },
+  { key: 'instalmentStartDate', label: 'Instalment Start Date', type: 'date', minWidth: 130 },
+  { key: 'rateOfInterest', label: 'Rate of Interest', type: 'text', minWidth: 140 },
+  { key: 'instalmentFrequency', label: 'Instalment Frequency', type: 'select', options: FREQUENCY_OPTIONS, placeholder: '-- Select --', minWidth: 130 },
+  { key: 'numberOfInstalments', label: 'No. of Instalments', type: 'text', minWidth: 140 },
+  { key: 'instalmentAmount', label: 'Instalment Amount', type: 'text', minWidth: 140 },
 ];
 
 const nameFieldKeys = new Set([
@@ -172,9 +136,9 @@ const emptyForm = {
   nomination: { effectiveDate: '', customerNo: '', name: '', nominees: [] },
   securityDetails: { securityId: '', accountId: '', effectiveDate: '', securities: [] },
   limit: {
-    name: '', sanctionedLimit: '', cibilScore: '', sanctionedDate: '',
+    name: '', sanctionedLimit: '', cibilScore: '', effectiveDate: '', sanctionedDate: '',
     sanctioningAuthority: '', interestRatePercent: '', offsetRatePercent: '',
-    totalInterestRatePercent: '', emiDateFixed: '', bulletPayment: '',
+    totalInterestRatePercent: '0', emiDateFixed: '', bulletPayment: '',
     emiApplicable: '', instalmentAmount: '', tenureMonths: '',
     moratoriumApplicable: '', moratoriumPeriodMonths: '', moratoriumFromMonth: '',
     moratoriumToMonth: '', moratoriumPrincipal: '', moratoriumInterest: '',
@@ -183,7 +147,7 @@ const emptyForm = {
   },
   repayment: { loanAmount: '', effectiveDate: '', repayments: [] },
   basicDetails: {
-    name: '', sanctionedLimit: '', termCode: '', borrowerCategory: '',
+    name: '', sanctionedLimit: '', effectiveDate: '', termCode: '', borrowerCategory: '',
     weakerSection: '', weakerCategory: '', womenCategory: '', prioritySector: '',
     priorityCategory: '', prioritySubCategory: '', purposeCode: '',
     purposeSubCode: '', typeOfAdvance: '', natureOfAdvance: '', industryType: '',
@@ -231,7 +195,11 @@ function normalizeForm(result) {
       ...securityDetails,
       securities: normalizeRows(securityDetails.securities, securityColumns),
     },
-    limit: { ...emptyForm.limit, ...limit },
+    limit: {
+      ...emptyForm.limit,
+      ...limit,
+      totalInterestRatePercent: limit.totalInterestRatePercent ?? '0',
+    },
     repayment: {
       ...emptyForm.repayment,
       ...repayment,
@@ -286,60 +254,99 @@ function buildPayload(form) {
   };
 }
 
-function Field({ field, value, onChange, readOnly }) {
-  const id = `deposit-${field.key}`;
+function TextInput({
+  id,
+  name,
+  value,
+  onChange,
+  placeholder = '',
+  className = '',
+  readOnly = false,
+  isSystem = false,
+  errorKey,
+}) {
   const [validationError, setValidationError] = useState('');
-  const handleChange = (newValue) => {
-    const error = getValidationError(field.key, newValue);
+  const handleChange = (event) => {
+    const nextValue = event.target.value;
+    const error = errorKey ? getValidationError(errorKey, nextValue) : '';
     setValidationError(error);
-    if (!error) onChange(newValue);
+    if (!error) onChange(nextValue);
   };
-  const commonProps = {
-    id,
-    value: value ?? '',
-    onChange: (event) => handleChange(event.target.value),
-    disabled: readOnly,
-    'aria-invalid': validationError ? 'true' : undefined,
-  };
+
   return (
-    <label className={`dl-field${field.wide ? ' dl-wide' : ''}`} htmlFor={id}>
-      <span>{field.label}</span>
-      {field.type === 'select' ? (
-        <select {...commonProps}>
-          <option value="">-- Select --</option>
-          {field.options.map((item) => <option key={item} value={item}>{item}</option>)}
-        </select>
-      ) : (
-        <input
-          {...commonProps}
-          type={field.type === 'date' ? 'date' : 'text'}
-          placeholder={field.placeholder || (field.type === 'date' ? 'DD/MM/YYYY' : '')}
-          readOnly={readOnly}
-        />
-      )}
-      {validationError && <span className="dl-validation-message" role="alert">{validationError}</span>}
-    </label>
+    <span className="dl-cbs-control-wrap">
+      <input
+        id={id}
+        name={name}
+        type="text"
+        className={`dl-cbs-input${isSystem ? ' is-system' : ''}${className ? ` ${className}` : ''}`}
+        value={value ?? ''}
+        onChange={handleChange}
+        placeholder={placeholder}
+        readOnly={readOnly}
+        disabled={readOnly}
+        aria-invalid={validationError ? 'true' : undefined}
+      />
+      {validationError && <span className="dl-cbs-error" role="alert">{validationError}</span>}
+    </span>
   );
 }
 
-function Grid({ fields, values, onChange, readOnly, className = '' }) {
+function DateInput({ id, name, value, onChange, className = '', readOnly = false }) {
   return (
-    <div className={`dl-grid ${className}`.trim()}>
-      {fields.map((field) => (
-        <Field
-          key={field.key}
-          field={field}
-          value={values[field.key]}
-          onChange={(value) => onChange(field.key, value)}
-          readOnly={readOnly}
-        />
+    <input
+      id={id}
+      name={name}
+      type="date"
+      className={`dl-cbs-input${className ? ` ${className}` : ''}`}
+      value={value ?? ''}
+      onChange={(event) => onChange(event.target.value)}
+      placeholder="DD/MM/YYYY"
+      readOnly={readOnly}
+      disabled={readOnly}
+    />
+  );
+}
+
+function SelectInput({
+  id,
+  name,
+  value,
+  onChange,
+  options = [],
+  placeholder = '-- Select --',
+  className = '',
+  readOnly = false,
+}) {
+  return (
+    <select
+      id={id}
+      name={name}
+      className={`dl-cbs-select${className ? ` ${className}` : ''}`}
+      value={value ?? ''}
+      onChange={(event) => onChange(event.target.value)}
+      disabled={readOnly}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((item) => (
+        <option key={item} value={item}>{item}</option>
       ))}
-    </div>
+    </select>
   );
 }
 
-function DataTable({ columns, rows, onChange, addLabel, readOnly }) {
+function FormTable({
+  tableClassName,
+  columns,
+  rows,
+  onChange,
+  readOnly,
+  showSr = true,
+  addLabel,
+  removeLabel,
+}) {
   const [validationErrors, setValidationErrors] = useState({});
+
   const updateRow = (rowIndex, key, value) => {
     const errorKey = `${rowIndex}:${key}`;
     const error = getValidationError(key, value);
@@ -350,43 +357,101 @@ function DataTable({ columns, rows, onChange, addLabel, readOnly }) {
       return next;
     });
     if (!error) {
-      onChange(rows.map((row, index) => index === rowIndex ? { ...row, [key]: value } : row));
+      onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [key]: value } : row)));
     }
   };
-  const add = () => onChange([...rows, createEmptyRow(columns)]);
-  const remove = () => onChange(rows.length > 1 ? rows.slice(0, -1) : rows);
+
+  const addRow = () => onChange([...rows, createEmptyRow(columns)]);
+  const removeLastRow = () => onChange(rows.length > 1 ? rows.slice(0, -1) : rows);
 
   return (
-    <section className="dl-table-wrap">
+    <div>
       {!readOnly && (
-        <div className="dl-table-actions">
-          <button type="button" className="dl-button dl-secondary" onClick={add}>+ {addLabel}</button>
-          <button type="button" className="dl-button dl-secondary" onClick={remove}>Remove last row</button>
+        <div className="dl-cbs-table-actions">
+          <button type="button" className="dl-cbs-btn-light" onClick={addRow}>
+            {addLabel}
+          </button>
+          {removeLabel && (
+            <button type="button" className="dl-cbs-btn-light" onClick={removeLastRow}>
+              {removeLabel}
+            </button>
+          )}
         </div>
       )}
-      <div className="dl-overflow">
-        <table className="dl-table">
-          <thead><tr><th>Sr</th>{columns.map(({ label, key }) => <th key={key}>{label}</th>)}</tr></thead>
+      <div className="dl-cbs-table-wrap">
+        <table className={`dl-cbs-table ${tableClassName}`}>
+          <thead>
+            <tr>
+              {showSr && <th>Sr</th>}
+              {columns.map(({ key, label, minWidth }) => (
+                <th key={key} style={minWidth ? { minWidth } : undefined}>{label}</th>
+              ))}
+            </tr>
+          </thead>
           <tbody>
             {rows.map((row, rowIndex) => (
               <tr key={rowIndex}>
-                <td>{rowIndex + 1}</td>
-                {columns.map(({ key, label, type }) => (
-                  <td key={key}>
-                    {type === 'date' ? (
-                      <input aria-label={label} type="date" value={row[key] ?? ''} onChange={(event) => updateRow(rowIndex, key, event.target.value)} readOnly={readOnly} />
-                    ) : (
-                      <input aria-label={label} type="text" value={row[key] ?? ''} onChange={(event) => updateRow(rowIndex, key, event.target.value)} readOnly={readOnly} aria-invalid={validationErrors[`${rowIndex}:${key}`] ? 'true' : undefined} />
-                    )}
-                    {validationErrors[`${rowIndex}:${key}`] && <span className="dl-validation-message" role="alert">{validationErrors[`${rowIndex}:${key}`]}</span>}
-                  </td>
-                ))}
+                {showSr && <td className="dl-cbs-sr">{rowIndex + 1}</td>}
+                {columns.map(({ key, label, type, options, placeholder }) => {
+                  const err = validationErrors[`${rowIndex}:${key}`];
+                  return (
+                    <td key={key}>
+                      {type === 'select' ? (
+                        <select
+                          aria-label={label}
+                          className="dl-cbs-select"
+                          value={row[key] ?? ''}
+                          onChange={(event) => updateRow(rowIndex, key, event.target.value)}
+                          disabled={readOnly}
+                        >
+                          <option value="">{placeholder || '-- Select --'}</option>
+                          {options.map((opt) => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : type === 'date' ? (
+                        <input
+                          aria-label={label}
+                          type="date"
+                          className="dl-cbs-input"
+                          value={row[key] ?? ''}
+                          onChange={(event) => updateRow(rowIndex, key, event.target.value)}
+                          placeholder="DD/MM/YYYY"
+                          readOnly={readOnly}
+                          disabled={readOnly}
+                        />
+                      ) : type === 'file' ? (
+                        <input
+                          aria-label={label}
+                          type="file"
+                          disabled={readOnly}
+                          onChange={(event) => {
+                            const fileName = event.target.files?.[0]?.name ?? '';
+                            updateRow(rowIndex, key, fileName);
+                          }}
+                        />
+                      ) : (
+                        <input
+                          aria-label={label}
+                          type="text"
+                          className="dl-cbs-input"
+                          value={row[key] ?? ''}
+                          onChange={(event) => updateRow(rowIndex, key, event.target.value)}
+                          readOnly={readOnly}
+                          disabled={readOnly}
+                          aria-invalid={err ? 'true' : undefined}
+                        />
+                      )}
+                      {err && <span className="dl-cbs-error" role="alert">{err}</span>}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -398,6 +463,7 @@ function DepositLoanApplicationContent() {
   const isView = mode === 'view';
   const isEdit = mode === 'edit';
   const readOnly = isView;
+
   const [form, setForm] = useState(() => normalizeForm(emptyForm));
   const [activeTab, setActiveTab] = useState(tabs[0]);
   const [loaded, setLoaded] = useState(!applicationId);
@@ -429,7 +495,9 @@ function DepositLoanApplicationContent() {
         if (!record) throw new Error('The requested deposit loan application could not be found.');
         if (!cancelled) setForm(normalizeForm(record));
       } catch (error) {
-        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'The deposit loan application could not be loaded.');
+        if (!cancelled) {
+          setLoadError(error instanceof Error ? error.message : 'The deposit loan application could not be loaded.');
+        }
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -446,16 +514,8 @@ function DepositLoanApplicationContent() {
     }));
   };
 
-  const updateCommon = (key, value) => {
-    setForm((current) => ({
-      ...current,
-      accountInfo: { ...current.accountInfo, [key === 'branch' ? 'branch' : 'accountOpeningDate']: value },
-      nomination: { ...current.nomination, effectiveDate: key === 'effectiveDate' ? value : current.nomination.effectiveDate },
-      securityDetails: { ...current.securityDetails, effectiveDate: key === 'effectiveDate' ? value : current.securityDetails.effectiveDate },
-      limit: { ...current.limit, sanctionedDate: key === 'effectiveDate' ? value : current.limit.sanctionedDate },
-      repayment: { ...current.repayment, effectiveDate: key === 'effectiveDate' ? value : current.repayment.effectiveDate },
-      disbursementDetails: { ...current.disbursementDetails, effectiveDate: key === 'effectiveDate' ? value : current.disbursementDetails.effectiveDate },
-    }));
+  const updateBranch = (value) => {
+    updateSection('accountInfo', 'branch', value);
   };
 
   const submit = async () => {
@@ -476,61 +536,725 @@ function DepositLoanApplicationContent() {
     }
   };
 
-  const activeIndex = tabs.indexOf(activeTab);
-  const isLastTab = activeIndex === tabs.length - 1;
-  const previous = () => setActiveTab(tabs[Math.max(0, activeIndex - 1)]);
-  const next = () => setActiveTab(tabs[Math.min(tabs.length - 1, activeIndex + 1)]);
+  const pageTitle = isView
+    ? 'Deposit Loan Account Creation'
+    : isEdit
+      ? 'Deposit Loan Account Creation'
+      : 'Deposit Loan Account Creation';
 
   if (!loaded) {
-    return <AppShell title="Deposit Loan Application"><main className="deposit-loan-page dl-application"><p>Loading application details...</p></main></AppShell>;
-  }
-  if (loadError) {
-    return <AppShell title="Deposit Loan Application"><main className="deposit-loan-page dl-application"><p role="alert">{loadError}</p><button className="dl-button dl-secondary" type="button" onClick={() => router.push('/deposit_loan')}>Back to Deposit Loan Customers</button></main></AppShell>;
+    return (
+      <AppShell title={pageTitle}>
+        <main className="dl-cbs-page">
+          <div className="dl-cbs-titlebar"><h1>{pageTitle}</h1></div>
+          <div className="dl-cbs-body"><p className="dl-cbs-status-msg">Loading application details...</p></div>
+        </main>
+      </AppShell>
+    );
   }
 
-  const common = (
-    <div className="dl-common">
-      <Field field={select('Branch', 'branch', ['BR-001', '001 - Head Office', '002 - Main Branch'])} value={form.accountInfo.branch} onChange={(value) => updateCommon('branch', value)} readOnly={readOnly} />
-      <Field field={date('Effective Date', 'effectiveDate')} value={form.accountInfo.accountOpeningDate} onChange={(value) => updateCommon('effectiveDate', value)} readOnly={readOnly} />
+  if (loadError) {
+    return (
+      <AppShell title={pageTitle}>
+        <main className="dl-cbs-page">
+          <div className="dl-cbs-titlebar"><h1>{pageTitle}</h1></div>
+          <div className="dl-cbs-body">
+            <p className="dl-cbs-alert" role="alert">{loadError}</p>
+            <button type="button" className="dl-cbs-btn-cancel" onClick={() => router.push('/deposit_loan')}>
+              Back to Deposit Loan Customers
+            </button>
+          </div>
+        </main>
+      </AppShell>
+    );
+  }
+
+  const acc = form.accountInfo;
+  const nom = form.nomination;
+  const sec = form.securityDetails;
+  const lim = form.limit;
+  const rep = form.repayment;
+  const bas = form.basicDetails;
+  const dis = form.disbursementDetails;
+
+  const renderBranchField = (idPrefix) => (
+    <div className="dl-cbs-field">
+      <label className="dl-cbs-label dl-cbs-label-right" htmlFor={`${idPrefix}-branch`}>Branch</label>
+      <SelectInput
+        id={`${idPrefix}-branch`}
+        value={acc.branch}
+        onChange={updateBranch}
+        options={BRANCH_OPTIONS}
+        className="dl-w-std"
+        readOnly={readOnly}
+      />
+    </div>
+  );
+
+  const renderEffectiveDateField = (section, idPrefix, labelText = 'Effective Date') => (
+    <div className="dl-cbs-field">
+      <label className="dl-cbs-label dl-cbs-label-right" htmlFor={`${idPrefix}-effective-date`}>{labelText}</label>
+      <DateInput
+        id={`${idPrefix}-effective-date`}
+        value={form[section].effectiveDate}
+        onChange={(value) => updateSection(section, 'effectiveDate', value)}
+        className="dl-w-date"
+        readOnly={readOnly}
+      />
     </div>
   );
 
   return (
-    <AppShell title={isView ? 'View Deposit Loan Application' : isEdit ? 'Edit Deposit Loan Application' : 'Deposit Loan Account Creation'}>
-      <main className="deposit-loan-page dl-application">
-        <nav className="dl-tabs" aria-label="Account sections">
-          {tabs.map((tab) => <button type="button" key={tab} className={tab === activeTab ? 'active' : ''} onClick={() => setActiveTab(tab)}>{tab}</button>)}
-          <button
-            type="button"
-            className="dl-tab-back"
-            onClick={() => router.push('/deposit_loan')}
-            aria-label="Back to Deposit Loan Customers"
-            title="Back to Deposit Loan Customers"
-          >
-            <ArrowLeft size={16} aria-hidden="true" />
-          </button>
-        </nav>
-        <section className="dl-panel">
-          <div className="dl-panel-heading"><div><h2>{activeTab}</h2><p>Enter the details for this section.</p></div>{common}</div>
-          {activeTab === 'Account Info' && <><Grid fields={accountFields} values={form.accountInfo} onChange={(key, value) => updateSection('accountInfo', key, value)} readOnly={readOnly} /><p className="dl-note">Product availability and account defaults are configured by your administrator.</p></>}
-          {activeTab === 'Nomination' && <><Grid fields={[text('Customer No', 'customerNo'), text('Name', 'name', '', true)]} values={form.nomination} onChange={(key, value) => updateSection('nomination', key, value)} readOnly={readOnly} /><DataTable columns={nomineeColumns} rows={form.nomination.nominees} onChange={(rows) => updateSection('nomination', 'nominees', rows)} addLabel="Add Nominee Details" readOnly={readOnly} /></>}
-          {activeTab === 'Security Details' && <><Grid fields={[text('Security ID', 'securityId'), text('Account ID', 'accountId')]} values={form.securityDetails} onChange={(key, value) => updateSection('securityDetails', key, value)} readOnly={readOnly} /><DataTable columns={securityColumns} rows={form.securityDetails.securities} onChange={(rows) => updateSection('securityDetails', 'securities', rows)} addLabel="Add Security Details" readOnly={readOnly} /></>}
-          {activeTab === 'Limit' && <Grid fields={limitFields} values={form.limit} onChange={(key, value) => updateSection('limit', key, value)} readOnly={readOnly} className="dl-limit-grid" />}
-          {activeTab === 'Repayment' && <><Grid fields={[text('Loan Amount', 'loanAmount')]} values={form.repayment} onChange={(key, value) => updateSection('repayment', key, value)} readOnly={readOnly} /><DataTable columns={repaymentColumns} rows={form.repayment.repayments} onChange={(rows) => updateSection('repayment', 'repayments', rows)} addLabel="Add instalment" readOnly={readOnly} /></>}
-          {activeTab === 'Basic Details' && <Grid fields={basicFields} values={form.basicDetails} onChange={(key, value) => updateSection('basicDetails', key, value)} readOnly={readOnly} className="dl-basic-grid" />}
-          {activeTab === 'Disbursement Details' && <Grid fields={disbursementFields} values={form.disbursementDetails} onChange={(key, value) => updateSection('disbursementDetails', key, value)} readOnly={readOnly} />}
-        </section>
-        {saveError && <p className="dl-note" role="alert">{saveError}</p>}
-        <footer className="dl-footer">
-          {activeIndex > 0 && <button className="dl-button dl-secondary" type="button" onClick={previous}><ChevronLeft size={15} aria-hidden="true" /> Previous</button>}
-          {isView ? (
-            <button className="dl-button dl-primary" type="button" onClick={next} disabled={isLastTab}>Next <ChevronRight size={15} aria-hidden="true" /></button>
-          ) : (
-            isLastTab
-              ? <button className="dl-button dl-primary" type="button" onClick={submit} disabled={saving}>{saving ? 'Submitting...' : 'Submit'}</button>
-              : <button className="dl-button dl-primary" type="button" onClick={next}>Next <ChevronRight size={15} aria-hidden="true" /></button>
+    <AppShell title={pageTitle}>
+      <main className="dl-cbs-page">
+        <div className="dl-cbs-titlebar">
+          <h1>Deposit Loan Account Creation</h1>
+        </div>
+
+        <div className="dl-cbs-body">
+          <nav className="dl-cbs-tabs" aria-label="Account sections">
+            {tabs.map((tab) => (
+              <button
+                type="button"
+                key={tab}
+                className={`dl-cbs-tab${tab === activeTab ? ' active' : ''}`}
+                onClick={() => setActiveTab(tab)}
+              >
+                {tab}
+              </button>
+            ))}
+          </nav>
+
+          <section className="dl-cbs-panel">
+            <div className="dl-cbs-panel-content">
+              {/* TAB 1: Account Info */}
+              {activeTab === 'Account Info' && (
+                <div className="dl-cbs-form-area dl-cbs-account-layout">
+                  <div className="dl-cbs-account-left">
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-customer-no">Customer No</label>
+                      <TextInput id="acc-customer-no" value={acc.customerNo} onChange={(v) => updateSection('accountInfo', 'customerNo', v)} className="dl-w-cust" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-account-no">Account No</label>
+                      <TextInput id="acc-account-no" value={acc.accountNo} onChange={(v) => updateSection('accountInfo', 'accountNo', v)} placeholder="New account: leave blank" className="dl-w-acct" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-product-row">
+                      <div className="dl-cbs-product-left">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-product-code">Product Code</label>
+                        <SelectInput id="acc-product-code" value={acc.productCode} onChange={(v) => updateSection('accountInfo', 'productCode', v)} options={PRODUCT_OPTIONS} className="dl-cbs-product-code-select" readOnly={readOnly} />
+                        <input
+                          id="acc-product-name"
+                          aria-label="Product Name"
+                          type="text"
+                          className="dl-cbs-input dl-cbs-product-name-input"
+                          value={acc.productName ?? ''}
+                          onChange={(e) => updateSection('accountInfo', 'productName', e.target.value)}
+                          placeholder="Product Name"
+                          readOnly={readOnly}
+                          disabled={readOnly}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-field" style={{ marginTop: 4 }}>
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-name-type">A/c Name</label>
+                      <div className="dl-cbs-name-group">
+                        <SelectInput id="acc-name-type" value={acc.accountNameType} onChange={(v) => updateSection('accountInfo', 'accountNameType', v)} options={TITLE_OPTIONS} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
+                        <TextInput id="acc-first-name" errorKey="firstName" value={acc.firstName} onChange={(v) => updateSection('accountInfo', 'firstName', v)} placeholder="First Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                        <TextInput id="acc-middle-name" errorKey="middleName" value={acc.middleName} onChange={(v) => updateSection('accountInfo', 'middleName', v)} placeholder="Middle Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                        <TextInput id="acc-last-name" errorKey="lastName" value={acc.lastName} onChange={(v) => updateSection('accountInfo', 'lastName', v)} placeholder="Last Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-alias-type">Alias Name</label>
+                      <div className="dl-cbs-alias-group">
+                        <SelectInput id="acc-alias-type" value={acc.aliasType} onChange={(v) => updateSection('accountInfo', 'aliasType', v)} options={TITLE_OPTIONS} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
+                        <TextInput id="acc-alias-name" errorKey="aliasName" value={acc.aliasName} onChange={(v) => updateSection('accountInfo', 'aliasName', v)} placeholder="Alias Name" className="dl-cbs-alias-input" readOnly={readOnly} />
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-account-pair">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="acc-customer-type">Customer Type</label>
+                        <TextInput id="acc-customer-type" value={acc.customerType} onChange={(v) => updateSection('accountInfo', 'customerType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-mode-of-op">Mode of Operation</label>
+                        <SelectInput id="acc-mode-of-op" value={acc.modeOfOperation} onChange={(v) => updateSection('accountInfo', 'modeOfOperation', v)} options={MODE_OF_OP_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-account-pair">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="acc-freeze-type">Freeze Type</label>
+                        <SelectInput id="acc-freeze-type" value={acc.freezeType} onChange={(v) => updateSection('accountInfo', 'freezeType', v)} options={FREEZE_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-freeze-reason">Freeze Reason</label>
+                        <TextInput id="acc-freeze-reason" value={acc.freezeReason} onChange={(v) => updateSection('accountInfo', 'freezeReason', v)} className="dl-w-reason" readOnly={readOnly} />
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-collect-charges">Collect Charges</label>
+                      <SelectInput id="acc-collect-charges" value={acc.collectCharges} onChange={(v) => updateSection('accountInfo', 'collectCharges', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-allow-sweep">Allow Sweep</label>
+                      <SelectInput id="acc-allow-sweep" value={acc.allowSweep} onChange={(v) => updateSection('accountInfo', 'allowSweep', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-base-ccy">Base CCY</label>
+                      <SelectInput id="acc-base-ccy" value={acc.baseCurrency} onChange={(v) => updateSection('accountInfo', 'baseCurrency', v)} options={BASE_CCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-rm-code">Relationship Manager</label>
+                      <div className="dl-cbs-rm-group">
+                        <TextInput id="acc-rm-code" value={acc.relationshipManagerCode} onChange={(v) => updateSection('accountInfo', 'relationshipManagerCode', v)} placeholder="Code" className="dl-cbs-rm-code" readOnly={readOnly} />
+                        <TextInput id="acc-rm-name" errorKey="relationshipManagerName" value={acc.relationshipManagerName} onChange={(v) => updateSection('accountInfo', 'relationshipManagerName', v)} placeholder="Relationship Manager Name" className="dl-cbs-rm-name" readOnly={readOnly} />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="dl-cbs-account-right">
+                    {renderBranchField('acc')}
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-opening-date">A/c Opening Date</label>
+                      <DateInput id="acc-opening-date" value={acc.accountOpeningDate} onChange={(v) => updateSection('accountInfo', 'accountOpeningDate', v)} className="dl-w-date" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-account-type">Account Type</label>
+                      <TextInput id="acc-account-type" value={acc.accountType} onChange={(v) => updateSection('accountInfo', 'accountType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-account-status">Account Status</label>
+                      <TextInput id="acc-account-status" value={acc.accountStatus} onChange={(v) => updateSection('accountInfo', 'accountStatus', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-pan-no">PAN No</label>
+                      <TextInput id="acc-pan-no" value={acc.panNo} onChange={(v) => updateSection('accountInfo', 'panNo', v)} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-statement-freq">Statement frequency</label>
+                      <SelectInput id="acc-statement-freq" value={acc.statementFrequency} onChange={(v) => updateSection('accountInfo', 'statementFrequency', v)} options={FREQUENCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-next-print-date">Next Printing Date</label>
+                      <DateInput id="acc-next-print-date" value={acc.nextPrintingDate} onChange={(v) => updateSection('accountInfo', 'nextPrintingDate', v)} className="dl-w-date" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-last-txn-date">Last Transaction Date</label>
+                      <DateInput id="acc-last-txn-date" value={acc.lastTransactionDate} onChange={(v) => updateSection('accountInfo', 'lastTransactionDate', v)} className="dl-w-date" readOnly={readOnly} />
+                    </div>
+
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-hni-indicator">HNI Indicator</label>
+                      <SelectInput id="acc-hni-indicator" value={acc.hniIndicator} onChange={(v) => updateSection('accountInfo', 'hniIndicator', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 2: Nomination */}
+              {activeTab === 'Nomination' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="nom-customer-no">Customer No</label>
+                        <TextInput id="nom-customer-no" value={nom.customerNo} onChange={(v) => updateSection('nomination', 'customerNo', v)} className="dl-w-cust" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('nom')}
+                    </div>
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field" style={{ flex: '1 1 auto' }}>
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="nom-name">Name</label>
+                        <TextInput id="nom-name" errorKey="name" value={nom.name} onChange={(v) => updateSection('nomination', 'name', v)} className="dl-w-wide-nom" readOnly={readOnly} />
+                      </div>
+                      {renderEffectiveDateField('nomination', 'nom')}
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <FormTable
+                    tableClassName="dl-cbs-nom-table"
+                    columns={nomineeColumns}
+                    rows={nom.nominees}
+                    onChange={(rows) => updateSection('nomination', 'nominees', rows)}
+                    readOnly={readOnly}
+                    showSr
+                    addLabel="Add Nominee Details"
+                    removeLabel="Remove Nominee Details"
+                  />
+                </div>
+              )}
+
+              {/* TAB 3: Security Details */}
+              {activeTab === 'Security Details' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="sec-security-id">Security ID</label>
+                        <TextInput id="sec-security-id" value={sec.securityId} onChange={(v) => updateSection('securityDetails', 'securityId', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('sec')}
+                    </div>
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="sec-account-id">Account ID</label>
+                        <TextInput id="sec-account-id" value={sec.accountId} onChange={(v) => updateSection('securityDetails', 'accountId', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderEffectiveDateField('securityDetails', 'sec')}
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <FormTable
+                    tableClassName="dl-cbs-sec-table"
+                    columns={securityColumns}
+                    rows={sec.securities}
+                    onChange={(rows) => updateSection('securityDetails', 'securities', rows)}
+                    readOnly={readOnly}
+                    showSr
+                    addLabel="Add Security Details"
+                    removeLabel="Remove Security Details"
+                  />
+                </div>
+              )}
+
+              {/* TAB 4: Limit */}
+              {activeTab === 'Limit' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field" style={{ flex: '1 1 auto' }}>
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="lim-name">Name</label>
+                        <TextInput id="lim-name" errorKey="name" value={lim.name} onChange={(v) => updateSection('limit', 'name', v)} className="dl-w-wide" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('lim')}
+                    </div>
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-sanctioned-limit">Sanctioned Limit</label>
+                        <span className="dl-cbs-c1-slot">
+                          <TextInput id="lim-sanctioned-limit" errorKey="sanctionedLimit" value={lim.sanctionedLimit} onChange={(v) => updateSection('limit', 'sanctionedLimit', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="lim-cibil-score">CIBIL Score</label>
+                        <TextInput id="lim-cibil-score" errorKey="cibilScore" value={lim.cibilScore} onChange={(v) => updateSection('limit', 'cibilScore', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-effective-date">Effective Date</label>
+                        <span className="dl-cbs-c3-slot">
+                          <DateInput id="lim-effective-date" value={lim.effectiveDate} onChange={(v) => updateSection('limit', 'effectiveDate', v)} className="dl-w-date" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <div className="dl-cbs-form-area dl-cbs-rows">
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-sanctioned-date">Sanctioned Date</label>
+                        <span className="dl-cbs-c1-slot">
+                          <DateInput id="lim-sanctioned-date" value={lim.sanctionedDate} onChange={(v) => updateSection('limit', 'sanctionedDate', v)} className="dl-w-date" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-sanctioning-auth">Sanctioning Authority</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="lim-sanctioning-auth" errorKey="sanctioningAuthority" value={lim.sanctioningAuthority} onChange={(v) => updateSection('limit', 'sanctioningAuthority', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-interest-rate">Interest Rate %</label>
+                        <span className="dl-cbs-c1-slot">
+                          <TextInput id="lim-interest-rate" errorKey="interestRatePercent" value={lim.interestRatePercent} onChange={(v) => updateSection('limit', 'interestRatePercent', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="lim-offset-rate">Offset Rate %</label>
+                        <TextInput id="lim-offset-rate" errorKey="offsetRatePercent" value={lim.offsetRatePercent} onChange={(v) => updateSection('limit', 'offsetRatePercent', v)} className="dl-w-offset" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-total-interest">Total Interest Rate %</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="lim-total-interest" errorKey="totalInterestRatePercent" value={lim.totalInterestRatePercent} onChange={(v) => updateSection('limit', 'totalInterestRatePercent', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-emi-date-fixed">EMI Date Fixed</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="lim-emi-date-fixed" value={lim.emiDateFixed} onChange={(v) => updateSection('limit', 'emiDateFixed', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-bullet-payment">Bullet Payment</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="lim-bullet-payment" value={lim.bulletPayment} onChange={(v) => updateSection('limit', 'bulletPayment', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-emi-applicable">EMI [Y/N]</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="lim-emi-applicable" value={lim.emiApplicable} onChange={(v) => updateSection('limit', 'emiApplicable', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-instalment-amt">Instalment Amount</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="lim-instalment-amt" errorKey="instalmentAmount" value={lim.instalmentAmount} onChange={(v) => updateSection('limit', 'instalmentAmount', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-tenure">Tenure</label>
+                        <span className="dl-cbs-c1-slot">
+                          <TextInput id="lim-tenure" errorKey="tenureMonths" value={lim.tenureMonths} onChange={(v) => updateSection('limit', 'tenureMonths', v)} className="dl-w-std" readOnly={readOnly} />
+                          <span className="dl-cbs-unit">mths</span>
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="lim-moratorium">Moratorium [Y/N]</label>
+                        <SelectInput id="lim-moratorium" value={lim.moratoriumApplicable} onChange={(v) => updateSection('limit', 'moratoriumApplicable', v)} options={YES_NO_OPTIONS} placeholder="--" className="dl-w-short-select" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-period">Moratorium Period</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="lim-moratorium-period" errorKey="moratoriumPeriodMonths" value={lim.moratoriumPeriodMonths} onChange={(v) => updateSection('limit', 'moratoriumPeriodMonths', v)} className="dl-w-std" readOnly={readOnly} />
+                          <span className="dl-cbs-unit-float">mths</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-from">Moratorium from</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="lim-moratorium-from" value={lim.moratoriumFromMonth} onChange={(v) => updateSection('limit', 'moratoriumFromMonth', v)} options={MORATORIUM_FROM_OPTIONS} placeholder="Select" className="dl-w-std" readOnly={readOnly} />
+                          <span className="dl-cbs-unit">month</span>
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-to">Moratorium to</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="lim-moratorium-to" value={lim.moratoriumToMonth} onChange={(v) => updateSection('limit', 'moratoriumToMonth', v)} className="dl-w-mor-to" readOnly={readOnly} />
+                          <span className="dl-cbs-unit">month</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-principal">Moratorium Principal</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="lim-moratorium-principal" value={lim.moratoriumPrincipal} onChange={(v) => updateSection('limit', 'moratoriumPrincipal', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-interest">Moratorium Interest</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="lim-moratorium-interest" value={lim.moratoriumInterest} onChange={(v) => updateSection('limit', 'moratoriumInterest', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-inst-start">Instalment Start Date</label>
+                        <span className="dl-cbs-c1-slot">
+                          <DateInput id="lim-inst-start" value={lim.instalmentStartDate} onChange={(v) => updateSection('limit', 'instalmentStartDate', v)} className="dl-w-date" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="lim-inst-end">Instalment End Date</label>
+                        <DateInput id="lim-inst-end" value={lim.instalmentEndDate} onChange={(v) => updateSection('limit', 'instalmentEndDate', v)} className="dl-w-date" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-expiry-date">Expiry Date</label>
+                        <span className="dl-cbs-c3-slot">
+                          <DateInput id="lim-expiry-date" value={lim.expiryDate} onChange={(v) => updateSection('limit', 'expiryDate', v)} className="dl-w-date" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-asset-class">Asset Classification</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="lim-asset-class" value={lim.assetClassification} onChange={(v) => updateSection('limit', 'assetClassification', v)} options={ASSET_CLASS_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-rescheduled">Rescheduled [Y/N]</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="lim-rescheduled" value={lim.rescheduled} onChange={(v) => updateSection('limit', 'rescheduled', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 5: Repayment */}
+              {activeTab === 'Repayment' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="rep-loan-amount">Loan Amount</label>
+                        <TextInput id="rep-loan-amount" errorKey="loanAmount" value={rep.loanAmount} onChange={(v) => updateSection('repayment', 'loanAmount', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('rep')}
+                    </div>
+                    <div className="dl-cbs-row-split">
+                      <div />
+                      {renderEffectiveDateField('repayment', 'rep')}
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <FormTable
+                    tableClassName="dl-cbs-rep-table"
+                    columns={repaymentColumns}
+                    rows={rep.repayments}
+                    onChange={(rows) => updateSection('repayment', 'repayments', rows)}
+                    readOnly={readOnly}
+                    showSr={false}
+                    addLabel="Add"
+                  />
+                </div>
+              )}
+
+              {/* TAB 6: Basic Details */}
+              {activeTab === 'Basic Details' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field" style={{ flex: '1 1 auto' }}>
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="bas-name">Name</label>
+                        <TextInput id="bas-name" errorKey="name" value={bas.name} onChange={(v) => updateSection('basicDetails', 'name', v)} className="dl-w-wide" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('bas')}
+                    </div>
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="bas-sanctioned-limit">Sanctioned Limit</label>
+                        <TextInput id="bas-sanctioned-limit" errorKey="sanctionedLimit" value={bas.sanctionedLimit} onChange={(v) => updateSection('basicDetails', 'sanctionedLimit', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderEffectiveDateField('basicDetails', 'bas')}
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <div className="dl-cbs-form-area dl-cbs-rows">
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-term-code">Term Code</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-term-code" value={bas.termCode} onChange={(v) => updateSection('basicDetails', 'termCode', v)} options={TERM_CODE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-borrower-cat">Borrower Category</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="bas-borrower-cat" value={bas.borrowerCategory} onChange={(v) => updateSection('basicDetails', 'borrowerCategory', v)} options={BORROWER_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-weaker-section">Weaker Section</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-weaker-section" value={bas.weakerSection} onChange={(v) => updateSection('basicDetails', 'weakerSection', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-weaker-cat">Weaker Category</label>
+                        <SelectInput id="bas-weaker-cat" value={bas.weakerCategory} onChange={(v) => updateSection('basicDetails', 'weakerCategory', v)} options={WEAKER_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-women-cat">Women Category</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="bas-women-cat" value={bas.womenCategory} onChange={(v) => updateSection('basicDetails', 'womenCategory', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-priority-sector">Priority Sector</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-priority-sector" value={bas.prioritySector} onChange={(v) => updateSection('basicDetails', 'prioritySector', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-priority-cat">Priority Category</label>
+                        <SelectInput id="bas-priority-cat" value={bas.priorityCategory} onChange={(v) => updateSection('basicDetails', 'priorityCategory', v)} options={PRIORITY_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-priority-sub">Priority Sub Category</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="bas-priority-sub" value={bas.prioritySubCategory} onChange={(v) => updateSection('basicDetails', 'prioritySubCategory', v)} options={PRIORITY_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-purpose-code">Purpose Code</label>
+                        <span className="dl-cbs-c1-slot">
+                          <TextInput id="bas-purpose-code" value={bas.purposeCode} onChange={(v) => updateSection('basicDetails', 'purposeCode', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-purpose-sub">Purpose Sub Code</label>
+                        <span className="dl-cbs-c3-slot">
+                          <TextInput id="bas-purpose-sub" value={bas.purposeSubCode} onChange={(v) => updateSection('basicDetails', 'purposeSubCode', v)} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-type-advance">Type of Advance</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-type-advance" value={bas.typeOfAdvance} onChange={(v) => updateSection('basicDetails', 'typeOfAdvance', v)} options={ADVANCE_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-nature-advance">Nature of Advance</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="bas-nature-advance" value={bas.natureOfAdvance} onChange={(v) => updateSection('basicDetails', 'natureOfAdvance', v)} options={ADVANCE_NATURE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-industry-type">Industry Type</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-industry-type" value={bas.industryType} onChange={(v) => updateSection('basicDetails', 'industryType', v)} options={INDUSTRY_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col2">
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-npa-freq">NPA Frequency</label>
+                        <SelectInput id="bas-npa-freq" value={bas.npaFrequency} onChange={(v) => updateSection('basicDetails', 'npaFrequency', v)} options={FREQUENCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      <div className="dl-cbs-3col-cell is-col3">
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-industry-sub">Industry Sub Type</label>
+                        <span className="dl-cbs-c3-slot">
+                          <SelectInput id="bas-industry-sub" value={bas.industrySubType} onChange={(v) => updateSection('basicDetails', 'industrySubType', v)} options={INDUSTRY_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="dl-cbs-3col-row">
+                      <div className="dl-cbs-3col-cell">
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-secured">Secured</label>
+                        <span className="dl-cbs-c1-slot">
+                          <SelectInput id="bas-secured" value={bas.secured} onChange={(v) => updateSection('basicDetails', 'secured', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        </span>
+                      </div>
+                      <div />
+                      <div />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB 7: Disbursement Details */}
+              {activeTab === 'Disbursement Details' && (
+                <div>
+                  <div className="dl-cbs-form-area dl-cbs-head-rows dl-cbs-rows">
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="dis-link-account">Link Account ID</label>
+                        <TextInput id="dis-link-account" value={dis.linkAccountId} onChange={(v) => updateSection('disbursementDetails', 'linkAccountId', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderBranchField('dis')}
+                    </div>
+                    <div className="dl-cbs-row-split">
+                      <div className="dl-cbs-field">
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="dis-sanction-amount">Sanction Amount</label>
+                        <TextInput id="dis-sanction-amount" errorKey="sanctionAmount" value={dis.sanctionAmount} onChange={(v) => updateSection('disbursementDetails', 'sanctionAmount', v)} className="dl-w-std" readOnly={readOnly} />
+                      </div>
+                      {renderEffectiveDateField('disbursementDetails', 'dis')}
+                    </div>
+                  </div>
+                  <hr className="dl-cbs-divider" />
+                  <div className="dl-cbs-disb-box">
+                    <div className="dl-cbs-field">
+                      <label className="dl-cbs-label" htmlFor="dis-mode">Disbursement Mode</label>
+                      <SelectInput
+                        id="dis-mode"
+                        value={dis.disbursementMode}
+                        onChange={(v) => updateSection('disbursementDetails', 'disbursementMode', v)}
+                        options={DISBURSEMENT_MODE_OPTIONS}
+                        className="dl-w-std"
+                        readOnly={readOnly}
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="dl-cbs-ok-row">
+              <button type="button" className="dl-cbs-ok-btn">OK</button>
+            </div>
+          </section>
+
+          {saveError && (
+            <p className="dl-cbs-alert" role="alert" style={{ marginTop: 10 }}>
+              {saveError}
+            </p>
           )}
-        </footer>
+
+          <footer className="dl-cbs-footer">
+            {!isView && (
+              <button type="button" className="dl-cbs-btn-submit" onClick={submit} disabled={saving}>
+                {saving ? 'Submitting...' : 'Submit'}
+              </button>
+            )}
+            <button type="button" className="dl-cbs-btn-cancel" onClick={() => router.push('/deposit_loan')}>
+              Cancel
+            </button>
+          </footer>
+        </div>
       </main>
     </AppShell>
   );
@@ -538,7 +1262,16 @@ function DepositLoanApplicationContent() {
 
 export default function DepositLoanApplicationPage() {
   return (
-    <Suspense fallback={<AppShell title="Deposit Loan Application"><main className="deposit-loan-page dl-application"><p>Loading...</p></main></AppShell>}>
+    <Suspense
+      fallback={(
+        <AppShell title="Deposit Loan Account Creation">
+          <main className="dl-cbs-page">
+            <div className="dl-cbs-titlebar"><h1>Deposit Loan Account Creation</h1></div>
+            <div className="dl-cbs-body"><p className="dl-cbs-status-msg">Loading...</p></div>
+          </main>
+        </AppShell>
+      )}
+    >
       <DepositLoanApplicationContent />
     </Suspense>
   );

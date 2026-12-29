@@ -121,6 +121,7 @@ function getCustomerFormData(customer) {
     gender: personal.gender ?? savedForm.gender ?? '',
     maritalStatus: personal.maritalStatus ?? savedForm.maritalStatus ?? '',
     customerType: personal.customerType ?? savedForm.customerType ?? '',
+    membershipNumber: personal.membershipNumber ?? savedForm.membershipNumber ?? '',
     kycStatus: personal.kycStatus ?? savedForm.kycStatus ?? '',
     occupation: personal.occupation ?? savedForm.occupation ?? '',
     mobileNo: personal.mobile ?? savedForm.mobileNo ?? '',
@@ -590,6 +591,7 @@ const createInitialForm = () => ({
   spouseLastName: '',
   email: '',
   customerType: '',
+  membershipNumber: '',
   kycStatus: '',
   aadhaarNumber: '',
   gender: '',
@@ -658,6 +660,7 @@ const mapLeadToCustomerForm = (lead) => {
     branch: String(lead.branch || ''),
     email: String(lead.email || ''),
     customerType: String(lead.customerType || ''),
+    membershipNumber: String(lead.membershipNumber || ''),
     aadhaarNumber: String(lead.aadhaarCard || lead.aadhaarNumber || ''),
     gender: String(lead.gender || ''),
     maritalStatus: String(lead.maritalStatus || ''),
@@ -2718,6 +2721,15 @@ export default function LoanApplicationPage() {
                   inputMode="numeric"
                   maxLength={14}
                   error={currentStepErrors.kycRegn}
+                />
+              </div>
+
+              <div className="field-grid name-four-col customer-identity-row">
+                <Field
+                  label="Membership Number"
+                  value={form.membershipNumber}
+                  onChange={(value) => updateField('membershipNumber', value)}
+                  maxLength={50}
                 />
               </div>
 

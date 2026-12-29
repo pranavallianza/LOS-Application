@@ -1507,3 +1507,234 @@
     .dl-register .dl-list-table { min-width: 900px; }
     .dl-register .dl-pagination { flex-wrap: wrap; }
 }
+
+/* Deposit loan account creation reference layout */
+.los-page-wrap:has(.dl-application) {
+    padding: 8px 20px 16px;
+}
+
+.dl-application .dl-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    border: 0;
+    background: transparent;
+}
+
+.dl-application .dl-tabs button {
+    box-sizing: border-box;
+    min-height: 36px;
+    padding: 0 8px;
+    border: 1px solid #b7cbd9;
+    border-right: 0;
+    border-radius: 0;
+    background: #f4f8fb;
+    color: #183b5d;
+    font-size: 13px;
+    font-weight: 500;
+}
+.dl-application .dl-tabs button:nth-child(1) { flex-basis: 116px; }
+.dl-application .dl-tabs button:nth-child(2) { flex-basis: 104px; }
+.dl-application .dl-tabs button:nth-child(3) { flex-basis: 131px; }
+.dl-application .dl-tabs button:nth-child(4) { flex-basis: 61px; }
+.dl-application .dl-tabs button:nth-child(5) { flex-basis: 104px; }
+.dl-application .dl-tabs button:nth-child(6) { flex-basis: 114px; }
+.dl-application .dl-tabs button:nth-child(7) { flex-basis: 168px; }
+
+.dl-application .dl-tabs button:first-child { border-radius: 3px 0 0 3px; }
+.dl-application .dl-tabs button:last-child { border-right: 1px solid #b7cbd9; border-radius: 0 3px 3px 0; }
+.dl-application .dl-tabs button.active { background: #d7e8f5; font-weight: 700; box-shadow: inset 0 -3px #346c96; }
+
+.dl-application .dl-panel {
+    position: relative;
+    box-sizing: border-box;
+    min-height: 479px;
+    padding: 13px 20px 52px;
+    border: 1px solid #a9bfd0;
+    border-radius: 0;
+    background: #edf5f9;
+    box-shadow: none;
+}
+
+.dl-application .dl-panel-heading {
+    position: absolute;
+    z-index: 1;
+    top: 13px;
+    right: 160px;
+    display: block;
+    width: 268px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+}
+
+.dl-application .dl-panel-heading > div:first-child { display: none; }
+.dl-application .dl-common { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 8px; margin: 0; }
+.dl-application .dl-common .dl-field { grid-template-columns: 96px 160px; gap: 10px; }
+.dl-application .dl-field { grid-template-columns: 175px 160px; gap: 10px; color: #183b5d; font-size: 13px; font-weight: 500; }
+.dl-application .dl-field > span { text-align: right; }
+.dl-application .dl-field input,
+.dl-application .dl-field select,
+.dl-application .dl-table input,
+.dl-application .dl-table select { height: 31px; min-height: 31px; padding: 0 8px; border: 1px solid #a9bfd0; border-radius: 4px; background: #f7fafc; font-size: 13px; }
+
+.dl-application .dl-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px 18px;
+    padding: 0;
+}
+
+.dl-application .dl-grid > .dl-field { grid-template-columns: 175px 160px; }
+.dl-application .dl-grid > .dl-field.dl-wide { grid-column: span 2; }
+
+.dl-application .dl-basic-grid,
+.dl-application .dl-limit-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 9px 18px;
+    padding: 0;
+}
+.dl-application .dl-basic-grid::before { display: block; grid-column: 1 / -1; grid-row: 3; align-self: end; height: 1px; background: #cbd9e2; content: ''; }
+.dl-application .dl-basic-grid > .dl-field,
+.dl-application .dl-limit-grid > .dl-field { grid-column: auto; grid-row: auto; grid-template-columns: 175px 160px; }
+.dl-application .dl-basic-grid > .dl-field.dl-wide,
+.dl-application .dl-limit-grid > .dl-field.dl-wide { grid-column: span 2; }
+
+.dl-application .dl-basic-grid > .dl-field:nth-child(1) { grid-column: 1; grid-row: 1; grid-template-columns: 175px 445px; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(2) { grid-column: 1; grid-row: 2; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(3) { grid-column: 1; grid-row: 4; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(4) { grid-column: 3; grid-row: 4; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(5) { grid-column: 1; grid-row: 5; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(6) { grid-column: 2; grid-row: 5; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(7) { grid-column: 3; grid-row: 5; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(8) { grid-column: 1; grid-row: 6; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(9) { grid-column: 2; grid-row: 6; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(10) { grid-column: 3; grid-row: 6; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(11) { grid-column: 1; grid-row: 7; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(12) { grid-column: 3; grid-row: 7; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(13) { grid-column: 1; grid-row: 8; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(14) { grid-column: 3; grid-row: 8; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(15) { grid-column: 1; grid-row: 9; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(16) { grid-column: 2; grid-row: 9; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(17) { grid-column: 3; grid-row: 9; }
+.dl-application .dl-basic-grid > .dl-field:nth-child(18) { grid-column: 1; grid-row: 10; }
+
+.dl-application .dl-limit-grid > .dl-field { grid-template-columns: 130px 160px; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(1) { grid-column: 1; grid-row: 1; grid-template-columns: 130px 360px; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(2) { grid-column: 1; grid-row: 2; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(3) { grid-column: 2; grid-row: 2; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(4) { grid-column: 1; grid-row: 3; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(5) { grid-column: 3; grid-row: 3; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(6) { grid-column: 1; grid-row: 4; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(7) { grid-column: 2; grid-row: 4; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(8) { grid-column: 3; grid-row: 4; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(9) { grid-column: 1; grid-row: 5; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(10) { grid-column: 3; grid-row: 5; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(11) { grid-column: 1; grid-row: 6; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(12) { grid-column: 3; grid-row: 6; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(13) { grid-column: 1; grid-row: 7; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(14) { grid-column: 2; grid-row: 7; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(15) { grid-column: 3; grid-row: 7; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(16) { grid-column: 1; grid-row: 8; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(17) { grid-column: 3; grid-row: 8; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(18) { grid-column: 1; grid-row: 9; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(19) { grid-column: 3; grid-row: 9; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(20) { grid-column: 1; grid-row: 10; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(21) { grid-column: 2; grid-row: 10; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(22) { grid-column: 3; grid-row: 10; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(23) { grid-column: 1; grid-row: 11; }
+.dl-application .dl-limit-grid > .dl-field:nth-child(24) { grid-column: 3; grid-row: 11; }
+
+.dl-application .dl-table-actions { margin: 5px 0 12px; }
+.dl-application .dl-overflow { border: 1px solid #40596b; border-radius: 0; }
+.dl-application .dl-table { min-width: 900px; }
+.dl-application .dl-table th { padding: 7px 9px; border-right: 1px solid #a9bfd0; background: #dcebf6; color: #183b5d; font-size: 13px; }
+.dl-application .dl-table td { padding: 5px 7px; border-right: 1px solid #c1d0db; border-bottom-color: #a9bfd0; background: #edf5f9; }
+
+.dl-application .dl-ok {
+    position: absolute;
+    bottom: 16px;
+    left: 20px;
+    min-width: 82px;
+    min-height: 34px;
+    border: 1px solid #b7cbd9;
+    border-radius: 4px;
+    background: #f5f5f5;
+    color: #222;
+    font-weight: 500;
+}
+
+.dl-application .dl-footer {
+    min-height: 55px;
+    box-sizing: border-box;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 10px 18px;
+    border: 1px solid #a9bfd0;
+    border-top: 0;
+    background: #fff;
+}
+.dl-application .dl-footer .dl-primary,
+.dl-application .dl-footer .dl-secondary { min-width: 82px; min-height: 34px; margin: 0; border-radius: 4px; box-shadow: none; font-weight: 500; }
+.dl-application .dl-footer .dl-primary { background: #35688b; }
+.dl-application .dl-footer .dl-secondary { border: 1px solid #b7cbd9; }
+
+/* Account Info uses the same fixed three-column positions as the banking form reference. */
+.dl-application .dl-account-grid {
+    position: relative;
+    display: block;
+    height: 412px;
+    margin-top: 2px;
+}
+.dl-application .dl-account-grid > .dl-field {
+    position: absolute;
+    display: grid;
+    width: 343px;
+    grid-template-columns: 173px 160px;
+    gap: 10px;
+}
+.dl-application .dl-account-grid > .dl-field > span { white-space: nowrap; }
+.dl-application .dl-account-grid > .dl-field input,
+.dl-application .dl-account-grid > .dl-field select { width: 100%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(1) { top: 0; left: 0; grid-template-columns: 173px 124px; width: 307px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(2) { top: 40px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(3) { top: 78px; left: 0; grid-template-columns: 173px 150px; width: 333px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(4) { top: 78px; left: 22.69%; width: 397px; grid-template-columns: 0 397px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(4) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(6) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(8) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(9) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(10) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(12) > span,
+.dl-application .dl-account-grid > .dl-field:nth-child(28) > span { display: none; }
+.dl-application .dl-account-grid > .dl-field:nth-child(4) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(6) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(8) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(9) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(10) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(12) > input,
+.dl-application .dl-account-grid > .dl-field:nth-child(27) > input { grid-column: 2; }
+.dl-application .dl-account-grid > .dl-field:nth-child(5) { top: 78px; left: 56.29%; width: 268px; grid-template-columns: 93px 175px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(6) { top: 78px; left: 75.30%; width: 344px; grid-template-columns: 0 344px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(7) { top: 132px; left: 0; width: 225px; grid-template-columns: 173px 52px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(8) { top: 132px; left: 242px; width: 160px; grid-template-columns: 0 160px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(9) { top: 132px; left: 408px; width: 160px; grid-template-columns: 0 160px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(10) { top: 132px; left: 574px; width: 160px; grid-template-columns: 0 160px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(11) { top: 172px; left: 0; width: 225px; grid-template-columns: 173px 52px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(12) { top: 172px; left: 242px; width: 515px; grid-template-columns: 0 515px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(13) { top: 212px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(14) { top: 212px; left: 36.01%; width: 292px; grid-template-columns: 141px 141px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(15) { top: 172px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(16) { top: 252px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(17) { top: 252px; left: 36.01%; width: 453px; grid-template-columns: 141px 302px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(18) { top: 212px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(19) { top: 252px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(20) { top: 292px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(21) { top: 292px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(22) { top: 332px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(23) { top: 332px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(24) { top: 372px; left: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(25) { top: 372px; left: 67.60%; }
+.dl-application .dl-account-grid > .dl-field:nth-child(26) { top: 412px; left: 0; width: 233px; grid-template-columns: 173px 50px; }
+.dl-application .dl-account-grid > .dl-field:nth-child(27) { top: 412px; left: 16.53%; width: 503px; grid-template-columns: 0 503px; gap: 0; }
+.dl-application .dl-account-grid > .dl-field:nth-child(28) { top: 412px; left: 67.60%; }
+

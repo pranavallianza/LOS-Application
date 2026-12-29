@@ -136,6 +136,7 @@ function toCustomerPayload(customer, stepIndex) {
         gender: customer.gender,
         maritalStatus: customer.maritalStatus,
         customerType: customer.customerType,
+        membershipNumber: customer.membershipNumber,
         kycStatus: customer.kycStatus,
         occupation: customer.occupation,
         mobile: customer.mobileNo,
