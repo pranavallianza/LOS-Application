@@ -2537,12 +2537,6 @@ export default function RetailLoanApplicationForm({
                 <section className="retail-section-card retail-form-rows borrower-details-step">
                   <div className="retail-grid four-column">
                     {input('Loan Account No', 'loanAccountNumber', { maxLength: 30, placeholder: 'e.g. RL-2026-001' })}
-                    {input('Branch', 'branch', {
-                      required: true,
-                      options: withCurrentLookupValue(branchOptions, form.branch),
-                      placeholder: 'Select branch',
-                    })}
-                    {input('Effective Date', 'effectiveDate', { type: 'date', required: true, readOnly: true })}
                     <div className="customer-id-search-pair borrower-customer-id-row">
                       <div className="customer-id-input-wrap">
                         {input('Customer ID', 'customerId', {
@@ -2582,6 +2576,12 @@ export default function RetailLoanApplicationForm({
                         <Search size={17} aria-hidden="true" />
                       </button>
                     </div>
+                    {input('Branch', 'branch', {
+                      required: true,
+                      options: withCurrentLookupValue(branchOptions, form.branch),
+                      placeholder: 'Select branch',
+                    })}
+                    {input('Effective Date', 'effectiveDate', { type: 'date', required: true, readOnly: true })}
                   </div>
                   <div className="retail-grid borrower-details-grid">
                     <div className="borrower-name-fields-row">
@@ -4854,18 +4854,39 @@ export default function RetailLoanApplicationForm({
           max-width: none;
         }
         .customer-id-search-pair.borrower-customer-id-row {
-          grid-template-columns: minmax(0, 1fr) 36px;
-          gap: 6px;
+          position: relative;
+          display: block;
+          min-height: 56px;
+        }
+        .customer-id-search-pair.borrower-customer-id-row .customer-id-input-wrap {
+          width: 100%;
         }
         .customer-id-search-pair.borrower-customer-id-row .customer-picker-trigger {
-          width: 36px;
+          position: absolute;
+          top: 3px;
+          right: 3px;
+          z-index: 1;
+          width: 34px;
+          min-width: 34px;
+          min-height: 34px;
+          height: 34px;
+          border-radius: 6px;
+        }
+        :global(.retail-form-panel .customer-id-picker-field .retail-input-control) {
+          box-sizing: border-box;
+          height: 40px;
+          min-height: 40px;
+          padding-right: 48px;
+          border-radius: 6px;
+          font-size: 12px;
         }
         :global(.retail-form-panel .retail-field) {
           display: grid;
           grid-template-columns: 100px minmax(0, 1fr);
+          grid-template-rows: 40px 16px;
           align-items: center;
-          column-gap: 10px;
-          row-gap: 4px;
+          column-gap: 6px;
+          row-gap: 0;
           min-width: 0;
         }
         :global(.retail-form-panel .retail-field-label) {
@@ -4886,7 +4907,20 @@ export default function RetailLoanApplicationForm({
         }
         :global(.retail-form-panel .retail-field > .retail-field-error-text) {
           grid-column: 2;
+          grid-row: 2;
+          box-sizing: border-box;
+          height: 16px;
+          line-height: 16px;
           margin-top: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        :global(.retail-form-panel .retail-field:not(:has(> .retail-field-error-text))::after) {
+          grid-column: 2;
+          grid-row: 2;
+          content: "";
+          height: 16px;
         }
         :global(.retail-form-panel .retail-input-control),
         :global(.retail-form-panel .retail-select-control),
@@ -4989,7 +5023,7 @@ export default function RetailLoanApplicationForm({
           .retail-form-actions { margin-top: auto; }
         }
 
-        .customer-id-search-pair.borrower-customer-id-row { align-items: center; }
+        .customer-id-search-pair.borrower-customer-id-row { align-items: start; }
         .customer-picker-trigger { margin-top: 0; }
         .retail-step-back { align-self: center; }
 

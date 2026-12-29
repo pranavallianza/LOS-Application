@@ -917,7 +917,7 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
 
     if (values.panCard && !isMaskedValue(values.panCard) && !PAN_REGEX.test(values.panCard)) {
       errors.panCard =
-        'Enter a valid PAN number in the format ABCDE1234F.';
+        'Enter a valid PAN number';
     }
 
     required('aadhaarNumber', values.aadhaarNumber, 'Aadhaar number is required.');

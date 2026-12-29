@@ -1503,6 +1503,7 @@ export default function LoanEligibilityPage() {
                         <input
                           id="eligibility-lead-id"
                           value={form.leadId}
+                          onClick={openLeadPicker}
                           onChange={event => update('leadId', event.target.value)}
                           required
                           aria-invalid={Boolean(errors.leadId)}
@@ -2008,7 +2009,7 @@ export default function LoanEligibilityPage() {
               <header className="lead-picker-header">
                 <div>
                   <h2 id="lead-picker-title">Select a lead</h2>
-                  <p>Verified leads are shown by default. Search to view other statuses.</p>
+                  <p>Verified leads are shown by default.</p>
                 </div>
                 <button
                   className="lead-picker-close"
@@ -2242,7 +2243,7 @@ function ResultField({ label, value, icon: Icon }) {
 
 const styles = `
 .los-page-wrap:has(> .eligibility-page){display:flex;align-items:flex-start;justify-content:center;width:100%;max-width:none;margin:0 auto;box-sizing:border-box}
-.eligibility-page{width:100%;max-width:1360px;min-width:0;margin:0 auto;padding:28px 32px 40px;border-radius:14px;background:#f5f8f7;color:#294244;font-family:var(--font-sans, "IBM Plex Sans", system-ui, sans-serif)}
+.eligibility-page{width:100%;max-width:1360px;min-width:0;margin:0 auto;padding:28px 32px 40px;border-radius:14px;background:#f5f8f7;color:#294244;font-family:"Google Sans",Arial,sans-serif}
 .eligibility-heading{display:flex;min-height:30px;align-items:center;justify-content:space-between;gap:16px;margin:0 0 10px}
 .eligibility-title{margin:0;color:#193f42;font-size:28px;font-weight:750;letter-spacing:-.03em}
 .eligibility-status{display:block;max-width:190px;overflow:hidden;padding:5px 11px;border:1px solid #dfe5ec;border-radius:999px;background:#f8fafc;color:#607085;font-size:11px;text-overflow:ellipsis;white-space:nowrap}
@@ -2390,7 +2391,7 @@ const styles = `
 .field-error{display:block;color:#a52e2e;font-size:10px;font-weight:400;line-height:1.4}
 .form-error{margin:10px 0;padding:10px 12px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
 .form-error-list{margin:0 0 10px;padding:10px 12px 10px 30px;border:1px solid #e3bcbc;border-radius:7px;background:#fff6f6;color:#8f3030;font-size:12px}
-.cam-report-print{margin:14px 0 0;padding:0 22px 22px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a;color:#27364a;font-family:Arial,sans-serif}
+.cam-report-print{margin:14px 0 0;padding:0 22px 22px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;box-shadow:0 3px 14px #1a30470a;color:#27364a;font-family:"Google Sans",Arial,sans-serif}
 .cam-report-brandbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 -22px 28px;padding:12px 22px;background:#177E7A;color:#fff}
 .cam-report-brandbar strong{font-size:11px;letter-spacing:.04em}
 .cam-report-brandbar span{font-size:9px;letter-spacing:.03em}
@@ -2551,7 +2552,7 @@ const styles = `
 .continue-button{min-height:44px;border-radius:10px;background:#177e7a;font-size:12px}
 .continue-button:hover{background:#126965}
 .assessment-result{border-color:#d8e4f4;border-radius:12px;background:#f4f7ff;color:#293d68}
-.eligibility-page{min-height:0;padding:12px 16px 18px;background:#f9fbfd;color:#243247;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.eligibility-page{min-height:0;padding:12px 16px 18px;background:#f9fbfd;color:#243247;font-family:"Google Sans",Arial,sans-serif}
 .eligibility-page button,.eligibility-page input,.eligibility-page select{font-family:inherit}
 .eligibility-heading{min-height:46px;margin-bottom:8px}
 .eligibility-brand{gap:11px}
