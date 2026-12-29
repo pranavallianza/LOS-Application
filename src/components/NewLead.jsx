@@ -947,7 +947,7 @@ const newLeadCreationStyles = `
 @media(max-width:760px){.lead-full-page.lead-create-page .loan-stepper.lead-section-tabs{padding:6px 8px 0;border-radius:12px 12px 0 0}.lead-full-page.lead-create-page .lead-section-tabs .loan-step{height:38px;min-height:38px;padding:0 12px;font-size:12px}.lead-full-page.lead-create-page .lead-step-panel{padding:12px}.lead-full-page.lead-create-page .lead-field{grid-template-columns:minmax(88px,38%) minmax(0,1fr)}}
 .lead-full-page.lead-create-page .lead-personal-grid{grid-template-columns:minmax(0,1fr);gap:14px;max-width:1200px;margin-left:0;margin-right:auto}
 .lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-demographics,.lead-full-page.lead-create-page .lead-personal-grid>.lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-identity-row{grid-column:1/-1;min-width:0;width:100%;max-width:none}
-.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-followup-grid{display:grid!important;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"mobile email ." "residential gender marital" "passport expiry income";align-items:start;gap:12px 16px;width:100%;max-width:1100px;margin-left:0;margin-right:auto}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-followup-grid{display:grid!important;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"mobile email ." "residential gender marital" "passport expiry income";align-items:start;gap:12px 16px;width:100%;max-width:1320px;margin-left:0;margin-right:auto}
 .lead-full-page.lead-create-page .lead-mobile-field{grid-area:mobile}
 .lead-full-page.lead-create-page .lead-email-field{grid-area:email}
 .lead-full-page.lead-create-page .lead-contact-residential{grid-area:residential}
@@ -973,14 +973,31 @@ const newLeadCreationStyles = `
 @media(max-width:1000px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}}
 @media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-grid .lead-field{grid-template-columns:minmax(88px,105px) minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:minmax(0,1fr) minmax(72px,.65fr)}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr) auto}.lead-full-page.lead-create-page .lead-otp-combo{grid-column:1/-1}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-tenure-row{grid-column:span 1;grid-template-columns:minmax(0,1fr) minmax(100px,.7fr)}}
 @media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-grid .lead-field{grid-template-columns:minmax(88px,100px) minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr)}.lead-full-page.lead-create-page .lead-identity-validation,.lead-full-page.lead-create-page .lead-otp-combo{grid-column:1}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:1fr;grid-template-areas:"mobile" "email" "residential" "gender" "marital" "passport" "expiry" "income"}.lead-full-page.lead-create-page .lead-tenure-row{grid-template-columns:minmax(0,1fr) minmax(90px,.7fr)}}
-.lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field{grid-template-columns:minmax(40px,56px) minmax(0,96px)!important}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field{grid-template-columns:minmax(0,86px) minmax(0,1fr)!important}
 .lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field select{max-width:96px!important}
-.lead-full-page.lead-create-page .lead-personal-demographics .lead-age-field{grid-template-columns:minmax(38px,48px) minmax(0,84px)!important}
+.lead-full-page.lead-create-page .lead-personal-demographics .lead-age-field{grid-template-columns:minmax(0,86px) minmax(0,84px)!important}
 .lead-full-page.lead-create-page .lead-personal-demographics .lead-age-field input{max-width:84px!important}
+.lead-full-page.lead-create-page .lead-personal-actions button{height:34px!important;min-height:34px!important;padding:0 12px!important;font-size:11px!important}
 .lead-full-page.lead-create-page .lead-otp-combo .lead-field{grid-template-columns:minmax(68px,76px) minmax(0,88px)!important;column-gap:6px}
 .lead-full-page.lead-create-page .lead-otp-combo .lead-field input{max-width:88px!important}
 .lead-full-page.lead-create-page .lead-personal-followup-grid .lead-mobile-field input{max-width:260px!important}
 .lead-full-page.lead-create-page .lead-personal-followup-grid .lead-email-field input{max-width:360px!important}
+.lead-full-page.lead-create-page .lead-personal-grid{max-width:1400px}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-demographics,.lead-full-page.lead-create-page .lead-personal-grid>.lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-followup-grid{box-sizing:border-box;width:100%;max-width:1400px!important;margin-left:0!important;margin-right:auto!important}
+.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-field,.lead-full-page.lead-create-page .lead-personal-demographics .lead-field{grid-template-columns:minmax(0,86px) minmax(0,1fr)!important;column-gap:4px}
+.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"mobile email . ." "residential gender marital ." "passport expiry income ."}
+.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:span 2}
+.lead-full-page.lead-create-page .lead-identity-validation{grid-column:3;justify-self:start}
+.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:4;max-width:260px!important}
+@media(max-width:1000px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"mobile email" "residential gender" "passport expiry" "marital income"}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:1}.lead-full-page.lead-create-page .lead-identity-validation{grid-column:2}.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:1/-1}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:1fr;grid-template-areas:"mobile" "email" "residential" "gender" "marital" "passport" "expiry" "income"}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:1}.lead-full-page.lead-create-page .lead-identity-validation,.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:1}}
+.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:190px repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:1fr}}
 `;
 
 export default function NewLead({ open, onClose, onCreate, onUpdate, initialData = null }) {
@@ -1587,10 +1604,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
       </div>
       <div className="lead-personal-actions">
-        <button type="button" style={{ minWidth: '168px', minHeight: '42px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 16px' }}>
+        <button type="button" style={{ minWidth: '140px', minHeight: '34px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 12px', fontSize: '12px' }}>
           De-Duplicate Check
         </button>
-        <button type="button" style={{ minWidth: '150px', minHeight: '42px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 16px' }}>
+        <button type="button" style={{ minWidth: '130px', minHeight: '34px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 12px', fontSize: '12px' }}>
           Blacklist Check
         </button>
       </div>
