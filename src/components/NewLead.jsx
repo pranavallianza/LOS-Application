@@ -945,6 +945,59 @@ const newLeadCreationStyles = `
 .lead-full-page.lead-create-page .lead-step-panel input,.lead-full-page.lead-create-page .lead-step-panel select,.lead-full-page.lead-create-page .lead-step-panel .lead-calendar-picker .lead-date-picker-trigger{height:36px;min-height:36px}
 @media(max-width:1000px){.lead-full-page.lead-create-page .lead-section-tabs .loan-step{height:40px;min-height:40px;padding:0 12px}.lead-full-page.lead-create-page .lead-step-panel{padding:14px}}
 @media(max-width:760px){.lead-full-page.lead-create-page .loan-stepper.lead-section-tabs{padding:6px 8px 0;border-radius:12px 12px 0 0}.lead-full-page.lead-create-page .lead-section-tabs .loan-step{height:38px;min-height:38px;padding:0 12px;font-size:12px}.lead-full-page.lead-create-page .lead-step-panel{padding:12px}.lead-full-page.lead-create-page .lead-field{grid-template-columns:minmax(88px,38%) minmax(0,1fr)}}
+.lead-full-page.lead-create-page .lead-personal-grid{grid-template-columns:minmax(0,1fr);gap:14px;max-width:1200px;margin-left:0;margin-right:auto}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-demographics,.lead-full-page.lead-create-page .lead-personal-grid>.lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-identity-row{grid-column:1/-1;min-width:0;width:100%;max-width:none}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-followup-grid{display:grid!important;grid-column:1/-1;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"mobile email ." "residential gender marital" "passport expiry income";align-items:start;gap:12px 16px;width:100%;max-width:1320px;margin-left:0;margin-right:auto}
+.lead-full-page.lead-create-page .lead-mobile-field{grid-area:mobile}
+.lead-full-page.lead-create-page .lead-email-field{grid-area:email}
+.lead-full-page.lead-create-page .lead-contact-residential{grid-area:residential}
+.lead-full-page.lead-create-page .lead-contact-gender{grid-area:gender}
+.lead-full-page.lead-create-page .lead-contact-marital{grid-area:marital}
+.lead-full-page.lead-create-page .lead-contact-passport{grid-area:passport}
+.lead-full-page.lead-create-page .lead-contact-passport-expiry{grid-area:expiry}
+.lead-full-page.lead-create-page .lead-contact-income{grid-area:income}
+.lead-full-page.lead-create-page .lead-personal-name-row{display:grid!important;grid-template-columns:minmax(72px,.5fr) repeat(3,minmax(0,1fr));align-items:end;gap:12px}
+.lead-full-page.lead-create-page .lead-name-first-group{display:contents}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field select{width:100%!important;min-width:0}
+.lead-full-page.lead-create-page .lead-personal-demographics{display:grid!important;grid-template-columns:minmax(0,1.15fr) minmax(72px,.52fr) minmax(0,.95fr) minmax(0,1.3fr);gap:12px}
+.lead-full-page.lead-create-page .lead-personal-demographics .lead-branch-field{min-width:0}
+.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{display:grid;grid-template-columns:minmax(180px,1.1fr) auto minmax(0,1fr);align-items:end;gap:12px 16px}
+.lead-full-page.lead-create-page .lead-personal-grid .lead-field{display:grid!important;grid-template-columns:minmax(100px,130px) minmax(0,1fr)!important;align-items:center;column-gap:10px;min-width:0}
+.lead-full-page.lead-create-page .lead-personal-grid .lead-field>.lead-inline-hint{grid-column:1/-1}
+.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field input,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field input{max-width:280px!important}
+.lead-full-page.lead-create-page .lead-otp-combo{display:grid;grid-template-columns:minmax(90px,1fr) auto;align-items:end;gap:10px;justify-self:start;width:100%;max-width:280px!important;min-width:0}
+.lead-full-page.lead-create-page .lead-otp-combo .lead-field input{max-width:140px!important}
+.lead-full-page.lead-create-page .lead-identity-validation{align-self:end}
+.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-inline-hint,.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-otp-message,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-inline-hint,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-otp-message{grid-column:1/-1}
+.lead-full-page.lead-create-page .lead-tenure-row{display:grid;grid-column:span 2;grid-template-columns:minmax(0,1.35fr) minmax(120px,.8fr);align-items:start;gap:12px 16px;min-width:0}
+@media(max-width:1000px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr)}}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-grid .lead-field{grid-template-columns:minmax(88px,105px) minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:minmax(0,1fr) minmax(72px,.65fr)}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr) auto}.lead-full-page.lead-create-page .lead-otp-combo{grid-column:1/-1}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-tenure-row{grid-column:span 1;grid-template-columns:minmax(0,1fr) minmax(100px,.7fr)}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-grid .lead-field{grid-template-columns:minmax(88px,100px) minmax(0,1fr)!important}.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:minmax(0,1fr)}.lead-full-page.lead-create-page .lead-identity-validation,.lead-full-page.lead-create-page .lead-otp-combo{grid-column:1}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:1fr;grid-template-areas:"mobile" "email" "residential" "gender" "marital" "passport" "expiry" "income"}.lead-full-page.lead-create-page .lead-tenure-row{grid-template-columns:minmax(0,1fr) minmax(90px,.7fr)}}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field{grid-template-columns:minmax(0,86px) minmax(0,1fr)!important}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-prefix-field select{max-width:96px!important}
+.lead-full-page.lead-create-page .lead-personal-demographics .lead-age-field{grid-template-columns:minmax(0,86px) minmax(0,84px)!important}
+.lead-full-page.lead-create-page .lead-personal-demographics .lead-age-field input{max-width:84px!important}
+.lead-full-page.lead-create-page .lead-personal-actions button{height:34px!important;min-height:34px!important;padding:0 12px!important;font-size:11px!important}
+.lead-full-page.lead-create-page .lead-otp-combo .lead-field{grid-template-columns:minmax(68px,76px) minmax(0,88px)!important;column-gap:6px}
+.lead-full-page.lead-create-page .lead-otp-combo .lead-field input{max-width:88px!important}
+.lead-full-page.lead-create-page .lead-personal-followup-grid .lead-mobile-field input{max-width:260px!important}
+.lead-full-page.lead-create-page .lead-personal-followup-grid .lead-email-field input{max-width:360px!important}
+.lead-full-page.lead-create-page .lead-personal-grid{max-width:1400px}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-demographics,.lead-full-page.lead-create-page .lead-personal-grid>.lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-identity-row,.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-followup-grid{box-sizing:border-box;width:100%;max-width:1400px!important;margin-left:0!important;margin-right:auto!important}
+.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px}
+.lead-full-page.lead-create-page .lead-personal-name-row .lead-field,.lead-full-page.lead-create-page .lead-personal-demographics .lead-field{grid-template-columns:minmax(0,86px) minmax(0,1fr)!important;column-gap:4px}
+.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-areas:"mobile email . ." "residential gender marital ." "passport expiry income ."}
+.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:span 2}
+.lead-full-page.lead-create-page .lead-identity-validation{grid-column:3;justify-self:start}
+.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:4;max-width:260px!important}
+@media(max-width:1000px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"mobile email" "residential gender" "passport expiry" "marital income"}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:1}.lead-full-page.lead-create-page .lead-identity-validation{grid-column:2}.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:1/-1}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-name-row,.lead-full-page.lead-create-page .lead-personal-demographics{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-personal-followup-grid{grid-template-columns:1fr;grid-template-areas:"mobile" "email" "residential" "gender" "marital" "passport" "expiry" "income"}.lead-full-page.lead-create-page .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-personal-identity-row{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-personal-identity-row>.lead-field{grid-column:1}.lead-full-page.lead-create-page .lead-identity-validation,.lead-full-page.lead-create-page .lead-pan-identity-row .lead-otp-combo,.lead-full-page.lead-create-page .lead-personal-identity-row .lead-otp-combo{grid-column:1}}
+.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:190px repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-personal-name-row{grid-template-columns:1fr}}
 `;
 
 export default function NewLead({ open, onClose, onCreate, onUpdate, initialData = null }) {
@@ -1111,7 +1164,9 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
   const computedAge = form.dateOfBirth ? getAgeFromDob(form.dateOfBirth) : '';
   const computedCustomerType = form.dateOfBirth ? getCustomerTypeFromAge(computedAge) : '';
-  const tenureMonths = Number(form.tenure) * ({ month: 1, quarter: 3, year: 12 }[normalizeLookupValue(form.tenureUnit)] || 1);
+  const tenureUnit = normalizeLookupValue(form.tenureUnit);
+  const tenureMultiplier = /year/.test(tenureUnit) ? 12 : /quarter/.test(tenureUnit) ? 3 : 1;
+  const tenureMonths = Number(form.tenure) * tenureMultiplier;
   const employmentType = normalizeLookupValue(form.employmentType);
   const isSelfEmployed = employmentType.includes('selfemployed');
   const isSalariedOrEmployee = employmentType.includes('salaried') || employmentType.includes('employee');
@@ -1549,15 +1604,15 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         </label>
       </div>
       <div className="lead-personal-actions">
-        <button type="button" style={{ minWidth: '168px', minHeight: '42px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 16px' }}>
+        <button type="button" style={{ minWidth: '140px', minHeight: '34px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 12px', fontSize: '12px' }}>
           De-Duplicate Check
         </button>
-        <button type="button" style={{ minWidth: '150px', minHeight: '42px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 16px' }}>
+        <button type="button" style={{ minWidth: '130px', minHeight: '34px', border: '1px solid #bfd4e8', background: '#edf3fb', color: '#20476d', borderRadius: '6px', fontWeight: 600, padding: '0 12px', fontSize: '12px' }}>
           Blacklist Check
         </button>
       </div>
 
-      <div className="lead-personal-demographics" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '16px', width: '100%', maxWidth: '960px' }}>
+      <div className="lead-personal-demographics">
         <label className="lead-field" onClick={() => setTouchedFields((current) => ({ ...current, dateOfBirth: true }))}>
           <span>Date of Birth <em>*</em></span>
           <LeadDatePicker
@@ -1576,15 +1631,15 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           />
           {getVisibleFieldError('dateOfBirth', form.dateOfBirth) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('dateOfBirth', form.dateOfBirth)}</p> : null}
         </label>
-        <label className="lead-field">
+        <label className="lead-field lead-age-field">
           <span>Age</span>
-          <input name="age" value={computedAge} readOnly className="lead-computed-field" style={{ width: '125px', maxWidth: '100%', borderColor: '#899793', background: '#fff', color: '#233c3a', backgroundImage: 'none', paddingLeft: '12px' }} />
+          <input name="age" value={computedAge} readOnly className="lead-computed-field" style={{ borderColor: '#899793', background: '#fff', color: '#233c3a', backgroundImage: 'none', paddingLeft: '12px' }} />
         </label>
         <label className="lead-field">
           <span>Customer Type</span>
           <input name="customerType" value={computedCustomerType} readOnly className="lead-computed-field" style={{ borderColor: '#899793', background: '#fff', color: '#233c3a', backgroundImage: 'none', paddingLeft: '12px' }} />
         </label>
-        <label className="lead-field">
+        <label className="lead-field lead-branch-field">
           <span>Branch <em>*</em></span>
           <input name="branch" value={form.branch} onChange={handleChange} required aria-invalid={Boolean(getVisibleFieldError('branch', form.branch))} />
           {getVisibleFieldError('branch', form.branch) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('branch', form.branch)}</p> : null}
@@ -1611,7 +1666,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       <div className="lead-personal-identity-row">
         <label className="lead-field">
           <span>Aadhaar Number <em>*</em></span>
-          <input name="aadhaarCard" value={form.aadhaarCard} onChange={handleChange} inputMode="numeric" autoComplete="off" pattern="[0-9]{12}" maxLength={12} required aria-invalid={aadhaarInputInvalid} aria-describedby="lead-aadhaar-hint" title="Enter a valid 12-digit Aadhaar number without spaces." />
+          <input name="aadhaarCard" value={form.aadhaarCard} onChange={handleChange} inputMode="numeric" autoComplete="off" pattern="[0-9]{12}" maxLength={12} required aria-invalid={aadhaarInputInvalid} aria-describedby={showValidationErrors && aadhaarInputInvalid ? 'lead-aadhaar-hint' : undefined} title="Enter a valid 12-digit Aadhaar number without spaces." />
         </label>
         <button type="button" onClick={handleValidateAadhaar} className="lead-verify-button lead-identity-validation" style={{ whiteSpace: 'nowrap' }}>Validate Aadhaar</button>
         <div className="lead-otp-combo">
@@ -1621,25 +1676,22 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           </label>
           <button type="button" className="lead-otp-verify" onClick={handleVerifyOtp} disabled={!aadhaarValidated} style={{ whiteSpace: 'nowrap' }}>Verify OTP</button>
         </div>
-        <p id="lead-aadhaar-hint" role="status" className={`lead-inline-hint${aadhaarInputInvalid ? ' lead-inline-hint-error' : ''}`} style={{ gridColumn: '1 / -1' }}>{aadhaarMessage || 'Enter the 12-digit Aadhaar number.'}</p>
+        {showValidationErrors && aadhaarInputInvalid ? <p id="lead-aadhaar-hint" role="alert" className="lead-inline-hint lead-inline-hint-error" style={{ gridColumn: '1 / -1' }}>{aadhaarMessage}</p> : null}
         {otpMessage ? <p className="lead-otp-message" role="status" style={{ gridColumn: '1 / -1' }}>{otpMessage}</p> : null}
       </div>
 
-      <div className="lead-personal-contact-row">
-        <label className="lead-field">
+      <div className="lead-personal-followup-grid">
+        <label className="lead-field lead-mobile-field">
           <span>Mobile Number <em>*</em></span>
           <input name="mobileNumber" type="tel" value={form.mobileNumber} onChange={handleChange} inputMode="numeric" autoComplete="tel-national" pattern="[6-9][0-9]{9}" maxLength={10} required title="Enter a 10-digit mobile number starting with 6, 7, 8, or 9." aria-invalid={Boolean(getVisibleFieldError('mobileNumber', form.mobileNumber))} />
           {getVisibleFieldError('mobileNumber', form.mobileNumber) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('mobileNumber', form.mobileNumber)}</p> : null}
         </label>
-        <label className="lead-field">
+        <label className="lead-field lead-email-field">
           <span>Email ID</span>
           <input name="email" type="email" value={form.email} onChange={handleChange} maxLength={254} pattern={EMAIL_PATTERN} autoComplete="email" title="Enter a valid email address with a complete domain." aria-invalid={Boolean(form.email && getFieldValidationMessage('email', form.email))} />
           {form.email && getFieldValidationMessage('email', form.email) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('email', form.email)}</p> : null}
         </label>
-      </div>
-
-      <div className="lead-personal-status-row">
-        <label className="lead-field">
+        <label className="lead-field lead-contact-residential">
           <span>Residential Status</span>
           <select name="residentialStatus" value={form.residentialStatus} onChange={handleChange}>
             {getSelectPlaceholder('residentialStatus')}
@@ -1647,7 +1699,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           </select>
         </label>
 
-        <label className="lead-field">
+        <label className="lead-field lead-contact-gender">
           <span>Gender <em>*</em></span>
           <select name="gender" value={form.gender} onChange={handleChange} required>
             {getSelectPlaceholder('gender')}
@@ -1655,22 +1707,20 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           </select>
         </label>
 
-        <label className="lead-field">
+        <label className="lead-field lead-contact-marital">
           <span>Marital Status <em>*</em></span>
           <select name="maritalStatus" value={form.maritalStatus} onChange={handleChange} required>
             {getSelectPlaceholder('maritalStatus')}
             {getLookupValues('maritalStatus', form.maritalStatus).map((option) => <option key={option.id} value={option.name}>{option.name}</option>)}
           </select>
         </label>
-      </div>
 
-      <div className="lead-personal-passport-row">
-        <label className="lead-field">
+        <label className="lead-field lead-contact-passport">
           <span>Passport No.</span>
           <input name="passportNo" value={form.passportNo} onChange={handleChange} pattern="[A-Z][0-9]{7}" maxLength={8} title="Enter an Indian passport number in the format A1234567." />
         </label>
 
-        <label className="lead-field">
+        <label className="lead-field lead-contact-passport-expiry">
           <span>Passport Expiry Date</span>
           <LeadDatePicker
             id="lead-passport-expiry-date"
@@ -1683,7 +1733,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           />
         </label>
 
-        <label className="lead-field">
+        <label className="lead-field lead-contact-income">
           <span>Income Source</span>
           <input name="incomeSource" value={form.incomeSource} onChange={handleChange} />
         </label>
@@ -1798,7 +1848,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
         {downPaymentError ? <p id="lead-down-payment-error" role="alert" className="lead-inline-hint lead-inline-hint-error">{downPaymentError}</p> : null}
       </label>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: '12px' }}>
+      <div className="lead-tenure-row">
         <label className="lead-field" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           <span>Tenure</span>
           <input name="tenure" type="number" min="1" value={form.tenure} onChange={handleChange} required={!initialData || Boolean(initialData.tenure)} style={{ minHeight: '36px' }} />
