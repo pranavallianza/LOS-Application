@@ -309,6 +309,8 @@ export default function GoldLoanDashboard() {
       <style jsx>{`
         .gold-loan-dashboard {
           min-width: 0;
+          color: #244e6c;
+          font-family: inherit;
           font-size: 12px;
         }
 
@@ -320,14 +322,23 @@ export default function GoldLoanDashboard() {
 
         .gold-loan-dashboard :global(.page-header h1) {
           margin: 0;
+          color: #244e6c;
+          font-family: inherit;
           font-size: 23px;
           line-height: 1.2;
         }
 
+        .gold-loan-dashboard :global(.page-header p) {
+          color: #526b76;
+          font-size: 12px;
+        }
+
         .gold-loan-dashboard :global(.gold-applications-card) {
           min-width: 0;
-          padding: 17px;
-          border-radius: 10px;
+          padding: 16px;
+          border: 1px solid #b5c8d6;
+          border-radius: 4px;
+          background: #eaf4f8;
         }
 
         .gold-applications-heading {
@@ -340,23 +351,25 @@ export default function GoldLoanDashboard() {
 
         .gold-applications-heading h2 {
           margin: 0;
-          color: #23474c;
-          font: 700 16px Manrope, sans-serif;
+          color: #244e6c;
+          font-family: inherit;
+          font-size: 16px;
+          font-weight: 700;
         }
 
         .gold-applications-heading p {
           margin: 5px 0 0;
-          color: #829195;
+          color: #526b76;
           font-size: 11px;
         }
 
         .gold-live-label {
           flex: 0 0 auto;
           padding: 5px 9px;
-          border: 1px solid #e3ebea;
-          border-radius: 20px;
-          color: #718185;
-          background: #f8fbfa;
+          border: 1px solid #b5c8d6;
+          border-radius: 3px;
+          color: #244e6c;
+          background: #f7fbff;
           font-size: 10px;
           font-weight: 600;
         }
@@ -376,15 +389,15 @@ export default function GoldLoanDashboard() {
           align-items: center;
           gap: 9px;
           padding: 0 11px;
-          border: 1px solid #dfe8e8;
-          border-radius: 6px;
-          color: #849497;
-          background: #fff;
+          border: 1px solid #b5c8d6;
+          border-radius: 3px;
+          color: #526b76;
+          background: #f7fbff;
         }
 
         .gold-search-field:focus-within {
-          border-color: #70aaa4;
-          box-shadow: 0 0 0 3px #177e7a18;
+          border-color: #315f80;
+          box-shadow: 0 0 0 2px #315f8026;
         }
 
         .gold-search-field input {
@@ -394,13 +407,13 @@ export default function GoldLoanDashboard() {
           padding: 0;
           border: 0;
           outline: 0;
-          color: #33474c;
+          color: #244e6c;
           background: transparent;
           font-size: 12px;
         }
 
         .gold-search-field input::placeholder {
-          color: #9aa8aa;
+          color: #718797;
         }
 
         .gold-search-button {
@@ -411,17 +424,18 @@ export default function GoldLoanDashboard() {
           justify-content: center;
           gap: 7px;
           padding: 0 15px;
-          border: 1px solid #177e7a;
-          border-radius: 6px;
+          border: 1px solid #315f80;
+          border-radius: 3px;
           color: #fff;
-          background: #177e7a;
+          background: #315f80;
           font-size: 12px;
           font-weight: 600;
           cursor: pointer;
         }
 
         .gold-search-button:hover {
-          background: #126d69;
+          border-color: #244b67;
+          background: #244b67;
         }
 
         .gold-results-summary {
@@ -430,20 +444,21 @@ export default function GoldLoanDashboard() {
           justify-content: space-between;
           gap: 12px;
           margin-bottom: 10px;
-          color: #7b8b8f;
+          color: #526b76;
           font-size: 11px;
         }
 
         .gold-results-summary strong {
-          color: #3b5a5e;
+          color: #244e6c;
           font-size: 12px;
         }
 
         .gold-table-scroll {
           width: 100%;
           overflow-x: auto;
-          border: 1px solid #e7eded;
-          border-radius: 7px;
+          border: 1px solid #b5c8d6;
+          border-radius: 3px;
+          background: #fff;
         }
 
         .gold-applications-table {
@@ -457,13 +472,13 @@ export default function GoldLoanDashboard() {
         .gold-applications-table th {
           height: 40px;
           padding: 0 11px;
-          border-bottom: 1px solid #e7eded;
-          color: #7d8e92;
-          background: #f7faf9;
-          font-size: 10px;
+          border-bottom: 1px solid #b5c8d6;
+          color: #244e6c;
+          background: #d6e8f4;
+          font-size: 11px;
           font-weight: 700;
-          letter-spacing: .035em;
-          text-transform: uppercase;
+          letter-spacing: 0;
+          text-transform: none;
           white-space: nowrap;
         }
 
@@ -471,8 +486,8 @@ export default function GoldLoanDashboard() {
           max-width: 210px;
           height: 47px;
           padding: 0 11px;
-          border-bottom: 1px solid #edf1f1;
-          color: #405b60;
+          border-bottom: 1px solid #d7e2e8;
+          color: #244e6c;
           font-size: 11px;
           font-weight: 500;
           overflow: hidden;
@@ -485,16 +500,16 @@ export default function GoldLoanDashboard() {
         }
 
         .gold-applications-table tbody tr:hover {
-          background: #fbfdfc;
+          background: #f7fbff;
         }
 
         .gold-applications-table .gold-application-id {
-          color: #267a7a;
+          color: #315f80;
           font-weight: 700;
         }
 
         .gold-applications-table .gold-loan-amount {
-          color: #344f55;
+          color: #244e6c;
           font-weight: 700;
         }
 
@@ -503,7 +518,7 @@ export default function GoldLoanDashboard() {
           align-items: center;
           min-height: 23px;
           padding: 3px 8px;
-          border-radius: 20px;
+          border-radius: 3px;
           color: #617377;
           background: #eef2f2;
           font-size: 11px;
@@ -545,24 +560,24 @@ export default function GoldLoanDashboard() {
           height: 29px;
           display: inline-grid;
           place-items: center;
-          border: 1px solid #dfe8e8;
-          border-radius: 6px;
-          color: #267a7a;
+          border: 1px solid #b5c8d6;
+          border-radius: 3px;
+          color: #315f80;
           background: #fff;
           cursor: pointer;
         }
 
         .gold-action-button:hover,
         .gold-page-button:hover:not(:disabled) {
-          border-color: #8bbab4;
-          color: #165f5c;
-          background: #edf6f4;
+          border-color: #315f80;
+          color: #244b67;
+          background: #eaf4f8;
         }
 
         .gold-table-message {
           height: 105px !important;
           max-width: none !important;
-          color: #849497 !important;
+          color: #526b76 !important;
           text-align: center;
           white-space: normal !important;
         }
@@ -573,13 +588,13 @@ export default function GoldLoanDashboard() {
           justify-content: flex-end;
           gap: 12px;
           padding-top: 12px;
-          color: #718185;
+          color: #526b76;
           font-size: 11px;
         }
 
         .gold-page-indicator {
           margin-right: 2px;
-          color: #5f7075;
+          color: #244e6c;
           font-weight: 600;
           white-space: nowrap;
         }
@@ -598,7 +613,24 @@ export default function GoldLoanDashboard() {
         .gold-action-button:focus-visible,
         .gold-page-button:focus-visible,
         .gold-search-button:focus-visible {
-          outline: 3px solid #177e7a33;
+          outline: 2px solid #315f8055;
+          outline-offset: 2px;
+        }
+
+        .gold-loan-dashboard :global(.apply-button) {
+          border-color: #315f80 !important;
+          background: #315f80 !important;
+          border-radius: 3px;
+          font-family: inherit;
+        }
+
+        .gold-loan-dashboard :global(.apply-button:hover) {
+          border-color: #244b67 !important;
+          background: #244b67 !important;
+        }
+
+        .gold-loan-dashboard :global(.apply-button:focus-visible) {
+          outline: 2px solid #315f8055;
           outline-offset: 2px;
         }
 

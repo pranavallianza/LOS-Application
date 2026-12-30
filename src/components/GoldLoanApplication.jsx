@@ -928,8 +928,6 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
     if (values.loanAccountNumber) validateIdentifier('loanAccountNumber', values.loanAccountNumber, 'Account number', errors);
     validateCode('productCode', values.productCode, 'Product code', errors, true);
     validateTextLength('productName', values.productName, 'Product description', errors, true, MIN_TEXT_LENGTH, MAX_DESCRIPTION_LENGTH);
-    validateCode('schemeCode', values.schemeCode, 'Scheme code', errors, true);
-    validateTextLength('schemeDescription', values.schemeDescription, 'Scheme description', errors, true, MIN_TEXT_LENGTH, MAX_DESCRIPTION_LENGTH);
     validateLookupField('modeOfOperation', values.modeOfOperation, 'Mode of operation', lookupOptions, 'modeOfOperation', errors);
     validateLookupField('aliasPrefix', values.aliasPrefix, 'Alias title', lookupOptions, 'title', errors, false);
     validateTextLength('aliasName', values.aliasName, 'Alias name', errors, false, 1, MAX_NAME_LENGTH);
@@ -2364,6 +2362,20 @@ export function LoanApplicationFormPage({
   };
 
   const handleCancel = () => handleReturnToDashboard();
+  const renderStepOk = () => (
+    !readOnly && currentStep < steps.length - 1 ? (
+      <div className="gold-section-ok-row gold-next-step-ok-row">
+        <button
+          className="loan-secondary-btn"
+          type="button"
+          onClick={goToNextStep}
+          disabled={isConfirmingNext}
+        >
+          {isConfirmingNext ? 'Confirming...' : 'OK'}
+        </button>
+      </div>
+    ) : null
+  );
 
   const renderSectionContext = (fields, className = '') => (
     <div className={`loan-form-grid gold-section-context ${className}`}>
@@ -2750,7 +2762,7 @@ export function LoanApplicationFormPage({
               >
                 <ArrowLeft size={14} aria-hidden="true" />
               </button>
-              <nav className="loan-form-nav" role="tablist" aria-label="Gold Loan application sections">
+              <nav className={`loan-form-nav ${currentStep === 0 ? 'gold-account-info-nav' : ''}`} role="tablist" aria-label="Gold Loan application sections">
                 {steps.map((label, index) => {
                   const isCurrent = index === currentStep;
                   return (
@@ -2771,7 +2783,7 @@ export function LoanApplicationFormPage({
               </nav>
             </div>
 
-            <div className="loan-form-panel" id="gold-loan-form-panel" role="tabpanel" aria-labelledby={`gold-loan-tab-${currentStep}`}>
+            <div className={`loan-form-panel ${currentStep === 0 ? 'gold-account-info-panel' : ''} ${currentStep < steps.length - 1 ? 'gold-reference-step-panel' : ''}`} id="gold-loan-form-panel" role="tabpanel" aria-labelledby={`gold-loan-tab-${currentStep}`}>
           {showFrontendSuccess && (
             <div className="bank-master-success" role="status">
               <Check size={17} aria-hidden="true" />
@@ -2795,7 +2807,7 @@ export function LoanApplicationFormPage({
           <form onSubmit={handleSubmit} noValidate>
             <fieldset className="loan-form-readonly-fieldset" disabled={readOnly}>
             {currentStep === 0 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-account-info-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   <div className="loan-form-grid gold-account-grid gold-account-primary-grid">
                     <LoanField id="customerId" label="Customer No" value={form.customerId} onChange={(value) => updateField('customerId', value)} error={validationErrors.customerId} maxLength={MAX_TEXT_LENGTH} strictCode onInvalidCodeInput={() => invalidCodeInput('customerId')} required />
@@ -2806,71 +2818,75 @@ export function LoanApplicationFormPage({
                   {branchError && <p className="field-error" role="status">Branch list unavailable: {branchError}. Enter a branch code.</p>}
 
                   <div className="loan-form-grid gold-account-grid gold-account-product-grid gold-form-row">
-                    <LoanField
-                      id="productCode"
-                      label="Product Code"
-                      value={form.productCode}
-                      onChange={productCodeOptions.length ? selectProductCode : (value) => updateField('productCode', value)}
-                      options={productCodeOptions.length ? withCurrentLookupValue(productCodeOptions, form.productCode) : undefined}
-                      error={validationErrors.productCode}
-                      maxLength={30}
-                      strictCode
-                      onInvalidCodeInput={() => invalidCodeInput('productCode')}
-                      required
-                    />
-                    <LoanField id="productName" label="Product Name" value={form.productName} onChange={(value) => updateField('productName', value)} error={validationErrors.productName} maxLength={MAX_DESCRIPTION_LENGTH} readOnly={productCodeOptions.length > 0} required />
-                    <LoanField id="schemeCode" label="Scheme Code" value={form.schemeCode} onChange={(value) => updateField('schemeCode', value)} error={validationErrors.schemeCode} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('schemeCode')} required />
-                    <LoanField id="schemeDescription" label="Scheme Name" value={form.schemeDescription} onChange={(value) => updateField('schemeDescription', value)} error={validationErrors.schemeDescription} maxLength={MAX_DESCRIPTION_LENGTH} required />
+                    <div className="gold-account-product-pair">
+                      <LoanField
+                        id="productCode"
+                        label="Product Code"
+                        value={form.productCode}
+                        onChange={productCodeOptions.length ? selectProductCode : (value) => updateField('productCode', value)}
+                        options={productCodeOptions.length ? withCurrentLookupValue(productCodeOptions, form.productCode) : undefined}
+                        error={validationErrors.productCode}
+                        maxLength={30}
+                        strictCode
+                        onInvalidCodeInput={() => invalidCodeInput('productCode')}
+                        required
+                      />
+                      <LoanField id="productName" label="Product Name" value={form.productName} onChange={(value) => updateField('productName', value)} error={validationErrors.productName} maxLength={MAX_DESCRIPTION_LENGTH} readOnly={productCodeOptions.length > 0} placeholder="Product Name" required />
+                    </div>
                   </div>
                   {productsError && <p className="field-error" role="status">{productsError} Enter product details manually.</p>}
 
                   <div className="loan-form-grid gold-account-name-grid gold-form-row">
-                    <LoanField id="title" label="A/c Name Title" value={form.title} onChange={(value) => updateField('title', value)} options={getLookupOptionsOrText('title', form.title)} error={validationErrors.title} required />
-                    <LoanField id="firstName" label="First Name" value={form.firstName} onChange={(value) => updateField('firstName', value)} error={validationErrors.firstName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('firstName')} required />
-                    <LoanField id="middleName" label="Middle Name" value={form.middleName} onChange={(value) => updateField('middleName', value)} error={validationErrors.middleName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('middleName')} />
-                    <LoanField id="lastName" label="Last Name" value={form.lastName} onChange={(value) => updateField('lastName', value)} error={validationErrors.lastName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('lastName')} required />
+                    <LoanField id="title" label="A/c Name" value={form.title} onChange={(value) => updateField('title', value)} options={getLookupOptionsOrText('title', form.title)} error={validationErrors.title} required />
+                    <LoanField id="firstName" label="First Name" value={form.firstName} onChange={(value) => updateField('firstName', value)} error={validationErrors.firstName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('firstName')} placeholder="First Name" required />
+                    <LoanField id="middleName" label="Middle Name" value={form.middleName} onChange={(value) => updateField('middleName', value)} error={validationErrors.middleName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('middleName')} placeholder="Middle Name" />
+                    <LoanField id="lastName" label="Last Name" value={form.lastName} onChange={(value) => updateField('lastName', value)} error={validationErrors.lastName} strictName maxLength={MAX_NAME_LENGTH} onInvalidNameInput={() => invalidNameInput('lastName')} placeholder="Last Name" required />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-alias-grid gold-form-row">
-                    <LoanField id="aliasPrefix" label="Alias Title" value={form.aliasPrefix} onChange={(value) => updateField('aliasPrefix', value)} options={getLookupOptionsOrText('title', form.aliasPrefix)} error={validationErrors.aliasPrefix} />
-                    <LoanField id="aliasName" label="Alias Name" value={form.aliasName} onChange={(value) => updateField('aliasName', value)} error={validationErrors.aliasName} maxLength={MAX_NAME_LENGTH} />
+                    <div className="gold-account-alias-pair">
+                      <LoanField id="aliasPrefix" label="Alias Name" value={form.aliasPrefix} onChange={(value) => updateField('aliasPrefix', value)} options={getLookupOptionsOrText('title', form.aliasPrefix)} error={validationErrors.aliasPrefix} />
+                      <LoanField id="aliasName" label="Alias Value" value={form.aliasName} onChange={(value) => updateField('aliasName', value)} error={validationErrors.aliasName} maxLength={MAX_NAME_LENGTH} placeholder="Alias Name" />
+                    </div>
+                    <LoanField id="accountType" label="Account Type" value={form.accountType} onChange={() => {}} placeholder="Set by the system" readOnly />
+                  </div>
+                  <div className="loan-form-grid gold-account-grid gold-account-system-grid gold-form-row">
                     <LoanField id="customerType" label="Customer Type" value={form.customerType} onChange={() => {}} placeholder="Set by the system" readOnly />
                     <LoanField id="modeOfOperation" label="Mode of Operation" value={form.modeOfOperation} onChange={(value) => updateField('modeOfOperation', value)} options={getLookupOptionsOrText('modeOfOperation', form.modeOfOperation)} error={validationErrors.modeOfOperation} required />
+                    <LoanField id="accountStatus" label="Account Status" value={form.accountStatus} onChange={() => {}} placeholder="Set by the system" readOnly />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-freeze-grid gold-form-row">
                     <LoanField id="freezeType" label="Freeze Type" value={form.freezeType} onChange={(value) => updateField('freezeType', value)} options={getLookupOptionsOrText('freezeType', form.freezeType)} error={validationErrors.freezeType} />
                     <LoanField id="freezeReason" label="Freeze Reason" value={form.freezeReason} onChange={(value) => updateField('freezeReason', value)} error={validationErrors.freezeReason} maxLength={MAX_TEXT_LENGTH} />
-                    <LoanField id="accountType" label="Account Type" value={form.accountType} onChange={() => {}} placeholder="Set by the system" readOnly />
-                    <LoanField id="accountStatus" label="Account Status" value={form.accountStatus} onChange={() => {}} placeholder="Set by the system" readOnly />
+                    <LoanField id="panNumber" label="PAN No" value={form.panNumber} onChange={(value) => updateField('panNumber', value.toUpperCase())} error={validationErrors.panNumber} maxLength={10} />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-charges-grid gold-form-row">
                     <LoanField id="collectCharges" label="Collect Charges" value={form.collectCharges} onChange={(value) => updateField('collectCharges', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.collectCharges} required />
                     <LoanField id="statementFrequency" label="Statement Frequency" value={form.statementFrequency} onChange={(value) => updateField('statementFrequency', value)} options={getLookupOptionsOrText('statementFrequency', form.statementFrequency)} error={validationErrors.statementFrequency} required />
-                    <LoanField id="panNumber" label="PAN No" value={form.panNumber} onChange={(value) => updateField('panNumber', value.toUpperCase())} error={validationErrors.panNumber} maxLength={10} />
                     <LoanField id="allowSweep" label="Allow Sweep" value={form.allowSweep} onChange={(value) => updateField('allowSweep', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.allowSweep} required />
+                    <LoanField id="nextPrintingDate" label="Next Printing Date" type="date" value={form.nextPrintingDate} onChange={(value) => updateField('nextPrintingDate', value)} error={validationErrors.nextPrintingDate} />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-dates-grid gold-form-row">
                     <LoanField id="baseCurrency" label="Base CCY" value={form.baseCurrency} onChange={(value) => updateField('baseCurrency', value)} options={getLookupOptionsOrText('baseCurrency', form.baseCurrency)} error={validationErrors.baseCurrency} required />
-                    <LoanField id="nextPrintingDate" label="Next Printing Date" type="date" value={form.nextPrintingDate} onChange={(value) => updateField('nextPrintingDate', value)} error={validationErrors.nextPrintingDate} />
                     <LoanField id="lastTransactionDate" label="Last Transaction Date" type="date" value={form.lastTransactionDate} onChange={(value) => updateField('lastTransactionDate', value)} error={validationErrors.lastTransactionDate} max={getCurrentDateString()} />
                     <LoanField id="hniIndicator" label="HNI Indicator" value={form.hniIndicator} onChange={(value) => updateField('hniIndicator', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.hniIndicator} required />
                   </div>
                   <div className="loan-form-grid gold-account-manager-grid gold-form-row">
-                    <LoanField id="relationshipManagerCode" label="Relationship Manager Code" value={form.relationshipManagerCode} onChange={(value) => updateField('relationshipManagerCode', value)} error={validationErrors.relationshipManagerCode} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('relationshipManagerCode')} />
-                    <LoanField id="relationshipManagerName" label="Relationship Manager Name" value={form.relationshipManagerName} onChange={(value) => updateField('relationshipManagerName', value)} error={validationErrors.relationshipManagerName} maxLength={MAX_NAME_LENGTH} strictName onInvalidNameInput={() => invalidNameInput('relationshipManagerName')} />
+                    <LoanField id="relationshipManagerCode" label="Relationship Manager" value={form.relationshipManagerCode} onChange={(value) => updateField('relationshipManagerCode', value)} error={validationErrors.relationshipManagerCode} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('relationshipManagerCode')} placeholder="Code" />
+                    <LoanField id="relationshipManagerName" label="Relationship Manager Name" value={form.relationshipManagerName} onChange={(value) => updateField('relationshipManagerName', value)} error={validationErrors.relationshipManagerName} maxLength={MAX_NAME_LENGTH} strictName onInvalidNameInput={() => invalidNameInput('relationshipManagerName')} placeholder="Relationship Manager Name" />
                   </div>
                 </div>
               </div>
             )}
 
             {currentStep === 1 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-nomination-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-no', label: 'Customer No', value: form.customerId, onChange: (value) => updateField('customerId', value), error: validationErrors.customerId, maxLength: MAX_TEXT_LENGTH, strictCode: true, onInvalidCodeInput: () => invalidCodeInput('customerId'), readOnly: false, required: true },
                     { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ])}
+                  ], 'gold-form-context')}
                   {validationErrors.nominees && <p className="field-error" role="alert">{validationErrors.nominees}</p>}
                   <div className="gold-table-actions">
                     <button className="secondary-button" type="button" onClick={addNominee}>
@@ -2882,6 +2898,18 @@ export function LoanApplicationFormPage({
                   </div>
                   <div className="loan-data-table-wrap gold-data-table-wrap">
                     <table className="loan-data-table gold-nominee-table">
+                      <colgroup>
+                        <col style={{ width: '3.3%' }} />
+                        <col style={{ width: '9.3%' }} />
+                        <col style={{ width: '6.6%' }} />
+                        <col style={{ width: '9.4%' }} />
+                        <col style={{ width: '25%' }} />
+                        <col style={{ width: '8%' }} />
+                        <col style={{ width: '9.9%' }} />
+                        <col style={{ width: '10%' }} />
+                        <col style={{ width: '8.5%' }} />
+                        <col style={{ width: '10%' }} />
+                      </colgroup>
                       <thead>
                         <tr>
                           <th scope="col">Sr</th>
@@ -2922,45 +2950,42 @@ export function LoanApplicationFormPage({
                     </table>
                   </div>
                 </div>
+                {renderStepOk()}
               </div>
             )}
 
             {currentStep === 3 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-limit-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
-                    { id: 'customer-no', label: 'Customer No', value: form.customerId, onChange: (value) => updateField('customerId', value), error: validationErrors.customerId, maxLength: MAX_TEXT_LENGTH, strictCode: true, onInvalidCodeInput: () => invalidCodeInput('customerId'), readOnly: false, required: true },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
-                    { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ], 'gold-context-two')}
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                  ], 'gold-form-context gold-name-context')}
                   <div className="loan-form-grid gold-limit-entry-grid gold-limit-entry-three-grid gold-form-row">
                     <LoanField id="sanctionLimit" label="Sanctioned Limit" type="number" min="0.01" step="any" value={form.sanctionLimit} onChange={(value) => updateField('sanctionLimit', value)} error={validationErrors.sanctionLimit} required />
                     <LoanField id="cibilScore" label="CIBIL Score" type="number" min="0" max="900" step="1" value={form.cibilScore} onChange={(value) => updateField('cibilScore', value)} error={validationErrors.cibilScore} />
                     <LoanField id="effectiveDate-limit" label="Effective Date" type="date" value={form.effectiveDate} onChange={(value) => updateField('effectiveDate', value)} error={validationErrors.effectiveDate} required />
                   </div>
-                  <div className="loan-form-grid gold-limit-entry-grid gold-form-row">
+                  <div className="loan-form-grid gold-limit-entry-grid gold-limit-rate-grid gold-form-row">
                     <LoanField id="sanctionedDate" label="Sanctioned Date" type="date" value={form.sanctionedDate} onChange={(value) => updateField('sanctionedDate', value)} error={validationErrors.sanctionedDate} required />
                     <LoanField id="sanctionAuthority" label="Sanctioning Authority" value={form.sanctionAuthority} onChange={(value) => updateField('sanctionAuthority', value)} error={validationErrors.sanctionAuthority} maxLength={MAX_NAME_LENGTH} required />
                     <LoanField id="interestRate" label="Interest Rate (%)" type="number" min="0" max="100" step="0.01" value={form.interestRate} onChange={(value) => updateField('interestRate', value)} error={validationErrors.interestRate} required />
                     <LoanField id="offsetRate" label="Offset Rate (%)" type="number" min="0" max="100" step="0.01" value={form.offsetRate} onChange={(value) => updateField('offsetRate', value)} error={validationErrors.offsetRate} />
                     <LoanField id="totalInterestRate" label="Total Interest Rate (%)" type="number" value={form.totalInterestRate} error={validationErrors.totalInterestRate} readOnly required />
                   </div>
-                  <div className="loan-form-grid gold-limit-entry-grid gold-form-row">
+                  <div className="loan-form-grid gold-limit-entry-grid gold-limit-repayment-grid gold-form-row">
                     <LoanField id="emiFixed" label="EMI Date Fixed" value={form.emiFixed} onChange={(value) => updateField('emiFixed', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.emiFixed} required />
                     <LoanField id="emi" label="EMI (Y/N)" value={form.emi} onChange={(value) => updateField('emi', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.emi} required />
                     <LoanField id="bulletPayment" label="Bullet Payment" value={form.bulletPayment} onChange={(value) => updateField('bulletPayment', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.bulletPayment} required />
                     <LoanField id="instalmentAmount" label="Instalment Amount" type="number" min="0.01" step="any" value={form.instalmentAmount} onChange={(value) => updateField('instalmentAmount', value)} error={validationErrors.instalmentAmount} required={form.emi === 'Yes'} />
                     <LoanField id="tenureMonths" label="Tenure (months)" type="number" min="1" max="600" step="1" value={form.tenureMonths} onChange={(value) => updateField('tenureMonths', value)} error={validationErrors.tenureMonths} required />
-                  </div>
-                  <div className="loan-form-grid gold-limit-entry-grid gold-form-row">
                     <LoanField id="moratorium" label="Moratorium (Y/N)" value={form.moratorium} onChange={(value) => updateField('moratorium', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.moratorium} required />
                     <LoanField id="moratoriumMonths" label="Moratorium Period (months)" type="number" min="0" max="600" step="1" value={form.moratoriumMonths} onChange={(value) => updateField('moratoriumMonths', value)} error={validationErrors.moratoriumMonths} disabled={form.moratorium === 'No'} />
                     <LoanField id="repaymentStartDate" label="Instalment Start Date" type="date" value={form.repaymentStartDate} onChange={(value) => updateField('repaymentStartDate', value)} error={validationErrors.repaymentStartDate} required={form.emi === 'Yes'} />
                     <LoanField id="instalmentEndDate" label="Instalment End Date" type="date" value={form.instalmentEndDate} onChange={(value) => updateField('instalmentEndDate', value)} error={validationErrors.instalmentEndDate} required={form.emi === 'Yes'} />
                     <LoanField id="expiryDate" label="Expiry Date" type="date" value={form.expiryDate} onChange={(value) => updateField('expiryDate', value)} error={validationErrors.expiryDate} required />
                   </div>
-                  <div className="loan-form-grid gold-limit-entry-grid gold-form-row">
+                  <div className="loan-form-grid gold-limit-entry-grid gold-limit-classification-grid gold-form-row">
                     <LoanField id="assetClassification" label="Asset Classification" value={form.assetClassification} onChange={(value) => updateField('assetClassification', value)} options={getLookupOptionsOrText('assetClassification', form.assetClassification)} error={validationErrors.assetClassification} required />
                     <LoanField id="instalmentCycle" label="Instalment Cycle" value={form.instalmentCycle} onChange={(value) => updateField('instalmentCycle', value)} options={getLookupOptionsOrText('instalmentCycle', form.instalmentCycle)} error={validationErrors.instalmentCycle} required />
                     <LoanField id="rescheduled" label="Rescheduled (Y/N)" value={form.rescheduled} onChange={(value) => updateField('rescheduled', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.rescheduled} required />
@@ -2988,11 +3013,12 @@ export function LoanApplicationFormPage({
                     </fieldset>
                   </div>
                 </div>
+                {renderStepOk()}
               </div>
             )}
 
             {currentStep === 5 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-charges-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     {
@@ -3007,7 +3033,7 @@ export function LoanApplicationFormPage({
                     { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-amount', label: 'Sanction Amount', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ])}
+                  ], 'gold-form-context gold-charge-context')}
                   <div className="gold-charges-list">
                     {[
                       ['valuationFeesYn', 'Valuation Fees'],
@@ -3029,19 +3055,20 @@ export function LoanApplicationFormPage({
                     ))}
                   </div>
                 </div>
+                {renderStepOk()}
               </div>
             )}
 
             {currentStep === 4 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-basic-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-limit', label: 'Sanctioned Limit', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ])}
-                  <div className="loan-form-grid gold-basic-maintenance-grid gold-form-row">
+                  ], 'gold-form-context gold-name-context')}
+                  <div className="loan-form-grid gold-basic-maintenance-grid gold-basic-reference-grid gold-form-row">
                     <LoanField id="basic-termCode" label="Term Code" value={form.basicDetails.termCode} onChange={(value) => updateSectionField('basicDetails', 'termCode', value)} options={getLookupOptionsOrText('termCode', form.basicDetails.termCode)} error={validationErrors['basicDetails.termCode']} required />
                     <LoanField id="basic-borrowerCategory" label="Borrower Category" value={form.basicDetails.borrowerCategory} onChange={(value) => updateSectionField('basicDetails', 'borrowerCategory', value)} options={getLookupOptionsOrText('borrowerCategory', form.basicDetails.borrowerCategory)} error={validationErrors['basicDetails.borrowerCategory']} required />
                     <LoanField id="basic-weakerSection" label="Weaker Section" value={form.basicDetails.weakerSection} onChange={(value) => updateSectionField('basicDetails', 'weakerSection', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.weakerSection']} required />
@@ -3060,21 +3087,22 @@ export function LoanApplicationFormPage({
                     <LoanField id="basic-secured" label="Secured" value={form.basicDetails.secured} onChange={(value) => updateSectionField('basicDetails', 'secured', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.secured']} required />
                   </div>
                 </div>
+                {renderStepOk()}
               </div>
             )}
 
             {currentStep === 2 && (
-              <div className="loan-form-section gold-maintenance-section">
+              <div className="loan-form-section gold-maintenance-section gold-security-section gold-next-step-section">
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-no', label: 'Customer No', value: form.customerId, onChange: (value) => updateField('customerId', value), error: validationErrors.customerId, maxLength: MAX_TEXT_LENGTH, strictCode: true, onInvalidCodeInput: () => invalidCodeInput('customerId'), readOnly: false, required: true },
                     { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ])}
+                  ], 'gold-form-context')}
                   <div className="loan-form-grid gold-valuer-grid gold-form-row">
-                    <LoanField id="valuerCode" label="Valuer Code" value={form.security.valuerCode} onChange={(value) => updateSectionField('security', 'valuerCode', value)} error={validationErrors['security.valuerCode']} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('security.valuerCode')} required />
-                    <LoanField id="valuerDescription" label="Valuer Name" value={form.security.valuerDescription} onChange={(value) => updateSectionField('security', 'valuerDescription', value)} error={validationErrors['security.valuerDescription']} maxLength={MAX_NAME_LENGTH} strictName onInvalidNameInput={() => invalidNameInput('security.valuerDescription')} required />
+                    <LoanField id="valuerCode" label="Valuer Code" value={form.security.valuerCode} onChange={(value) => updateSectionField('security', 'valuerCode', value)} error={validationErrors['security.valuerCode']} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('security.valuerCode')} placeholder="Code" required />
+                    <LoanField id="valuerDescription" label="Valuer Name" value={form.security.valuerDescription} onChange={(value) => updateSectionField('security', 'valuerDescription', value)} error={validationErrors['security.valuerDescription']} maxLength={MAX_NAME_LENGTH} strictName onInvalidNameInput={() => invalidNameInput('security.valuerDescription')} placeholder="Valuer Name" required />
                   </div>
                   <div className="gold-table-actions gold-security-actions">
                     <button className="secondary-button" type="button" onClick={addInventoryItem}>
@@ -3088,15 +3116,15 @@ export function LoanApplicationFormPage({
                     <table className="loan-data-table gold-inventory-table">
                       <colgroup>
                         <col style={{ width: '4%' }} />
-                        <col style={{ width: '12%' }} />
-                        <col style={{ width: '17%' }} />
-                        <col style={{ width: '7%' }} />
-                        <col style={{ width: '7%' }} />
-                        <col style={{ width: '10%' }} />
                         <col style={{ width: '11%' }} />
+                        <col style={{ width: '14%' }} />
+                        <col style={{ width: '8%' }} />
+                        <col style={{ width: '8%' }} />
                         <col style={{ width: '9%' }} />
-                        <col style={{ width: '9%' }} />
-                        <col style={{ width: '9%' }} />
+                        <col style={{ width: '20%' }} />
+                        <col style={{ width: '7%' }} />
+                        <col style={{ width: '9.5%' }} />
+                        <col style={{ width: '9.5%' }} />
                       </colgroup>
                       <thead>
                         <tr>
@@ -3144,6 +3172,7 @@ export function LoanApplicationFormPage({
                     <LoanField id="limitAvailable" label="Limit Available for Sanction" value={form.security.limitAvailable} placeholder="Auto" error={validationErrors['security.limitAvailable']} readOnly />
                   </div>
                 </div>
+                {renderStepOk()}
               </div>
             )}
 
@@ -3155,7 +3184,7 @@ export function LoanApplicationFormPage({
                     { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-amount', label: 'Sanction Amount', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
-                  ])}
+                  ], 'gold-form-context gold-disbursement-context')}
                   <div className="gold-disbursement-panel">
                     <LoanField
                       id="disbursementMode"
@@ -3183,7 +3212,7 @@ export function LoanApplicationFormPage({
                   Previous
                 </button>
               )}
-              {currentStep < steps.length - 1 && (
+              {currentStep < steps.length - 1 && readOnly && (
                 <button
                   className="loan-primary-btn"
                   type="button"
@@ -3203,6 +3232,16 @@ export function LoanApplicationFormPage({
               {!readOnly && (
                 <button className="loan-secondary-btn" type="button" onClick={handleCancel}>
                   Cancel
+                </button>
+              )}
+              {!readOnly && currentStep === 0 && (
+                <button
+                  className="loan-primary-btn"
+                  type="button"
+                  onClick={goToNextStep}
+                  disabled={isConfirmingNext}
+                >
+                  {isConfirmingNext ? 'Confirming...' : 'OK'}
                 </button>
               )}
             </div>
@@ -4394,6 +4433,1749 @@ export function LoanApplicationFormPage({
           @media (max-width: 720px) {
             :global(.loan-application-shell .loan-form-panel .loan-step-actions .loan-primary-btn) {
               margin-left: 0;
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section) {
+            border: 0;
+            border-radius: 4px;
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-maintenance-fields) {
+            gap: 7px 14px;
+            padding: 10px 12px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            width: 50%;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid .loan-field) {
+            grid-template-columns: minmax(48px, 66px) minmax(0, 1fr);
+            gap: 4px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field:nth-child(3)) {
+            grid-column: 3 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:first-child) {
+            grid-column: 1 / 3;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            grid-column: 2 / 4;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field) {
+            grid-column: span 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(1)) {
+            grid-column: 1 / 3;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(2)) {
+            grid-column: 3 / 5;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(3)) {
+            grid-column: 3 / 5;
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(4)) {
+            grid-column: 3 / 5;
+            grid-row: 3;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field) {
+            grid-template-columns: minmax(72px, 120px) minmax(0, 1fr);
+            gap: 6px;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field > span:first-child) {
+            color: #244e6c;
+            font-size: 11px;
+            text-align: right;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field input),
+          :global(.loan-application-shell .gold-account-info-section .loan-field select),
+          :global(.loan-application-shell .gold-account-info-section .loan-field .lead-calendar-picker .lead-date-picker-trigger) {
+            height: 30px;
+            min-height: 30px;
+            border-color: #b5c8d6;
+            border-radius: 3px;
+            background-color: #f7fbff;
+            font-size: 11px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field:nth-child(3)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:first-child),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field) {
+              grid-column: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              grid-column: auto;
+              grid-row: auto;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              width: 100%;
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+          }
+
+          @media (max-width: 440px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field:nth-child(3)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:first-child),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              grid-column: auto;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .loan-field) {
+              grid-template-columns: minmax(88px, 35%) minmax(0, 1fr);
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section) {
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-maintenance-fields) {
+            gap: 6px 14px;
+            padding: 8px 12px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid) {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px 14px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(3)) {
+            grid-column: 1 / 3;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(4)) {
+            grid-column: 4 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+            display: grid;
+            grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair) {
+            grid-column: 1 / 3;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+            grid-column: 3 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:first-child) {
+            grid-template-columns: minmax(76px, 84px) minmax(0, 1fr);
+            gap: 5px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:nth-child(2) > span:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:nth-child(2) > span:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child) > span:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:nth-child(2) > span:first-child) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:nth-child(2)) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            width: 50%;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child) {
+            grid-template-columns: minmax(58px, 66px) minmax(0, 1fr);
+            gap: 4px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:first-child select) {
+            max-width: 44px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child) input) {
+            max-width: 138px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+            display: grid;
+            grid-column: 1 / 4;
+            grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+            align-items: center;
+            gap: 6px;
+            min-width: 0;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:first-child) {
+            grid-template-columns: minmax(76px, 84px) minmax(0, 1fr);
+            gap: 5px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+            grid-column: 4 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(1)) {
+            grid-column: 1 / 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(2)) {
+            grid-column: 2 / 4;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(3)) {
+            grid-column: 4 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            grid-column: 1 / 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            grid-column: 2 / 4;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(4)) {
+            grid-column: 4 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(1)) {
+            grid-column: 1 / 2;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(4)) {
+            grid-column: 4 / 5;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(2)) {
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(3)) {
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(4)) {
+            grid-row: 3;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+            grid-template-columns: 180px minmax(0, 430px);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:first-child) {
+            grid-template-columns: minmax(0, 130px) 50px;
+            gap: 5px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:nth-child(2)) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:nth-child(2) > span:first-child) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+          }
+
+          .gold-account-info-nav {
+            flex-wrap: nowrap;
+            justify-content: flex-start;
+            gap: 0;
+            padding: 3px 0 0;
+          }
+
+          .gold-account-info-nav .loan-form-nav-item {
+            flex: 0 0 auto;
+            min-height: 30px;
+            padding: 4px 12px;
+            white-space: nowrap;
+          }
+
+          @media (max-width: 720px) {
+            .gold-account-info-nav {
+              flex-wrap: wrap;
+            }
+
+            .gold-account-info-nav .loan-form-nav-item {
+              white-space: normal;
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:nth-child(2) .field-error),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:nth-child(2) .field-error),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child) .field-error),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:nth-child(2) .field-error),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:nth-child(2) .field-error) {
+            grid-column: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field) {
+            grid-template-columns: minmax(78px, 86px) minmax(0, 1fr);
+            gap: 5px;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field > span:first-child) {
+            font-size: 11px;
+            text-align: right;
+            white-space: nowrap;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .loan-field input),
+          :global(.loan-application-shell .gold-account-info-section .loan-field select),
+          :global(.loan-application-shell .gold-account-info-section .loan-field .lead-calendar-picker .lead-date-picker-trigger) {
+            box-sizing: border-box;
+            height: 26px;
+            min-height: 26px;
+            padding: 0 7px;
+            border-color: #b5c8d6;
+            border-radius: 3px;
+            background: #f7fbff;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(1) input) {
+            max-width: 106px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2) select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(3) input),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(4) .lead-date-picker-trigger),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:first-child select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:first-child select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field input),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field input),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:first-child select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field input),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field select) {
+            max-width: 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:nth-child(2) input),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:nth-child(2) input) {
+            max-width: none;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field) {
+              grid-column: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+              grid-column: span 2;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              grid-column: 1 / 2;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: 180px minmax(0, 430px);
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              grid-column: 1 / -1;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+              grid-template-columns: minmax(150px, 0.9fr) minmax(0, 1.1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              grid-template-columns: minmax(0, 150px) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
+            }
+          }
+
+          @media (max-width: 440px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+              grid-template-columns: minmax(0, 180px) minmax(0, 1fr);
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-panel) {
+            padding: 4px 6px 6px;
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(3)) {
+            justify-self: start;
+            width: 300px;
+            margin-left: 72px;
+            grid-template-columns: 86px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)) {
+            margin-left: 36px;
+            grid-template-columns: 42px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(4)) {
+            margin-left: -40px;
+            grid-template-columns: 120px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair) {
+            box-sizing: border-box;
+            padding-left: 72px;
+            grid-template-columns: 220px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+            box-sizing: border-box;
+            padding-left: 100px;
+            grid-template-columns: 250px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            box-sizing: border-box;
+            width: calc(50% - 72px);
+            margin-left: 72px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child) {
+            grid-template-columns: 84px 44px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+            margin-left: 72px;
+            grid-template-columns: 150px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(2)) {
+            margin-left: 150px;
+            grid-template-columns: 120px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            margin-left: 150px;
+            grid-template-columns: 120px 258px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:first-child) {
+            margin-left: 72px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+            grid-template-columns: 120px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            grid-template-columns: 86px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(4)) {
+            grid-template-columns: 120px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+            grid-template-columns: 216px minmax(0, 430px);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:first-child) {
+            grid-template-columns: 158px 50px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)) {
+              width: auto;
+              grid-column: auto;
+              grid-template-columns: minmax(78px, 86px) minmax(0, 136px);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              grid-column: 1 / -1;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+              grid-template-columns: minmax(0, 1fr);
+              padding-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+            }
+          }
+
+          @media (max-width: 440px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)) {
+              grid-column: 1;
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-maintenance-fields) {
+            gap: 2px 14px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-form-row) {
+            margin-top: 2px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(3)) {
+            margin-left: 56px;
+            grid-template-columns: 78px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)) {
+            margin-left: -8px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(4)) {
+            margin-left: -84px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair) {
+            padding-left: 60px;
+            grid-template-columns: 190px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:first-child) {
+            grid-template-columns: 74px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+            padding-left: 56px;
+            grid-template-columns: 202px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair > .loan-field:first-child) {
+            grid-template-columns: 71px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            width: calc(50% - 110px);
+            margin-left: 40px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child) {
+            grid-template-columns: 74px 44px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+            box-sizing: border-box;
+            width: 550px;
+            max-width: calc(100% - 40px);
+            margin-left: 40px;
+            grid-template-columns: 115px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:first-child) {
+            grid-template-columns: 74px 44px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+            margin-left: -56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            margin-left: 56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(2)) {
+            margin-left: 96px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(3)) {
+            margin-left: -56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            margin-left: 39px;
+            grid-template-columns: 143px 258px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            grid-template-columns: 78px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(4)) {
+            margin-left: -123px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:first-child) {
+            margin-left: 15px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(4)) {
+            margin-left: -154px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid) {
+            grid-template-columns: 200px minmax(0, 430px);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-manager-grid > .loan-field:first-child) {
+            grid-template-columns: 142px 50px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(n)) {
+              width: auto;
+              grid-column: auto;
+              grid-template-columns: minmax(78px, 86px) minmax(0, 136px);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              width: 100%;
+              max-width: 100%;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-scheme-pair) {
+              grid-column: 1 / -1;
+              grid-template-columns: minmax(0, 1fr);
+              padding-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              grid-column: 1 / -1;
+              grid-template-columns: 115px minmax(0, 1fr);
+            }
+          }
+
+          @media (max-width: 440px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-product-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            width: calc(50% - 80px);
+            margin-left: 56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child) {
+            grid-template-columns: 84px 44px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+            width: 503px;
+            max-width: calc(100% - 52px);
+            margin-left: 52px;
+            grid-template-columns: 128px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(2)) {
+            margin-left: 116px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+            margin-left: -56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            margin-left: 68px;
+            grid-template-columns: 174px 258px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)) {
+            grid-column: 4 / 5;
+            grid-row: 1;
+            margin-left: 5px;
+            grid-template-columns: 66px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:first-child) {
+            grid-column: 1 / 2;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair) {
+            grid-column: 1 / -1;
+            grid-template-columns: 230px minmax(0, 360px);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:first-child) {
+            grid-template-columns: 90px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-product-pair > .loan-field:nth-child(2) input) {
+            max-width: 360px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)) {
+            grid-column: 2 / 4;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            grid-column: 1 / 2;
+            margin-left: 56px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(4)) {
+            grid-column: 4 / 5;
+            margin-left: -85px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(2)) {
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(4)) {
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(1)) {
+            grid-column: 1 / 2;
+            grid-row: 1;
+            margin-left: 15px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(2)) {
+            grid-column: 4 / 5;
+            grid-row: 1;
+            margin-left: -79px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(3)) {
+            grid-column: 4 / 5;
+            grid-row: 2;
+            margin-left: -86px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:first-child),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(3)) {
+            margin-left: 56px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              width: 100%;
+              max-width: 100%;
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-system-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field) {
+              margin-left: 0;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(1)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(2)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-charges-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-dates-grid > .loan-field:nth-child(n)) {
+              grid-column: 1 / -1;
+              grid-row: auto;
+              margin-left: 0;
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-panel .loan-step-actions) {
+            margin-top: 0;
+            padding: 8px 12px 12px;
+            border: 0;
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel)) {
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section) {
+            border-color: #b5c8d6;
+            border-radius: 4px;
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-fields) {
+            gap: 6px;
+            padding: 8px 12px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-field) {
+            gap: 5px;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-field > span:first-child) {
+            color: #244e6c;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-field input),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-field select),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-field .lead-calendar-picker .lead-date-picker-trigger) {
+            box-sizing: border-box;
+            height: 26px;
+            min-height: 26px;
+            padding: 0 7px;
+            border-color: #b5c8d6;
+            border-radius: 3px;
+            background: #f7fbff;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .gold-data-table-wrap .loan-field input),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .gold-data-table-wrap .loan-field select) {
+            height: 23px;
+            min-height: 23px;
+            padding: 0 5px;
+            font-size: 9px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .gold-data-table-wrap .loan-field > span:first-child) {
+            font-size: 9px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-radio-group) {
+            border-color: #b5c8d6;
+            background: #f7fbff;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-radio-group legend),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-maintenance-section .loan-radio-group label) {
+            color: #244e6c;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .loan-step-actions) {
+            margin-top: 0;
+            padding: 8px 12px 12px;
+            border: 0;
+            background: #eaf4f8;
+          }
+
+          :global(.loan-application-shell .gold-maintenance-fields > .loan-form-grid.gold-form-context) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            align-items: center;
+            gap: 8px 14px;
+            margin: 0 0 2px;
+            padding: 3px 12px 8px;
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-form-context) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            margin-bottom: 8px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #b5c8d6;
+          }
+
+          :global(.loan-application-shell .gold-charges-section .gold-charge-context) {
+            margin-bottom: 8px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #b5c8d6;
+          }
+
+          :global(.loan-application-shell .gold-disbursement-context) {
+            margin-bottom: 8px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #b5c8d6;
+          }
+
+          :global(.loan-application-shell .gold-form-context > .loan-field:first-child),
+          :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(3)) {
+            margin-left: 38px;
+            grid-template-columns: 120px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-form-context > .loan-field:first-child),
+          :global(.loan-application-shell .gold-nomination-section .gold-form-context > .loan-field:nth-child(3)) {
+            grid-template-columns: 103px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-charge-context > .loan-field:first-child),
+          :global(.loan-application-shell .gold-charge-context > .loan-field:nth-child(3)) {
+            grid-template-columns: 103px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-disbursement-context > .loan-field:first-child),
+          :global(.loan-application-shell .gold-disbursement-context > .loan-field:nth-child(3)) {
+            grid-template-columns: 103px minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-form-context .loan-field > span:first-child) {
+            font-size: 12px;
+          }
+
+          :global(.loan-application-shell .gold-form-context > .loan-field:first-child input) {
+            max-width: 106px;
+          }
+
+          :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(3) input) {
+            max-width: 495px;
+          }
+
+          :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(4)) {
+            width: 236px;
+            margin-right: clamp(0px, 8vw, 120px);
+            justify-self: end;
+            grid-template-columns: 95px 136px;
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-table-actions) {
+            margin: 2px 0 9px;
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-table-actions button) {
+            min-height: 26px;
+            border-color: #b5c8d6;
+            background: #f7fbff;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-nominee-table) {
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-nomination-section .gold-nominee-table th) {
+            font-size: 11px;
+            padding: 7px 4px;
+            background: #d6e8f4;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-nomination-section .gold-nominee-table .loan-field input),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-nomination-section .gold-nominee-table .loan-field select),
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-nomination-section .gold-nominee-table .loan-field .lead-calendar-picker .lead-date-picker-trigger) {
+            box-sizing: border-box;
+            height: 26px;
+            min-height: 26px;
+            padding: 0 5px;
+            border-color: #b5c8d6;
+            border-radius: 3px;
+            background: #f7fbff;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-valuer-grid) {
+            width: max-content;
+            max-width: 100%;
+            margin-left: 38px;
+            grid-template-columns: 194px 294px;
+            gap: 0;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:first-child) {
+            grid-template-columns: 120px 68px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:nth-child(2)) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:nth-child(2) > span:first-child) {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            margin: -1px;
+            padding: 0;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-inventory-table) {
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-inventory-table th) {
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-inventory-table .loan-field input),
+          :global(.loan-application-shell .gold-security-section .gold-inventory-table .loan-field select),
+          :global(.loan-application-shell .gold-security-section .gold-inventory-table .loan-field .lead-calendar-picker .lead-date-picker-trigger) {
+            height: 26px;
+            min-height: 26px;
+            font-size: 11px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-limit-row) {
+            gap: 14px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-limit-row > .loan-field:first-child) {
+            margin-left: 38px;
+            grid-template-columns: 120px 136px;
+          }
+
+          :global(.loan-application-shell .gold-security-section .gold-limit-row > .loan-field:nth-child(2)) {
+            width: 300px;
+            margin-right: clamp(0px, 8vw, 120px);
+            justify-self: end;
+            grid-template-columns: minmax(0, 1fr) 136px;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-form-context > .loan-field:first-child input) {
+            max-width: 495px;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-entry-three-grid) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-classification-grid) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px 14px;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid .loan-field) {
+            grid-template-columns: minmax(0, 1fr) 136px;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid .loan-field > span:first-child) {
+            text-align: right;
+            white-space: nowrap;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid > .loan-field:nth-child(1)) {
+            grid-column: 1;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid > .loan-field:nth-child(2)) {
+            grid-column: 3;
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid > .loan-field:nth-child(3)) {
+            grid-column: 1;
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid > .loan-field:nth-child(4)) {
+            grid-column: 2;
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-rate-grid > .loan-field:nth-child(5)) {
+            grid-column: 3;
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(5)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(8)) {
+            grid-column: 1;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(4)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(7)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(10)) {
+            grid-column: 3;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(6)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(9)) {
+            grid-column: 2;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(3)) {
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(4)) {
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(5)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(6)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(7)) {
+            grid-row: 3;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(8)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(9)),
+          :global(.loan-application-shell .gold-limit-section .gold-limit-repayment-grid > .loan-field:nth-child(10)) {
+            grid-row: 4;
+          }
+
+          :global(.loan-application-shell .gold-limit-section .gold-limit-classification-grid > .loan-field) {
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-reference-step-panel .loan-step-actions) {
+            justify-content: flex-start;
+            border-top: 1px solid #b5c8d6;
+            background: #fff;
+          }
+
+          :global(.loan-application-shell .gold-reference-step-panel .loan-step-actions .loan-primary-btn) {
+            margin-left: 0;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-rate-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-repayment-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-classification-grid > .loan-field:nth-child(n)) {
+              grid-column: auto;
+              grid-row: auto;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-nomination-section .gold-form-context) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-nomination-section .gold-form-context > .loan-field:nth-child(n)) {
+              width: 100%;
+              margin: 0;
+              justify-self: stretch;
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-maintenance-fields > .loan-form-grid.gold-form-context) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-form-context > .loan-field:first-child),
+            :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(2)),
+            :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(3)),
+            :global(.loan-application-shell .gold-form-context > .loan-field:nth-child(4)) {
+              width: 100%;
+              margin: 0;
+              justify-self: stretch;
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-security-section .gold-valuer-grid) {
+              width: 100%;
+              margin-left: 0;
+              grid-template-columns: minmax(0, 1fr);
+              gap: 6px;
+            }
+
+            :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field) {
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:first-child),
+            :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:nth-child(2)) {
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-security-section .gold-valuer-grid > .loan-field:nth-child(2) > span:first-child) {
+              position: static;
+              width: auto;
+              height: auto;
+              margin: 0;
+              padding: 0;
+              overflow: visible;
+              clip: auto;
+              white-space: normal;
+              border: 0;
+            }
+
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid > .loan-field) {
+              grid-column: 1;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-rate-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-repayment-grid > .loan-field:nth-child(n)),
+            :global(.loan-application-shell .gold-limit-section .gold-limit-entry-grid.gold-limit-classification-grid > .loan-field:nth-child(n)) {
+              grid-column: 1;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-security-section .gold-limit-row > .loan-field) {
+              width: 100%;
+              margin: 0;
+              justify-self: stretch;
+            }
+          }
+
+          :global(.loan-application-shell .gold-name-context > .loan-field:first-child input) {
+            max-width: 495px;
+          }
+
+          :global(.loan-application-shell .gold-name-context > .loan-field:nth-child(3) input),
+          :global(.loan-application-shell .gold-charge-context > .loan-field:first-child input),
+          :global(.loan-application-shell .gold-charge-context > .loan-field:nth-child(3) input) {
+            max-width: 136px;
+          }
+
+          :global(.loan-application-shell .gold-disbursement-context > .loan-field:first-child input),
+          :global(.loan-application-shell .gold-disbursement-context > .loan-field:nth-child(3) input) {
+            max-width: 136px;
+          }
+
+          :global(.loan-application-shell .gold-disbursement-panel) {
+            width: 271px;
+            max-width: 100%;
+            margin-left: 23px;
+          }
+
+          :global(.loan-application-shell .gold-disbursement-panel .loan-field) {
+            grid-template-columns: 130px 136px;
+          }
+
+          :global(.loan-application-shell .gold-disbursement-panel .loan-field > span:first-child) {
+            text-align: right;
+            white-space: nowrap;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 6px 14px;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid .loan-field) {
+            grid-template-columns: minmax(0, 1fr) 136px;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid .loan-field > span:first-child) {
+            text-align: right;
+            white-space: nowrap;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(1)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(3)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(6)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(9)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(11)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(13)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(16)) {
+            grid-column: 1;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(4)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(7)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(14)) {
+            grid-column: 2;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(2)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(5)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(8)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(10)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(12)),
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(15)) {
+            grid-column: 3;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(-n+2)) {
+            grid-row: 1;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n+3):nth-child(-n+5)) {
+            grid-row: 2;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n+6):nth-child(-n+8)) {
+            grid-row: 3;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n+9):nth-child(-n+10)) {
+            grid-row: 4;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n+11):nth-child(-n+12)) {
+            grid-row: 5;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n+13):nth-child(-n+15)) {
+            grid-row: 6;
+          }
+
+          :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(16)) {
+            grid-row: 7;
+          }
+
+          :global(.loan-application-shell .gold-charges-section .gold-charges-list) {
+            width: 264px;
+            max-width: 100%;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 8px;
+            margin-left: 30px;
+          }
+
+          :global(.loan-application-shell .gold-charges-section .gold-charges-list .loan-field) {
+            grid-template-columns: 123px 136px;
+          }
+
+          :global(.loan-application-shell .loan-form-panel:not(.gold-account-info-panel) .gold-charges-section .gold-charges-list .loan-field > span:first-child) {
+            text-align: right;
+            white-space: nowrap;
+            font-size: 12px;
+          }
+
+          :global(.loan-application-shell .gold-next-step-section) {
+            display: flex;
+            min-height: 410px;
+            flex-direction: column;
+          }
+
+          :global(.loan-application-shell .gold-next-step-section .gold-maintenance-fields) {
+            width: 100%;
+          }
+
+          :global(.loan-application-shell .gold-next-step-section .gold-next-step-ok-row) {
+            justify-content: flex-start;
+            margin-top: auto;
+            padding: 8px 12px 12px;
+          }
+
+          :global(.loan-application-shell .gold-next-step-section .gold-next-step-ok-row button) {
+            min-width: 68px;
+            min-height: 26px;
+            padding: 0 12px;
+            border: 1px solid #b5c8d6;
+            border-radius: 3px;
+            background: #f7fbff;
+            color: #274f6b;
+            font-size: 10px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-panel .loan-step-actions) {
+            justify-content: flex-end;
+          }
+
+          :global(.loan-application-shell .gold-account-info-panel .loan-step-actions .loan-primary-btn) {
+            margin-left: 0;
+          }
+
+          :global(.loan-application-shell .gold-account-info-panel .loan-step-actions button),
+          :global(.loan-application-shell .gold-reference-step-panel .loan-step-actions button) {
+            min-width: 60px;
+            min-height: 26px;
+            padding: 0 12px;
+            border-radius: 3px;
+            font-size: 10px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-basic-reference-grid) {
+              grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n)) {
+              grid-column: auto;
+              grid-row: auto;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-basic-reference-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-basic-reference-grid > .loan-field:nth-child(n)) {
+              grid-column: 1;
+              grid-row: auto;
+            }
+
+            :global(.loan-application-shell .gold-charges-section .gold-charges-list) {
+              width: 100%;
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-charges-section .gold-charges-list .loan-field) {
+              grid-template-columns: minmax(0, 1fr) 136px;
+            }
+
+            :global(.loan-application-shell .gold-disbursement-panel) {
+              width: 100%;
+              margin-left: 0;
+            }
+
+            :global(.loan-application-shell .gold-disbursement-panel .loan-field) {
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+            box-sizing: border-box;
+            width: 545px;
+            max-width: 100%;
+            margin-left: 83px;
+            grid-template-columns: 119px repeat(3, 136px);
+            gap: 6px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child) {
+            width: 119px;
+            margin: 0;
+            grid-template-columns: 70px 44px;
+            gap: 5px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child select),
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:first-child select) {
+            width: 44px;
+            min-width: 44px;
+            max-width: 44px;
+            padding-right: 2px;
+            padding-left: 2px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child)) {
+            width: 136px;
+            margin: 0;
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child) input) {
+            width: 100%;
+            max-width: 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+            box-sizing: border-box;
+            width: 564px;
+            max-width: calc(100% - 83px);
+            margin-left: 83px;
+            grid-column: 1 / 4;
+            grid-template-columns: 119px minmax(0, 439px);
+            gap: 6px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:first-child) {
+            margin: 0;
+            grid-template-columns: 70px 44px;
+            gap: 5px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:nth-child(2)) {
+            margin: 0;
+            grid-template-columns: minmax(0, 1fr);
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-pair > .loan-field:nth-child(2) input) {
+            width: 100%;
+            max-width: 439px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+            margin-left: -56px;
+            grid-column: 4 / 5;
+            grid-template-columns: 86px 136px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)) {
+            grid-column: 4 / 5;
+            grid-row: 1;
+            margin-left: -15px;
+            grid-template-columns: 48px 136px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              width: 100%;
+              margin-left: 0;
+              grid-template-columns: 119px repeat(3, minmax(0, 1fr));
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child)) {
+              width: auto;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              width: 100%;
+              max-width: 100%;
+              margin-left: 0;
+              grid-template-columns: 119px minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+              grid-column: 1 / -1;
+              width: max-content;
+              max-width: 100%;
+              margin-left: 0;
+              grid-template-columns: 86px 136px;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)) {
+              grid-column: 1 / -1;
+              grid-row: auto;
+              margin-left: 0;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid) {
+              grid-template-columns: minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:first-child),
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child)) {
+              width: 100%;
+              grid-column: 1 / -1;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-name-grid > .loan-field:not(:first-child) input) {
+              max-width: 100%;
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .gold-account-alias-pair) {
+              grid-column: 1 / -1;
+              grid-template-columns: 119px minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-alias-grid > .loan-field) {
+              width: 100%;
+              grid-template-columns: minmax(100px, 35%) minmax(0, 136px);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)) {
+              grid-template-columns: minmax(100px, 35%) minmax(0, 136px);
             }
           }
         `}</style>
