@@ -199,7 +199,6 @@ export default function CustomerManagementPage() {
             <Link
               className="primary-button customer-add-button"
               href="/customer_management/customer_onboarding"
-              style={{ background: '#177e7a', borderColor: '#177e7a', color: '#fff' }}
             >
               <FilePlus2 size={16} aria-hidden="true" />
               <span>Add Individual Customer</span>
@@ -392,7 +391,6 @@ export default function CustomerManagementPage() {
                             href={`/customer_management/view/${encodeURIComponent(customerId)}`}
                             aria-label={`View ${customerName}`}
                             title="View customer profile"
-                            style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
                           >
                             <Eye size={15} aria-hidden="true" />
                           </Link>
@@ -401,7 +399,6 @@ export default function CustomerManagementPage() {
                             href={`/customer_management/customer_onboarding?edit=${encodeURIComponent(customerId)}`}
                             aria-label={isDraft ? `Continue onboarding ${customerName}` : `Edit ${customerName}`}
                             title={isDraft ? 'Continue onboarding' : 'Edit customer details'}
-                            style={{ background: '#e6f4f2', borderColor: '#8bc2bc', color: '#177e7a' }}
                           >
                             <Pencil size={14} aria-hidden="true" />
                           </Link>
@@ -493,36 +490,42 @@ export default function CustomerManagementPage() {
       </div>
 
       <style jsx global>{`
+        @import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
+
         .customer-dashboard {
           min-width: 0;
-          color: #243039;
+          color: #163a5f;
+          font-family: "Google Sans", Arial, sans-serif;
+        }
+
+        .customer-dashboard * {
+          font-family: "Google Sans", Arial, sans-serif;
         }
 
         .customer-dashboard .customer-management-page-header h1 {
-          font-size: 23px;
-          letter-spacing: 0;
+          font-size: 20px;
+          letter-spacing: -0.01em;
+          color: #0d2b4e;
         }
 
         .customer-add-button {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          border: 1px solid #177e7a !important;
-          border-radius: 6px;
-          background: #177e7a !important;
-          box-shadow: 0 4px 12px rgba(23, 126, 122, 0.22);
+          border: 1px solid #28567c !important;
+          border-radius: 3px;
+          background: #2f5e89 !important;
+          box-shadow: none;
           color: #fff !important;
-          font-weight: 700;
+          font-weight: 600;
           text-decoration: none;
-          padding: 9px 18px;
-          transition: all 0.15s ease;
+          padding: 8px 16px;
+          transition: background-color 0.15s ease;
         }
 
         .customer-add-button:hover {
-          border-color: #0c6662 !important;
-          background: #0c6662 !important;
-        }
-          background: #0c6662;
+          border-color: #244b6e !important;
+          background: #244b6e !important;
         }
 
         .customer-storage-error {
@@ -993,59 +996,61 @@ export default function CustomerManagementPage() {
         .los-page-wrap:has(.customer-dashboard) {
           width: 100%;
           max-width: none;
-          padding: 16px 20px 24px;
-          background: #f3f6f7;
+          padding: 0;
+          background: #ffffff;
         }
 
         .customer-dashboard {
           box-sizing: border-box;
           width: 100%;
           max-width: none;
-          min-height: calc(100vh - 108px);
-          padding: 12px 14px 20px;
-          border: 1px solid #d5e0e8;
-          border-radius: 11px;
-          background: #fff;
-          color: #20383a;
+          min-height: calc(100vh - 64px);
+          padding: 12px 16px 20px;
+          border: 0;
+          border-radius: 0;
+          background: #ffffff;
+          color: #163a5f;
         }
 
         .customer-dashboard .customer-management-page-header {
-          align-items: flex-end;
+          align-items: center;
           gap: 20px;
-          margin: 0 0 19px;
+          margin: 0 0 12px;
+          padding-bottom: 10px;
+          border-bottom: 1px solid #d7e2ec;
         }
 
         .customer-dashboard .customer-management-page-header h1 {
-          margin: 5px 0 4px;
-          color: #193f42;
-          font-size: 24px;
-          font-weight: 750;
-          letter-spacing: 0;
+          margin: 0 0 3px;
+          color: #0d2b4e;
+          font-size: 20px;
+          font-weight: 700;
+          letter-spacing: -0.01em;
         }
 
         .customer-dashboard .customer-management-page-header p {
           margin: 0;
-          color: #748587;
+          color: #4f677d;
           font-size: 12px;
-          line-height: 1.5;
+          line-height: 1.4;
         }
 
         .customer-dashboard .customer-add-button {
-          min-height: 40px;
-          padding: 0 15px;
-          border: 1px solid #177e7a !important;
-          border-radius: 5px;
-          background: #177e7a !important;
+          min-height: 32px;
+          padding: 0 14px;
+          border: 1px solid #28567c !important;
+          border-radius: 3px;
+          background: #2f5e89 !important;
           box-shadow: none;
           color: #fff !important;
-          font-size: 12px;
-          font-weight: 700;
+          font-size: 12.5px;
+          font-weight: 600;
           white-space: nowrap;
         }
 
         .customer-dashboard .customer-add-button:hover {
-          border-color: #0c6662 !important;
-          background: #0c6662 !important;
+          border-color: #244b6e !important;
+          background: #244b6e !important;
         }
 
         .customer-dashboard .customer-filter-panel {
@@ -1053,39 +1058,40 @@ export default function CustomerManagementPage() {
           grid-template-columns: minmax(230px, 1.5fr) auto repeat(2, minmax(160px, 1fr));
           align-items: end;
           gap: 12px;
-          margin: 0 0 14px;
-          padding: 14px;
-          border: 1px solid #d3e1e9;
-          border-radius: 6px;
-          background: #f2f7fa;
+          margin: 0 0 12px;
+          padding: 12px 14px;
+          border: 1px solid #b1c4d4;
+          border-radius: 0;
+          background: #eef5f9;
         }
 
         .customer-dashboard .customer-filter-field {
           display: grid;
-          gap: 6px;
+          gap: 5px;
           min-width: 0;
-          color: #52696b;
-          font-size: 10px;
+          color: #163a5f;
+          font-size: 12px;
           font-weight: 700;
         }
 
         .customer-dashboard .customer-search-bar {
           box-sizing: border-box;
-          min-height: 39px;
-          padding: 0 10px;
-          border: 1px solid #cbd9d7;
-          border-radius: 5px;
+          min-height: 30px;
+          padding: 0 8px;
+          border: 1px solid #aebfcb;
+          border-radius: 3px;
           background: #fff;
         }
 
         .customer-dashboard .customer-search-bar:focus-within {
-          border-color: #568e88;
-          box-shadow: 0 0 0 3px rgba(23, 126, 122, 0.1);
+          border-color: #2d6291;
+          box-shadow: 0 0 0 2px rgba(45, 98, 145, 0.14);
         }
 
         .customer-dashboard .customer-search-bar input {
-          height: 37px;
-          font-size: 12px;
+          height: 28px;
+          font-size: 12.5px;
+          color: #182b3e;
         }
 
         .customer-dashboard .customer-filter-select-wrapper {
@@ -1096,29 +1102,31 @@ export default function CustomerManagementPage() {
         .customer-dashboard .customer-filter-select {
           box-sizing: border-box;
           width: 100%;
-          min-height: 39px;
-          padding: 0 32px 0 10px;
-          border-color: #cbd9d7;
-          border-radius: 5px;
+          min-height: 30px;
+          height: 30px;
+          padding: 0 30px 0 8px;
+          border: 1px solid #aebfcb;
+          border-radius: 3px;
           background: #fff;
-          color: #30494b;
-          font-size: 12px;
+          color: #182b3e;
+          font-size: 12.5px;
         }
 
         .customer-dashboard .customer-search-button {
-          min-height: 39px;
-          padding: 0 12px;
-          border: 1px solid #d8e3e1;
-          border-radius: 5px;
-          background: #fff;
-          color: #315d5b;
-          font-size: 11px;
-          font-weight: 700;
+          min-height: 30px;
+          height: 30px;
+          padding: 0 14px;
+          border: 1px solid #b8c2ca;
+          border-radius: 3px;
+          background: #f2f2f2;
+          color: #1f2933;
+          font-size: 12px;
+          font-weight: 600;
         }
 
         .customer-dashboard .customer-search-button.has-search-text {
-          border-color: #177e7a;
-          background: #177e7a;
+          border-color: #28567c;
+          background: #2f5e89;
           color: #fff;
         }
 
@@ -1128,23 +1136,23 @@ export default function CustomerManagementPage() {
           align-items: center;
           justify-self: start;
           gap: 6px;
-          min-height: 30px;
+          min-height: 28px;
           padding: 0 10px;
-          border: 1px solid #cfddda;
-          border-radius: 5px;
-          background: #fff;
-          color: #536a6c;
-          font-size: 10px;
-          font-weight: 700;
+          border: 1px solid #b8c2ca;
+          border-radius: 3px;
+          background: #f5f5f5;
+          color: #1f2933;
+          font-size: 11.5px;
+          font-weight: 600;
           cursor: pointer;
         }
 
         .customer-dashboard .customer-table-card {
           padding: 0 !important;
           overflow: hidden;
-          border: 1px solid #d3e1e9 !important;
-          border-radius: 6px;
-          background: #fff !important;
+          border: 1px solid #b1c4d4 !important;
+          border-radius: 0;
+          background: #eef5f9 !important;
           box-shadow: none !important;
         }
 
@@ -1153,16 +1161,17 @@ export default function CustomerManagementPage() {
           align-items: center;
           justify-content: space-between;
           gap: 12px;
-          padding: 12px 14px;
-          border-bottom: 1px solid #e8eeec;
-          color: #738486;
-          font-size: 10px;
+          padding: 9px 12px;
+          border-bottom: 1px solid #c1d0db;
+          background: #eef5f9;
+          color: #4f677d;
+          font-size: 11.5px;
         }
 
         .customer-dashboard .customer-results-meta strong {
           flex: none;
-          color: #355356;
-          font-size: 11px;
+          color: #0e3256;
+          font-size: 12px;
         }
 
         .customer-dashboard .customer-results-meta span {
@@ -1172,103 +1181,128 @@ export default function CustomerManagementPage() {
         .customer-dashboard .customer-table-scroll {
           overflow: auto;
           border: 0;
+          border-top: 1px solid #3c5468;
+          border-bottom: 1px solid #3c5468;
           border-radius: 0;
-          scrollbar-width: none;
-        }
-
-        .customer-dashboard .customer-table-scroll::-webkit-scrollbar {
-          display: none;
+          scrollbar-width: thin;
         }
 
         .customer-dashboard .customer-directory-table {
           width: 100%;
           min-width: 1040px;
-          color: #354d4f;
-          font-size: 11px;
+          color: #163a5f;
+          font-size: 12px;
         }
 
         .customer-dashboard .customer-directory-table th {
-          height: 40px;
-          padding: 9px 12px;
-          border-bottom: 1px solid #e5ebe9;
-          background: #f5f8f7;
-          color: #5a7072;
-          font-size: 9px;
-          font-weight: 800;
-          letter-spacing: 0.035em;
+          height: 36px;
+          padding: 7px 10px;
+          border-right: 1px solid #b7cad9;
+          border-bottom: 1px solid #8ea6b8;
+          background: #dceaf6;
+          color: #0e3256;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0;
+          text-transform: none;
+        }
+
+        .customer-dashboard .customer-directory-table th:last-child,
+        .customer-dashboard .customer-directory-table td:last-child {
+          border-right: 0;
         }
 
         .customer-dashboard .customer-directory-table td {
-          height: 48px;
-          padding: 9px 12px;
-          border-bottom: 1px solid #edf1f0;
-          background: #fff;
-          font-size: 11px;
+          height: 40px;
+          padding: 7px 10px;
+          border-right: 1px solid #cbd9e4;
+          border-bottom: 1px solid #b5c6d4;
+          background: #eef5f9;
+          color: #182b3e;
+          font-size: 12px;
         }
 
         .customer-dashboard .customer-directory-table tbody tr:hover td {
-          background: #fafcfb;
+          background: #e3eef6;
         }
 
         .customer-dashboard .customer-id-badge {
-          color: #176e67;
-          font-size: 11px;
-          font-weight: 750;
+          color: #0d3b66;
+          font-size: 12px;
+          font-weight: 700;
         }
 
         .customer-dashboard .customer-name-text {
-          color: #354d4f;
-          font-size: 11px;
-          font-weight: 650;
+          color: #163a5f;
+          font-size: 12px;
+          font-weight: 600;
         }
 
         .customer-dashboard .customer-email-cell,
         .customer-dashboard .customer-phone-cell {
-          color: #536a6c;
-          font-size: 11px;
+          color: #2b455d;
+          font-size: 12px;
         }
 
         .customer-dashboard .customer-amount-cell {
-          color: #354d4f;
-          font-size: 11px;
+          color: #163a5f;
+          font-size: 12px;
         }
 
         .customer-dashboard .customer-loan-pill {
           min-width: 26px;
-          border-radius: 5px;
-          font-size: 10px;
+          border-radius: 3px;
+          font-size: 11px;
         }
 
         .customer-dashboard .customer-loan-pill.active {
-          border: 1px solid #cce3dc;
-          background: #eff8f5;
-          color: #327568;
+          border: 1px solid #9bbad4;
+          background: #d5e6f4;
+          color: #0b2d4d;
         }
 
         .customer-dashboard .customer-loan-pill.zero {
-          background: #f5f7f7;
-          color: #829091;
+          background: #f4f7fa;
+          border: 1px solid #cbd9e4;
+          color: #5b7287;
         }
 
         .customer-dashboard .customer-action-btn {
-          width: 30px;
-          height: 30px;
-          border-color: #d8e3e1 !important;
-          border-radius: 4px;
-          background: #fff !important;
-          color: #315d5b !important;
+          width: 28px;
+          height: 28px;
+          border: 1px solid #a9bfd0 !important;
+          border-radius: 3px;
+          background: #f7fafc !important;
+          color: #163a5f !important;
         }
 
-        .customer-dashboard .customer-action-btn:hover {
-          border-color: #a9cbc3 !important;
-          background: #f1f8f5 !important;
+        .customer-dashboard .customer-action-btn.view,
+        .customer-dashboard .customer-action-btn.edit {
+          border-color: #a9bfd0 !important;
+          background: #f7fafc !important;
+          color: #163a5f !important;
+        }
+
+        .customer-dashboard .customer-action-btn:hover,
+        .customer-dashboard .customer-action-btn.view:hover,
+        .customer-dashboard .customer-action-btn.edit:hover {
+          border-color: #2d6291 !important;
+          background: #d5e6f4 !important;
+          color: #0b2d4d !important;
+        }
+
+        .customer-dashboard .customer-action-btn.delete:hover:not(:disabled) {
+          border-color: #dfbdbb !important;
+          background: #feeaea !important;
+          color: #b42318 !important;
         }
 
         .customer-dashboard .customer-pagination {
-          padding: 10px 14px;
-          border-top: 1px solid #e8eeec;
-          color: #718284;
-          font-size: 10px;
+          padding: 9px 12px;
+          border-top: 0;
+          background: #eef5f9;
+          color: #4f677d;
+          font-size: 11.5px;
         }
 
         .customer-dashboard .customer-pagination-controls {
@@ -1278,19 +1312,19 @@ export default function CustomerManagementPage() {
 
         .customer-dashboard .customer-pagination-controls button {
           display: grid;
-          width: 30px;
-          height: 30px;
+          width: 28px;
+          height: 28px;
           place-items: center;
           padding: 0;
-          border: 1px solid #d8e3e1;
-          border-radius: 4px;
-          background: #fff;
-          color: #456567;
+          border: 1px solid #a9bfd0;
+          border-radius: 3px;
+          background: #f7fafc;
+          color: #163a5f;
           cursor: pointer;
         }
 
         .customer-dashboard .customer-pagination-controls button:hover:not(:disabled) {
-          background: #f1f8f5;
+          background: #d5e6f4;
         }
 
         .customer-dashboard .customer-pagination-controls button:disabled {
@@ -1300,7 +1334,7 @@ export default function CustomerManagementPage() {
 
         .customer-dashboard .customer-page-number {
           min-width: 48px;
-          color: #496163;
+          color: #163a5f;
           font-weight: 700;
           text-align: center;
         }

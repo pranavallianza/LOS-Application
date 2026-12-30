@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
+
 .deposit-loan-page {
     max-width: 1500px;
     margin: 0 auto;
@@ -1496,6 +1498,176 @@
     text-align: center;
 }
 
+/* Deposit loan management page shares the application form's typography and palette. */
+.dl-register,
+.dl-register * {
+    font-family: "Google Sans", Arial, sans-serif;
+}
+
+.dl-register {
+    padding: 12px 11px 18px;
+    color: #244e6c;
+}
+
+.dl-register .dl-list-panel {
+    min-height: calc(100vh - 110px);
+    border-color: #d8e5ed;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(27, 61, 84, .035);
+}
+
+.dl-register .dl-list-heading {
+    padding: 24px 22px 18px;
+}
+
+.dl-register .dl-list-heading h1 {
+    color: #123f66;
+    font-family: "Google Sans", Arial, sans-serif;
+    font-size: 34px;
+    font-weight: 600;
+    letter-spacing: -.025em;
+}
+
+.dl-register .dl-list-heading p {
+    margin-top: 7px;
+    color: #718294;
+    font-size: 16px;
+}
+
+.dl-register .dl-add-button {
+    min-height: 56px;
+    padding: 0 22px;
+    gap: 12px;
+    border-color: #16877f;
+    border-radius: 7px;
+    background: #16877f;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.dl-dashboard-filters {
+    margin: 0 18px 20px;
+    padding: 17px;
+    gap: 10px;
+    border-color: #d8e5ed;
+    border-radius: 9px;
+    background: #f2f7fa;
+}
+
+.dl-filter-field {
+    gap: 9px;
+    color: #526a80;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.dl-register .dl-search {
+    height: 57px;
+    padding: 0 16px;
+    border-color: #d3e0e8;
+    border-radius: 8px;
+}
+
+.dl-register .dl-search svg {
+    width: 20px;
+    height: 20px;
+}
+
+.dl-register .dl-search input {
+    height: 52px;
+    font-size: 16px;
+}
+
+.dl-results-meta {
+    min-height: 36px;
+    padding: 7px 12px;
+}
+
+.dl-results-meta strong {
+    color: #244e6c;
+    font-size: 14px;
+}
+
+.dl-results-meta span {
+    color: #718294;
+    font-size: 13px;
+}
+
+.dl-register .dl-list-table {
+    min-width: 1000px;
+}
+
+.dl-register .dl-list-table th {
+    height: 48px;
+    padding: 12px 14px;
+    border-bottom-color: #dce7ed;
+    background: #f3f7f9;
+    color: #526f82;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .045em;
+}
+
+.dl-register .dl-list-table td {
+    height: 67px;
+    padding: 12px 14px;
+    border-bottom-color: #e4edf2;
+    color: #244e6c;
+    font-size: 12px;
+}
+
+.dl-register .dl-list-table td:first-child {
+    color: #137d7a;
+    font-weight: 600;
+}
+
+.dl-status-badge {
+    min-height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.dl-register .dl-action-button {
+    width: 45px;
+    height: 45px;
+    margin-right: 8px;
+    border-color: #d5e2e9;
+    border-radius: 8px;
+    color: #47717e;
+}
+
+.dl-register .dl-action-button svg {
+    width: 20px;
+    height: 20px;
+}
+
+.dl-register .dl-pagination {
+    min-height: 62px;
+    padding: 10px 16px;
+}
+
+.dl-register .dl-pagination > span {
+    color: #718294;
+    font-size: 13px;
+}
+
+.dl-pagination-controls strong {
+    color: #244e6c;
+    font-size: 14px;
+}
+
+.dl-page-button {
+    width: 45px;
+    height: 45px;
+    border-color: #d5e2e9;
+    border-radius: 8px;
+}
+
+.dl-table-empty {
+    font-size: 15px !important;
+}
+
 @media(max-width:640px) {
     .los-page-wrap:has(.dl-register) { padding: 8px 10px 14px; }
     .dl-register { padding: 4px 0 12px; }
@@ -1506,6 +1678,13 @@
     .dl-results-meta span { text-align: left; }
     .dl-register .dl-list-table { min-width: 900px; }
     .dl-register .dl-pagination { flex-wrap: wrap; }
+    .dl-register .dl-list-heading { padding: 18px 16px; }
+    .dl-register .dl-list-heading h1 { font-size: 26px; }
+    .dl-register .dl-list-heading p { font-size: 14px; }
+    .dl-register .dl-add-button { min-height: 44px; font-size: 14px; }
+    .dl-dashboard-filters { margin: 0 12px 14px; padding: 12px; }
+    .dl-register .dl-list-table th { padding: 10px; font-size: 11px; }
+    .dl-register .dl-list-table td { padding: 10px; font-size: 13px; }
 }
 
 /* Deposit loan account creation reference layout */
@@ -1737,4 +1916,351 @@
 .dl-application .dl-account-grid > .dl-field:nth-child(26) { top: 412px; left: 0; width: 233px; grid-template-columns: 173px 50px; }
 .dl-application .dl-account-grid > .dl-field:nth-child(27) { top: 412px; left: 16.53%; width: 503px; grid-template-columns: 0 503px; gap: 0; }
 .dl-application .dl-account-grid > .dl-field:nth-child(28) { top: 412px; left: 67.60%; }
+
+/* Keep the legacy application form typography and palette aligned with the CBS reference. */
+.dl-application,
+.dl-application * {
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+.dl-application {
+    color: #123f66;
+    background: #edf5f9;
+}
+
+.dl-application .dl-panel,
+.dl-application .dl-table td {
+    background: #edf5f9;
+}
+
+.dl-application .dl-field,
+.dl-application .dl-tabs button,
+.dl-application .dl-tabs button.active,
+.dl-application .dl-table th {
+    color: #123f66;
+}
+
+.dl-application .dl-field input,
+.dl-application .dl-field select,
+.dl-application .dl-table input,
+.dl-application .dl-table select {
+    color: #183a5c;
+    background: #f7fafc;
+}
+
+.dl-application .dl-field input::placeholder {
+    color: #718294;
+}
+
+/* Management list layout inspired by the customer management reference. */
+.los-page-wrap:has(.dl-register) {
+    padding: 8px 10px 14px;
+    background: #fff;
+}
+
+.dl-register {
+    padding: 0;
+    color: #123f66;
+}
+
+.dl-register .dl-list-panel {
+    min-height: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.dl-register .dl-list-heading {
+    min-height: 58px;
+    padding: 0 0 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #d2e0e9;
+}
+
+.dl-register .dl-list-heading h1 {
+    color: #123f66;
+    font-family: "Google Sans", Arial, sans-serif;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -.02em;
+}
+
+.dl-register .dl-list-heading p {
+    margin-top: 4px;
+    color: #526f82;
+    font-size: 12px;
+}
+
+.dl-register .dl-add-button {
+    min-height: 38px;
+    padding: 0 14px;
+    gap: 7px;
+    border: 1px solid #35688b;
+    border-radius: 4px;
+    background: #35688b;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.dl-register .dl-add-button:hover {
+    border-color: #285574;
+    background: #285574;
+}
+
+.dl-dashboard-filters {
+    display: flex;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    align-items: end;
+    gap: 12px;
+    margin: 0 0 12px;
+    padding: 10px 12px 12px;
+    border: 1px solid #a9bfd0;
+    border-radius: 0;
+    background: #edf5f9;
+}
+
+.dl-filter-field {
+    flex: 0 1 40%;
+    gap: 5px;
+    color: #183b5d;
+    font-size: 12px;
+    font-weight: 550;
+}
+
+.dl-register .dl-search {
+    height: 32px;
+    padding: 0 9px;
+    border: 1px solid #a9bfd0;
+    border-radius: 4px;
+    color: #718294;
+    background: #f7fafc;
+}
+
+.dl-register .dl-search input {
+    height: 30px;
+    color: #183a5c;
+    font-size: 11px;
+}
+
+.dl-register .dl-search input::placeholder {
+    color: #718294;
+    font-weight: 500;
+}
+
+.dl-search-submit {
+    display: inline-flex;
+    flex: 0 0 92px;
+    min-width: 92px;
+    height: 32px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 11px;
+    border: 1px solid #a9bfd0;
+    border-radius: 4px;
+    background: #f5f8fa;
+    color: #183b5d;
+    font: 450 11px "Google Sans", Arial, sans-serif;
+    cursor: pointer;
+}
+
+.dl-search-submit:hover {
+    background: #e2eef5;
+}
+
+.dl-search-submit.is-active,
+.dl-search-submit.is-active:hover {
+    border-color: #285574;
+    background: #285574;
+    color: #fff;
+}
+
+.dl-search-submit svg {
+    width: 14px;
+    height: 14px;
+}
+
+.dl-results-meta {
+    min-height: 50px;
+    padding: 10px 18px;
+    border: 1px solid #a9bfd0;
+    border-bottom: 0;
+    background: #edf5f9;
+}
+
+.dl-results-meta strong {
+    color: #183b5d;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.dl-results-meta span {
+    color: #526f82;
+    font-size: 11px;
+}
+
+.dl-register .dl-list-overflow {
+    border: 1px solid #a9bfd0;
+    border-radius: 0;
+}
+
+.dl-register .dl-list-table {
+    min-width: 1040px;
+    border-collapse: collapse;
+}
+
+.dl-register .dl-list-table th,
+.dl-register .dl-list-table td {
+    border: 1px solid #c1d0db;
+}
+
+.dl-register .dl-list-table th {
+    height: 38px;
+    padding: 8px 10px;
+    background: #dcebf6;
+    color: #183b5d;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.dl-register .dl-list-table td {
+    height: 43px;
+    padding: 7px 10px;
+    background: #edf5f9;
+    color: #183b5d;
+    font-size: 11px;
+}
+
+.dl-register .dl-list-table tbody tr:hover td {
+    background: #e7f1f7;
+}
+
+.dl-register .dl-list-table td:first-child {
+    width: 72px;
+    color: #183b5d;
+    font-weight: 500;
+    text-align: center;
+}
+
+.dl-register .dl-list-table td:nth-child(2) {
+    color: #183b5d;
+    font-weight: 600;
+}
+
+.dl-status-badge {
+    min-height: 22px;
+    padding: 0 9px;
+    border-color: #b9ccd9;
+    border-radius: 4px;
+    background: #f7fafc;
+    color: #526f82;
+    font-size: 9px;
+}
+
+.dl-register .dl-action-button {
+    width: 26px;
+    height: 26px;
+    margin-right: 3px;
+    border-color: #a9bfd0;
+    border-radius: 4px;
+    background: #f7fafc;
+    color: #183b5d;
+}
+
+.dl-register .dl-action-button svg {
+    width: 14px;
+    height: 14px;
+}
+
+.dl-register .dl-action-button:hover {
+    border-color: #6e98b4;
+    background: #e2eef5;
+    color: #183b5d;
+}
+
+.dl-register .dl-pagination {
+    min-height: 46px;
+    padding: 6px 10px;
+    border: 1px solid #a9bfd0;
+    border-top: 0;
+    background: #edf5f9;
+}
+
+.dl-register .dl-pagination > span {
+    color: #526f82;
+    font-size: 10px;
+}
+
+.dl-pagination-controls strong {
+    color: #183b5d;
+    font-size: 10px;
+}
+
+.dl-page-button {
+    width: 30px;
+    height: 30px;
+    border-color: #c1d0db;
+    border-radius: 4px;
+    background: #f7fafc;
+    color: #526f82;
+}
+
+.dl-table-empty {
+    height: 110px !important;
+    color: #526f82 !important;
+    font-size: 15px !important;
+}
+
+@media(max-width: 760px) {
+    .los-page-wrap:has(.dl-register) {
+        padding: 12px 10px 16px;
+    }
+
+    .dl-register .dl-list-heading {
+        min-height: 0;
+        gap: 14px;
+        padding-bottom: 14px;
+        margin-bottom: 14px;
+    }
+
+    .dl-register .dl-list-heading h1 {
+        font-size: 25px;
+    }
+
+    .dl-register .dl-list-heading p {
+        font-size: 14px;
+    }
+
+    .dl-dashboard-filters {
+        width: 100%;
+        min-width: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 12px;
+    }
+
+    .dl-search-submit {
+        width: 100%;
+    }
+
+    .dl-results-meta {
+        align-items: flex-start;
+    }
+}
+
+@media (min-width: 761px) and (max-width: 1000px) {
+    .dl-dashboard-filters {
+        width: 100%;
+        min-width: 0;
+    }
+}
 

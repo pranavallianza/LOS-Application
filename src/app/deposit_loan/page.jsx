@@ -34,18 +34,13 @@ function getDisplayValue(record, section, key) {
   return row?.[section]?.[key] ?? row?.[key] ?? '';
 }
 
-function formatDate(value) {
-  if (!value) return 'Not available';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
-}
-
 export default function DepositLoanPage() {
   const router = useRouter();
   const [applications, setApplications] = useState([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
   const [searchInput, setSearchInput] = useState('');
+  const [searchDraft, setSearchDraft] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageCount, setPageCount] = useState(1);
   const [totalApplications, setTotalApplications] = useState(0);
@@ -109,29 +104,37 @@ export default function DepositLoanPage() {
               <p>Manage deposit loan customer applications</p>
             </div>
             <button className="dl-button dl-primary dl-add-button" type="button" onClick={() => router.push('/deposit_loan/apply.jsx')}>
-              <Plus size={16} aria-hidden="true" /> Apply Loan Deposit Customer
+              <Plus size={20} aria-hidden="true" /> Apply Loan Deposit Customer
             </button>
           </header>
 
-          <div className="dl-dashboard-filters" aria-label="Application filters">
+          <form
+            className="dl-dashboard-filters"
+            aria-label="Application filters"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setSearchInput(searchDraft.trim());
+              setCurrentPage(1);
+            }}
+          >
             <label className="dl-filter-field" htmlFor="deposit-loan-search">
               <span>Search applications</span>
               <span className="dl-search">
-                <Search size={15} aria-hidden="true" />
-              <input
-                id="deposit-loan-search"
-                type="search"
-                placeholder="Customer ID, name, or account number"
-                aria-label="Search deposit loan applications"
-                value={searchInput}
-                onChange={(event) => {
-                  setSearchInput(event.target.value);
-                  setCurrentPage(1);
-                }}
-              />
+                <Search size={18} aria-hidden="true" />
+                <input
+                  id="deposit-loan-search"
+                  type="search"
+                  placeholder="Search by customer ID, customer name, or account number..."
+                  aria-label="Search deposit loan applications"
+                  value={searchDraft}
+                  onChange={(event) => setSearchDraft(event.target.value)}
+                />
               </span>
             </label>
-          </div>
+            <button className={`dl-search-submit${searchDraft.trim() ? ' is-active' : ''}`} type="submit">
+              <Search size={18} aria-hidden="true" /> Search
+            </button>
+          </form>
           <div className="dl-results-meta">
             <strong>{totalApplications} {totalApplications === 1 ? 'application' : 'applications'}</strong>
             <span>Search by customer ID, customer name, or account number.</span>
@@ -140,30 +143,30 @@ export default function DepositLoanPage() {
             <table className="dl-list-table">
               <thead>
                 <tr>
+                  <th>Sr. No.</th>
                   <th>Customer No.</th>
                   <th>Customer Name</th>
                   <th>Account No.</th>
                   <th>Branch</th>
                   <th>Loan Amount</th>
-                  <th>Effective Date</th>
                   <th>Status</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                {loaded && applications.map((record) => {
+                {loaded && applications.map((record, index) => {
                   const id = getApplicationId(record);
                   const customerName = [getDisplayValue(record, 'accountInfo', 'firstName'), getDisplayValue(record, 'accountInfo', 'middleName'), getDisplayValue(record, 'accountInfo', 'lastName')].filter(Boolean).join(' ');
                   const status = String(getDisplayValue(record, 'accountInfo', 'accountStatus') || 'Not available');
                   const statusClass = status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
                   return (
                     <tr key={id || `${customerName}-${getDisplayValue(record, 'accountInfo', 'customerNo')}`}>
+                      <td>{(currentPage - 1) * PAGE_SIZE + index + 1}</td>
                       <td>{getDisplayValue(record, 'accountInfo', 'customerNo') || 'Not available'}</td>
                       <td>{customerName || getDisplayValue(record, 'accountInfo', 'accountNameType') || 'Not available'}</td>
                       <td>{getDisplayValue(record, 'accountInfo', 'accountNo') || 'Not available'}</td>
                       <td>{getDisplayValue(record, 'accountInfo', 'branch') || 'Not available'}</td>
                       <td>{getDisplayValue(record, 'limit', 'sanctionedLimit') || getDisplayValue(record, 'repayment', 'loanAmount') || 'Not available'}</td>
-                      <td>{formatDate(getDisplayValue(record, 'accountInfo', 'accountOpeningDate'))}</td>
                       <td><span className={`dl-status-badge status-${statusClass}`}>{status}</span></td>
                       <td className="dl-action-cell">
                         <button type="button" className="dl-action-button" onClick={() => openApplication('view', record)} aria-label={`View deposit loan application ${id}`} title="View application"><Eye size={15} aria-hidden="true" /></button>

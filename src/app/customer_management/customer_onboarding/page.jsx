@@ -1,4 +1,4 @@
-﻿
+
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -46,6 +46,7 @@ import {
   readCustomerRecords,
   writeCustomerRecords,
 } from '../../../services/customerStorage';
+import './customer-onboarding-cbs.css';
 
 function getCustomerResponseData(result) {
   const data = result?.data && !Array.isArray(result.data) ? result.data : result;
@@ -2393,16 +2394,11 @@ export default function LoanApplicationPage() {
         onChangeCapture={(event) => {
           event.target.dataset.edited = 'true';
         }}
-        style={{
-          paddingLeft: "25px",
-          paddingRight: "25px",
-          boxSizing: "border-box",
-          width: "100%",
-        }}
       >
-        <div className="loan-application-card" style={{
-          boxSizing: "border-box",
-        }}>
+        <div className="customer-cbs-titlebar">
+          <h1>{isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}</h1>
+        </div>
+        <div className="loan-application-card">
           <nav className="loan-stepper customer-onboarding-stepper" aria-label="Customer onboarding steps">
             {wizardSteps.map((step, index) => {
               const Icon = step.icon;
@@ -2462,8 +2458,8 @@ export default function LoanApplicationPage() {
           )}
           {/* Step 1: Personal Details */}
           {currentStep === 0 && (
-            <div className="loan-form-section">
-              <div className="field-grid three-col">
+            <div className="loan-form-section customer-personal-section">
+              <div className="field-grid three-col customer-band-top">
                 <Field label="Lead ID *" value={form.leadId} onChange={(value) => updateField('leadId', value)} error={currentStepErrors.leadId}>
                   <div className="customer-lead-id-control">
                     <input
@@ -2523,6 +2519,8 @@ export default function LoanApplicationPage() {
                   />
                 )}
               </div>
+
+              <hr className="customer-section-divider" />
 
               <div className="field-grid name-four-col customer-title-row">
                 <SelectField
@@ -2590,6 +2588,8 @@ export default function LoanApplicationPage() {
                   readOnly
                 />
               </div>
+
+              <hr className="customer-section-divider" />
 
               <div className="field-grid name-four-col customer-title-row">
                 <SelectField
@@ -2689,6 +2689,8 @@ export default function LoanApplicationPage() {
                 </div>
               )}
 
+              <hr className="customer-section-divider" />
+
               <div className="field-grid name-four-col customer-identity-row">
                 <Field
                   label="Customer *"
@@ -2721,15 +2723,6 @@ export default function LoanApplicationPage() {
                   inputMode="numeric"
                   maxLength={14}
                   error={currentStepErrors.kycRegn}
-                />
-              </div>
-
-              <div className="field-grid name-four-col customer-identity-row">
-                <Field
-                  label="Membership Number"
-                  value={form.membershipNumber}
-                  onChange={(value) => updateField('membershipNumber', value)}
-                  maxLength={50}
                 />
               </div>
 
@@ -2797,6 +2790,12 @@ export default function LoanApplicationPage() {
                   maxLength={NAME_MAX_LENGTH}
                   error={currentStepErrors.occupation}
                 />
+                <Field
+                  label="Membership Number"
+                  value={form.membershipNumber}
+                  onChange={(value) => updateField('membershipNumber', value)}
+                  maxLength={50}
+                />
               </div>
 
             </div>
@@ -2804,7 +2803,7 @@ export default function LoanApplicationPage() {
 
           {/* Step 2: Address Details */}
           {currentStep === 1 && (
-            <div className="loan-form-section">
+            <div className="loan-form-section customer-address-section">
               <div className="field-grid three-col">
                 <SelectField
                   label="Residential Status *"
@@ -3849,7 +3848,6 @@ export default function LoanApplicationPage() {
               className="loan-continue-button"
               onClick={goNext}
               disabled={isSaving}
-              style={{ height: '36px', minWidth: '74px', width: 'auto', padding: '0 12px', gap: '6px', borderRadius: '5px', fontSize: '12px', background: '#147d80', borderColor: '#147d80' }}
             >
               {isSaving ? 'Saving...' : isLastStep ? 'Save and Finish' : 'Next'}
               <ArrowRight size={14} />

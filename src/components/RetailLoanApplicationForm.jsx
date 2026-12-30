@@ -2326,6 +2326,7 @@ export default function RetailLoanApplicationForm({
   const submit = async (event) => {
     event.preventDefault();
     if (readOnly) return;
+    if (currentStepPosition < visibleStepIndices.length - 1) return;
     if (isSubmitting || submissionLock.current) return;
     const nextErrors = RETAIL_STEPS.reduce(
       (allErrors, _, index) => ({ ...allErrors, ...validateStep(index) }),
@@ -2474,6 +2475,18 @@ export default function RetailLoanApplicationForm({
       <div className="retail-form-page">
         <Card className="loan-application-card">
           <div className="retail-form-container">
+            <div className="retail-form-topbar">
+              <h1 className="retail-form-title">Retail Loan Application</h1>
+              <button
+                className="retail-step-back"
+                type="button"
+                onClick={cancel}
+                aria-label={`Back to ${backLabel}`}
+                title={`Back to ${backLabel}`}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+              </button>
+            </div>
             {/* Step Navigation Bar */}
             <nav className="retail-stepper" aria-label="Retail loan application steps">
               {visibleStepIndices.map((index) => {
@@ -2497,15 +2510,6 @@ export default function RetailLoanApplicationForm({
                   </button>
                 );
               })}
-              <button
-                className="retail-step-back"
-                type="button"
-                onClick={cancel}
-                aria-label={`Back to ${backLabel}`}
-                title={`Back to ${backLabel}`}
-              >
-                <ArrowLeft size={16} aria-hidden="true" />
-              </button>
             </nav>
 
             <form className="retail-form-panel" onSubmit={submit} noValidate>
@@ -3057,10 +3061,8 @@ export default function RetailLoanApplicationForm({
                     {input('Security Amount (₹)', 'securityAmount', { type: 'number', min: '0', step: '0.01', placeholder: '0.00' })}
                     {input('Margin %', 'marginPercent', { type: 'number', min: '0', max: '100', step: '0.01', placeholder: 'e.g. 20' })}
                   </div>
-                  <div className="retail-grid full-width-grid">
+                  <div className="retail-grid security-address-row">
                     {input('Address', 'assetAddress', { maxLength: 125, placeholder: 'Address line 1' })}
-                  </div>
-                  <div className="retail-grid full-width-grid">
                     {input('Address Line 2', 'assetAddressLine2', { maxLength: 125, placeholder: 'Address line 2' })}
                   </div>
                   <div className="retail-grid three-equal-spread">
@@ -3227,6 +3229,7 @@ export default function RetailLoanApplicationForm({
                   )}
                   {currentStepPosition < visibleStepIndices.length - 1 ? (
                     <button
+                      key="retail-next-step"
                       type="button"
                       className="retail-btn-primary"
                       onClick={() => navigateToStep(visibleStepIndices[currentStepPosition + 1])}
@@ -3234,7 +3237,12 @@ export default function RetailLoanApplicationForm({
                       Next <ChevronRight size={16} aria-hidden="true" />
                     </button>
                   ) : !readOnly ? (
-                    <button type="submit" className="retail-btn-primary" disabled={isSubmitting || readOnly}>
+                    <button
+                      key="retail-submit-form"
+                      type="submit"
+                      className="retail-btn-primary"
+                      disabled={isSubmitting || readOnly}
+                    >
                       {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
                     </button>
                   ) : null}
@@ -3490,7 +3498,7 @@ export default function RetailLoanApplicationForm({
           display: flex;
           flex-direction: row;
           align-items: center;
-          gap: 8px;
+          gap: 10px;
           width: 100%;
           min-width: 0;
           overflow-x: auto;
@@ -3694,7 +3702,7 @@ export default function RetailLoanApplicationForm({
           display: grid;
           grid-template-columns: minmax(0, 1fr) 40px;
           align-items: start;
-          gap: 8px;
+          gap: 10px;
           min-width: 0;
         }
 
@@ -5032,6 +5040,1128 @@ export default function RetailLoanApplicationForm({
           .borrower-details-step {
             min-height: 0;
             justify-content: flex-start;
+          }
+        }
+
+        /* Retail application reference layout */
+        :global(.los-page-wrap:has(.retail-form-page)) {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: none;
+          min-height: calc(100vh - 60px);
+          padding: 0 36px;
+          background: #edf4f8;
+          scrollbar-width: none;
+        }
+        :global(.los-main-content:has(.retail-form-page)) { background: #edf4f8; }
+        :global(.los-main-content:has(.retail-form-page)::-webkit-scrollbar),
+        :global(.los-page-wrap:has(.retail-form-page)::-webkit-scrollbar) { display: none; }
+        .retail-form-page {
+          display: flex;
+          width: 100%;
+          min-height: calc(100vh - 60px);
+          margin: 0;
+          padding: 0;
+          background: #edf4f8;
+          color: #1e3d66;
+          font-family: "Plus Jakarta Sans", Arial, sans-serif;
+        }
+        .retail-form-page :global(.loan-application-card) {
+          box-sizing: border-box;
+          display: flex;
+          width: 100%;
+          min-height: calc(100vh - 60px);
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: #edf4f8;
+          box-shadow: none;
+        }
+        .retail-form-container { display: flex; width: 100%; min-height: 0; gap: 0; }
+        .retail-stepper {
+          flex: 0 0 46px;
+          width: calc(100% + 72px);
+          height: 46px;
+          min-height: 46px;
+          margin-left: -36px;
+          overflow: hidden;
+          padding: 0;
+          border: 0;
+          border-bottom: 1px solid #b4c6d6;
+          background: #f4f9fd;
+        }
+        .retail-step-item {
+          box-sizing: border-box;
+          flex: 1 1 0;
+          justify-content: center;
+          min-width: 0;
+          min-height: 46px;
+          padding: 0 8px;
+          border: 0;
+          border-right: 1px solid #c5d0da;
+          border-radius: 0;
+          background: #f4f9fd;
+          color: #1e3d66;
+          font-size: 13.5px;
+          font-weight: 600;
+        }
+        .retail-step-item:hover,
+        .retail-step-item.active { border-color: #c5d0da; background: #cfe2f2; color: #1e3d66; }
+        .retail-step-item.active { box-shadow: inset 0 -3px #2e5f8a; }
+        .retail-step-title { font-size: 13.5px; font-weight: 600; }
+        .retail-step-circle, .retail-step-back { display: none; }
+        .retail-form-title {
+          flex: 0 0 auto;
+          margin: 26px 0 8px;
+          color: #1e3d66;
+          text-align: center;
+          font-size: 19px;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+        .retail-form-panel {
+          display: flex;
+          flex: 1 1 auto;
+          flex-direction: column;
+          min-height: 0;
+          border: 0;
+          background: transparent;
+        }
+        .retail-form-panel > .retail-section-card {
+          box-sizing: border-box;
+          width: 100%;
+          min-width: 0;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          box-shadow: none;
+        }
+        .retail-section-header {
+          margin: 0 0 12px;
+          padding: 0 0 8px;
+          border-bottom: 1px solid #c5d0da;
+        }
+        .retail-section-title { color: #1e3d66; font-size: 15px; font-weight: 700; }
+        .retail-grid.four-column,
+        .retail-grid.borrower-grid,
+        .retail-grid.borrower-details-grid,
+        .retail-grid.two-column,
+        .retail-grid.three-column,
+        .retail-grid.three-equal-spread {
+          width: 100%;
+          min-width: 0;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px 14px;
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+        }
+        .retail-grid.two-column { max-width: none; }
+        .retail-grid.full-width-grid { grid-template-columns: minmax(0, 1fr); }
+        .retail-grid > .span-two { grid-column: span 2; }
+        .retail-grid > .column-four { grid-column: auto; }
+        :global(.retail-form-panel .retail-field) {
+          display: grid;
+          grid-template-columns: 170px minmax(0, 1fr);
+          grid-template-rows: 34px auto;
+          align-items: center;
+          column-gap: 14px;
+          row-gap: 0;
+          min-width: 0;
+        }
+        :global(.retail-form-panel .retail-field-label) {
+          grid-column: 1;
+          grid-row: 1;
+          margin: 0;
+          color: #1e3d66;
+          text-align: right;
+          font-size: 14px;
+          font-weight: 600;
+          line-height: 1.25;
+        }
+        :global(.retail-form-panel .retail-field > .retail-input-control),
+        :global(.retail-form-panel .retail-field > .retail-select-wrapper),
+        :global(.retail-form-panel .retail-field > .lead-calendar-picker),
+        :global(.retail-form-panel .retail-field > .retail-file-picker) {
+          grid-column: 2;
+          grid-row: 1;
+          width: 100%;
+          min-width: 0;
+        }
+        :global(.retail-form-panel .retail-field > .retail-field-error-text) {
+          grid-column: 2;
+          grid-row: 2;
+          margin: 0;
+        }
+        :global(.retail-form-panel .retail-input-control),
+        :global(.retail-form-panel .retail-select-control),
+        :global(.retail-form-panel .lead-calendar-picker .lead-date-picker-trigger),
+        :global(.retail-form-panel .retail-file-picker) {
+          box-sizing: border-box;
+          height: 34px;
+          min-height: 34px;
+          border: 1px solid #93abc2;
+          border-radius: 4px;
+          background: #fff;
+          color: #1e3d66;
+          font-family: "Plus Jakarta Sans", Arial, sans-serif;
+          font-size: 14px;
+          font-weight: 400;
+        }
+        :global(.retail-form-panel .retail-input-control:focus),
+        :global(.retail-form-panel .retail-select-control:focus) {
+          border-color: #2e5f8a;
+          box-shadow: 0 0 0 1px #2e5f8a;
+        }
+        .retail-form-rows > .retail-grid + .retail-grid {
+          margin-top: 12px;
+          padding-top: 12px;
+          border-top: 1px solid #c5d0da;
+        }
+        .retail-form-actions {
+          display: flex;
+          flex: 0 0 auto;
+          justify-content: center;
+          gap: 14px;
+          margin-top: auto;
+          padding: 16px 0 24px;
+          border-top: 0;
+        }
+        .retail-actions-group { display: contents; }
+        .retail-btn-primary,
+        .retail-btn-secondary {
+          box-sizing: border-box;
+          min-width: 110px;
+          height: 36px;
+          min-height: 36px;
+          padding: 0 14px;
+          border: 1px solid #2e5f8a;
+          border-radius: 4px;
+          box-shadow: none;
+          font-family: "Plus Jakarta Sans", Arial, sans-serif;
+          font-size: 14px;
+          font-weight: 600;
+          transform: none;
+        }
+        .retail-btn-primary { background: #2e5f8a; color: #fff; }
+        .retail-btn-primary:hover { border-color: #2e5f8a; background: #2e5f8a; box-shadow: none; }
+        .retail-btn-secondary { background: #fff; color: #1e3d66; }
+        .retail-btn-secondary:hover { border-color: #2e5f8a; background: #fff; }
+        .retail-form-actions .retail-actions-group:first-child .retail-btn-secondary:has(svg) { order: 1; }
+        .retail-form-actions .retail-btn-primary { order: 2; }
+        .retail-form-actions .retail-actions-group:first-child .retail-btn-secondary:not(:has(svg)) { order: 3; }
+        .retail-table-wrap { width: 100%; overflow: hidden; border: 1px solid #b4c6d6; border-radius: 0; }
+        .retail-data-table { width: 100%; min-width: 0; border-collapse: collapse; color: #1e3d66; font-size: 14px; }
+        .retail-data-table th {
+          height: 40px;
+          padding: 0 8px;
+          border: 1px solid #b4c6d6;
+          background: #dbe9f4;
+          color: #1e3d66;
+          text-align: center;
+          font-size: 13px;
+          font-weight: 700;
+          letter-spacing: 0;
+          text-transform: none;
+        }
+        .retail-data-table td { height: 40px; padding: 0 8px; border: 1px solid #b4c6d6; background: #fff; }
+        .retail-data-table tbody tr:hover { background: #fff; }
+        .retail-data-table.chart-table td { height: 40px; }
+        @media (max-width: 820px) {
+          :global(.los-page-wrap:has(.retail-form-page)) { padding: 0 16px; }
+          .retail-stepper { width: calc(100% + 32px); margin-left: -16px; overflow-x: auto; }
+          .retail-step-item { flex: 0 0 auto; }
+          .retail-grid.four-column,
+          .retail-grid.borrower-grid,
+          .retail-grid.borrower-details-grid,
+          .retail-grid.two-column,
+          .retail-grid.three-column,
+          .retail-grid.three-equal-spread { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          :global(.retail-form-panel .retail-field) { grid-template-columns: 120px minmax(0, 1fr); }
+        }
+        @media (max-width: 540px) {
+          :global(.los-page-wrap:has(.retail-form-page)) { padding: 0 12px; }
+          .retail-stepper { width: calc(100% + 24px); margin-left: -12px; }
+          .retail-grid.four-column,
+          .retail-grid.borrower-grid,
+          .retail-grid.borrower-details-grid,
+          .retail-grid.two-column,
+          .retail-grid.three-column,
+          .retail-grid.three-equal-spread { grid-template-columns: minmax(0, 1fr); }
+          :global(.retail-form-panel .retail-field) { grid-template-columns: 110px minmax(0, 1fr); }
+          .retail-form-actions { flex-wrap: wrap; }
+        }
+
+        /* Screenshot matched compact application shell */
+        :global(.los-page-wrap:has(.retail-form-page)) {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: none;
+          padding: 0 22px;
+          background: #edf4f8;
+        }
+        .retail-form-page,
+        .retail-form-page :global(.loan-application-card) {
+          min-height: calc(100vh - 60px);
+        }
+        .retail-form-topbar {
+          display: flex;
+          flex: 0 0 64px;
+          width: 100%;
+          margin-left: 0;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .retail-form-title {
+          margin: 0;
+          color: #1e3d66;
+          text-align: left;
+          font-size: 17px;
+          font-weight: 700;
+          line-height: 1.3;
+        }
+        .retail-step-back {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          margin: 0;
+          border: 0;
+          border-radius: 5px;
+          background: #2e5f8a;
+          color: #fff;
+          cursor: pointer;
+        }
+        .retail-stepper {
+          flex: 0 0 36px;
+          align-self: flex-start;
+          width: min(920px, 100%);
+          height: 27px;
+          min-height: 27px;
+          margin: 0 0 8px;
+          gap: 10px;
+          overflow: hidden;
+          border: 1px solid #b4c6d6;
+          border-radius: 5px;
+          background: #f4f9fd;
+        }
+        .retail-step-item {
+          min-height: 25px;
+          padding: 0 12px;
+          border-right: 0;
+        }
+        .retail-form-panel {
+          box-sizing: border-box;
+          width: 100%;
+          margin-left: 0;
+          padding: 9px;
+          border: 1px solid #93abc2;
+          border-radius: 6px;
+          background: #edf4f8;
+        }
+        .retail-form-panel > .retail-section-card { padding: 0; }
+        .borrower-details-step {
+          display: flex;
+          min-height: 0;
+          flex: 1;
+          flex-direction: column;
+          justify-content: flex-start;
+          gap: 0;
+        }
+        :global(.retail-form-panel .retail-field) {
+          grid-template-columns: max-content minmax(0, 1fr);
+          grid-template-rows: 31px auto;
+          column-gap: 10px;
+          min-height: 31px;
+        }
+        :global(.retail-form-panel .retail-field-label) {
+          color: #1e3d66;
+          font-size: 12px;
+          font-weight: 600;
+        }
+        :global(.retail-form-panel .retail-input-control),
+        :global(.retail-form-panel .retail-select-control),
+        :global(.retail-form-panel .lead-calendar-picker .lead-date-picker-trigger),
+        :global(.retail-form-panel .retail-file-picker) {
+          height: 31px;
+          min-height: 31px;
+          border-color: #93abc2;
+          border-radius: 5px;
+          background: #fff;
+          font-size: 12px;
+        }
+        .borrower-details-step > .retail-grid + .retail-grid {
+          margin-top: 8px;
+          padding-top: 19px;
+          border-top: 1px solid #c5d0da;
+        }
+        .borrower-details-step .retail-grid { gap: 8px 10px; }
+        .borrower-details-step > .retail-grid:nth-of-type(3) {
+          margin-top: 8px;
+          padding-top: 19px;
+          border-top: 1px solid #c5d0da;
+        }
+        .customer-id-search-pair.borrower-customer-id-row { min-height: 31px; }
+        .customer-id-search-pair.borrower-customer-id-row .customer-picker-trigger {
+          width: 31px;
+          min-width: 31px;
+          height: 31px;
+          min-height: 31px;
+        }
+        .retail-form-actions {
+          justify-content: center;
+          margin-top: auto;
+          padding: 10px 0 0;
+        }
+        .retail-btn-primary,
+        .retail-btn-secondary {
+          height: 33px;
+          min-height: 33px;
+          border-radius: 5px;
+          font-size: 12px;
+        }
+        @media (max-width: 820px) {
+          :global(.los-page-wrap:has(.retail-form-page)) { padding: 0 12px; }
+          .retail-stepper { width: 100%; }
+          :global(.retail-form-panel .retail-field) { grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
+        }
+        @media (max-width: 540px) {
+          .retail-form-topbar { flex-basis: 56px; }
+          .retail-form-title { font-size: 20px; }
+          .retail-stepper { width: 100%; }
+          .retail-step-item { padding: 0 10px; }
+          :global(.retail-form-panel .retail-field) { grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; }
+        }
+        @media (min-width: 541px) {
+          .retail-form-panel .retail-grid.four-column,
+          .retail-form-panel .retail-grid.borrower-grid,
+          .retail-form-panel .retail-grid.borrower-details-grid,
+          .retail-form-panel .retail-grid.two-column,
+          .retail-form-panel .retail-grid.three-column,
+          .retail-form-panel .retail-grid.three-equal-spread {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+          .retail-form-panel .borrower-customer-id-row { grid-column: auto; }
+        }
+        :global(.retail-form-panel .retail-field-label) {
+          text-align: right !important;
+          padding-right: 3px;
+        }
+        :global(.retail-form-panel .retail-field:not(:has(> .retail-field-error-text))::after) {
+          display: none;
+          height: 0;
+        }
+
+        /* =========================================================
+           Exact reference match: Retail Loan Application & Step 1 (Borrower Details)
+           ========================================================= */
+        :global(.los-page-wrap:has(.retail-form-page)) {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: none;
+          padding: 0 14px 20px;
+          background: #eef4f8;
+        }
+        .retail-form-page,
+        .retail-form-page :global(.loan-application-card) {
+          min-height: 0;
+          padding: 0;
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          box-shadow: none;
+        }
+        .retail-form-container {
+          display: flex;
+          flex-direction: column;
+          width: 100%;
+          min-height: 0;
+          gap: 0;
+        }
+
+        /* Top bar: left title + right dark-blue square back button */
+        .retail-form-topbar {
+          display: flex;
+          flex: 0 0 auto;
+          width: 100%;
+          min-height: 52px;
+          padding: 8px 0 6px;
+          margin: 0;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .retail-form-title {
+          margin: 0;
+          color: #103258;
+          text-align: left;
+          font-size: 20px;
+          font-weight: 700;
+          letter-spacing: -0.01em;
+          line-height: 1.2;
+        }
+        .retail-step-back {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 34px;
+          height: 34px;
+          min-width: 34px;
+          margin: 0;
+          padding: 0;
+          border: 1px solid #2b5a84;
+          border-radius: 5px;
+          background: #2f5e89;
+          color: #fff;
+          cursor: pointer;
+        }
+        .retail-step-back:hover {
+          background: #254d72;
+          border-color: #254d72;
+        }
+
+        /* Connected tab strip flush with form panel */
+        .retail-stepper {
+          position: relative;
+          z-index: 2;
+          display: inline-flex;
+          flex: 0 0 auto;
+          flex-wrap: nowrap;
+          align-items: stretch;
+          align-self: flex-start;
+          width: auto;
+          max-width: 100%;
+          height: auto;
+          min-height: 36px;
+          margin: 0 0 -1px;
+          padding: 0;
+          gap: 0;
+          overflow-x: auto;
+          overflow-y: hidden;
+          border: 1px solid #bccfdc;
+          border-bottom: 0;
+          border-radius: 5px 5px 0 0;
+          background: #f5f9fc;
+          box-shadow: none;
+          scrollbar-width: none;
+        }
+        .retail-stepper::-webkit-scrollbar {
+          display: none;
+        }
+        .retail-step-item {
+          display: inline-flex;
+          flex: 0 0 auto;
+          align-items: center;
+          justify-content: center;
+          gap: 0;
+          height: 35px;
+          min-height: 35px;
+          padding: 0 18px;
+          margin: 0;
+          border: 0;
+          border-right: 1px solid #c5d4e0;
+          border-bottom: 1px solid #96adc2;
+          border-radius: 0;
+          background: #f6fafd;
+          color: #163a5f;
+          font-size: 13px;
+          font-weight: 600;
+          line-height: 1;
+          white-space: nowrap;
+          cursor: pointer;
+          box-shadow: none;
+        }
+        .retail-step-item:first-child {
+          border-top-left-radius: 4px;
+        }
+        .retail-step-item:last-child {
+          border-right: 0;
+          border-top-right-radius: 4px;
+        }
+        .retail-step-item:hover:not(.active) {
+          background: #e9f2f9;
+        }
+        .retail-step-item.active {
+          background: #d3e5f3;
+          color: #0f2f52;
+          font-weight: 700;
+          border-bottom: 3px solid #2e5f8a;
+          box-shadow: none;
+        }
+        .retail-step-item.complete:not(.active) {
+          background: #f6fafd;
+          color: #163a5f;
+        }
+        .retail-step-circle {
+          display: none !important;
+        }
+        .retail-step-title {
+          font-size: 13px;
+          line-height: 1;
+        }
+
+        /* Main bordered panel */
+        .retail-form-panel {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          flex-direction: column;
+          box-sizing: border-box;
+          width: 100%;
+          min-height: 0;
+          margin: 0;
+          padding: 16px 22px 16px;
+          border: 1px solid #96adc2;
+          border-radius: 0 6px 6px 6px;
+          background: #edf4f8;
+          box-shadow: none;
+        }
+        .retail-form-panel > .retail-section-card {
+          padding: 0;
+          border: 0;
+          background: transparent;
+          box-shadow: none;
+        }
+
+        /* Step 1: Borrower Details — 4 crisp horizontal bands in lockstep 3-column grid */
+        .borrower-details-step {
+          display: flex;
+          flex: 0 0 auto;
+          flex-direction: column;
+          gap: 0;
+          min-height: 0;
+        }
+        .borrower-details-step > .retail-grid,
+        .borrower-details-step > .retail-grid.four-column,
+        .borrower-details-step > .retail-grid.borrower-details-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          align-items: start;
+          column-gap: 18px;
+          row-gap: 12px;
+          margin: 0;
+          padding: 0;
+        }
+        .borrower-details-step > .retail-grid + .retail-grid,
+        .borrower-details-step > .retail-grid:nth-of-type(3) {
+          margin-top: 12px;
+          padding-top: 0;
+          border-top: 0 !important;
+        }
+        .borrower-details-step .borrower-name-fields-row {
+          display: contents;
+        }
+
+        /* Unified right-aligned label + input geometry across all columns */
+        :global(.borrower-details-step .retail-field) {
+          display: grid;
+          grid-template-columns: 148px minmax(0, 1fr);
+          grid-template-rows: auto auto;
+          align-items: center;
+          column-gap: 10px;
+          row-gap: 2px;
+          min-width: 0;
+          min-height: 0;
+        }
+        :global(.borrower-details-step .retail-field-label),
+        :global(.borrower-details-step .borrower-title-field .retail-field-label) {
+          grid-column: 1;
+          grid-row: 1;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-end !important;
+          gap: 2px !important;
+          width: 100%;
+          margin: 0;
+          padding: 0;
+          color: #163a5f;
+          text-align: right !important;
+          font-size: 13px !important;
+          font-weight: 700 !important;
+          line-height: 1.2;
+          white-space: nowrap;
+        }
+        :global(.borrower-details-step .retail-required) {
+          color: #c62828;
+          font-weight: 700;
+        }
+        :global(.borrower-details-step .retail-field > .retail-input-control),
+        :global(.borrower-details-step .retail-field > .retail-select-wrapper),
+        :global(.borrower-details-step .retail-field > .lead-calendar-picker),
+        :global(.borrower-details-step .retail-field > .retail-file-picker) {
+          grid-column: 2;
+          grid-row: 1;
+          width: 100%;
+          min-width: 0;
+        }
+        :global(.borrower-details-step .retail-field > .retail-field-error-text) {
+          grid-column: 2;
+          grid-row: 2;
+          height: auto;
+          min-height: 0;
+          line-height: 1.2;
+          margin: 1px 0 0;
+          font-size: 11px;
+          white-space: normal;
+        }
+        :global(.borrower-details-step .retail-input-control),
+        :global(.borrower-details-step .retail-select-control),
+        :global(.borrower-details-step .lead-calendar-picker .lead-date-picker-trigger) {
+          box-sizing: border-box;
+          width: 100%;
+          height: 36px;
+          min-height: 36px;
+          padding: 0 12px;
+          border: 1px solid #9ab1c4;
+          border-radius: 5px;
+          background: #ffffff;
+          color: #163a5f;
+          font-size: 13px;
+          font-weight: 400;
+          box-shadow: none;
+        }
+        :global(.borrower-details-step .retail-input-control::placeholder) {
+          color: #7e92a3;
+        }
+        :global(.borrower-details-step .retail-input-control:focus),
+        :global(.borrower-details-step .retail-select-control:focus),
+        :global(.borrower-details-step .lead-calendar-picker .lead-date-picker-trigger:focus) {
+          border-color: #2e5f8a;
+          box-shadow: 0 0 0 2px rgba(46, 95, 138, 0.14);
+          outline: none;
+        }
+        :global(.borrower-details-step .retail-select-chevron),
+        :global(.borrower-details-step .retail-scrollable-select-trigger svg) {
+          color: #0e746b;
+        }
+        :global(.borrower-details-step .lead-calendar-picker .lead-date-picker-trigger svg) {
+          color: #0e746b;
+        }
+
+        /* Customer ID * with flush attached teal search button */
+        .borrower-details-step .customer-id-search-pair.borrower-customer-id-row {
+          position: relative;
+          display: flex !important;
+          align-items: flex-start !important;
+          gap: 0 !important;
+          grid-column: auto;
+          min-height: 36px;
+          min-width: 0;
+          width: 100%;
+        }
+        .borrower-details-step .customer-id-search-pair.borrower-customer-id-row .customer-id-input-wrap {
+          position: relative;
+          flex: 1 1 auto;
+          min-width: 0;
+          width: auto;
+        }
+        :global(.borrower-details-step .customer-id-picker-field .retail-input-control) {
+          height: 36px;
+          min-height: 36px;
+          padding-right: 30px;
+          border-radius: 5px 0 0 5px !important;
+          border-right: 0 !important;
+          font-size: 13px;
+        }
+        .borrower-details-step .customer-id-search-pair.borrower-customer-id-row .customer-id-clear-trigger {
+          position: absolute;
+          top: 18px;
+          right: 6px;
+          width: 22px;
+          height: 22px;
+          transform: translateY(-50%);
+        }
+        .borrower-details-step .customer-id-search-pair.borrower-customer-id-row .customer-picker-trigger {
+          position: static;
+          flex: 0 0 36px;
+          width: 36px;
+          min-width: 36px;
+          height: 36px;
+          min-height: 36px;
+          margin: 0 !important;
+          padding: 0;
+          border: 1px solid #0e746b;
+          border-radius: 0 5px 5px 0 !important;
+          background: #0e746b;
+          color: #ffffff;
+        }
+        .borrower-details-step .customer-id-search-pair.borrower-customer-id-row .customer-picker-trigger:hover:not(:disabled) {
+          background: #0b5d56;
+          border-color: #0b5d56;
+        }
+
+        /* Centered bottom action buttons (Next > and Cancel) */
+        .retail-form-actions {
+          display: flex;
+          flex: 0 0 auto;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          margin: 18px 0 0;
+          padding: 0;
+          border: 0;
+        }
+        .retail-btn-primary,
+        .retail-btn-secondary {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          min-width: 108px;
+          height: 36px;
+          min-height: 36px;
+          padding: 0 18px;
+          border-radius: 5px;
+          font-size: 13px;
+          font-weight: 700;
+          box-shadow: none;
+        }
+        .retail-btn-primary {
+          border: 1px solid #2b5a84;
+          background: #2f5e89;
+          color: #ffffff;
+        }
+        .retail-btn-primary:hover:not(:disabled) {
+          border-color: #244b6e;
+          background: #244b6e;
+        }
+        .retail-btn-secondary {
+          border: 1px solid #2f5e89;
+          background: #ffffff;
+          color: #163a5f;
+        }
+        .retail-btn-secondary:hover:not(:disabled) {
+          background: #e6eff6;
+        }
+
+        /* Step 2: Loan Details & Terms — lockstep 3-column alignment */
+        .retail-compact-details {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          min-height: 0;
+        }
+        .retail-compact-details .retail-section-header {
+          display: none !important;
+        }
+        .retail-compact-details .retail-section-title {
+          display: none !important;
+        }
+        .retail-compact-details > .retail-grid,
+        .retail-compact-details > .retail-grid.four-column {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          align-items: start;
+          column-gap: 18px;
+          row-gap: 12px;
+          margin: 0;
+          padding: 0;
+          border-top: 0 !important;
+        }
+        .retail-compact-details .retail-product-source {
+          margin: 0;
+          padding: 6px 10px;
+          border: 1px solid #c8dce9;
+          border-radius: 4px;
+          background: #f4f9fc;
+          color: #0b5d56;
+          font-size: 12px;
+          font-weight: 500;
+          line-height: 1.35;
+        }
+        .retail-compact-details .retail-product-source.warning {
+          border-color: #f0d2a8;
+          background: #fff9f0;
+          color: #b54708;
+        }
+        :global(.retail-compact-details .retail-field) {
+          display: grid;
+          grid-template-columns: 162px minmax(0, 1fr);
+          grid-template-rows: auto auto;
+          align-items: center;
+          column-gap: 10px;
+          row-gap: 2px;
+          min-width: 0;
+          min-height: 0;
+        }
+        :global(.retail-compact-details .retail-field-label) {
+          grid-column: 1;
+          grid-row: 1;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-end !important;
+          gap: 2px !important;
+          width: 100%;
+          margin: 0;
+          padding: 0;
+          color: #163a5f;
+          text-align: right !important;
+          font-size: 13px !important;
+          font-weight: 700 !important;
+          line-height: 1.2;
+          white-space: nowrap;
+        }
+        :global(.retail-compact-details .retail-required) {
+          color: #c62828;
+          font-weight: 700;
+        }
+        :global(.retail-compact-details .retail-field > .retail-input-control),
+        :global(.retail-compact-details .retail-field > .retail-select-wrapper),
+        :global(.retail-compact-details .retail-field > .lead-calendar-picker),
+        :global(.retail-compact-details .retail-field > .retail-file-picker) {
+          grid-column: 2;
+          grid-row: 1;
+          width: 100%;
+          min-width: 0;
+        }
+        :global(.retail-compact-details .retail-field > .retail-field-error-text) {
+          grid-column: 2;
+          grid-row: 2;
+          height: auto;
+          min-height: 0;
+          line-height: 1.2;
+          margin: 1px 0 0;
+          font-size: 11px;
+          white-space: normal;
+        }
+        :global(.retail-compact-details .retail-input-control),
+        :global(.retail-compact-details .retail-select-control),
+        :global(.retail-compact-details .lead-calendar-picker .lead-date-picker-trigger) {
+          box-sizing: border-box;
+          width: 100%;
+          height: 36px;
+          min-height: 36px;
+          padding: 0 12px;
+          border: 1px solid #9ab1c4;
+          border-radius: 5px;
+          background: #ffffff;
+          color: #163a5f;
+          font-size: 13px;
+          font-weight: 400;
+          box-shadow: none;
+        }
+        :global(.retail-compact-details .retail-input-control:focus),
+        :global(.retail-compact-details .retail-select-control:focus),
+        :global(.retail-compact-details .lead-calendar-picker .lead-date-picker-trigger:focus) {
+          border-color: #2e5f8a;
+          box-shadow: 0 0 0 2px rgba(46, 95, 138, 0.14);
+          outline: none;
+        }
+        :global(.retail-compact-details .retail-select-chevron),
+        :global(.retail-compact-details .lead-calendar-picker .lead-date-picker-trigger svg) {
+          color: #0e746b;
+        }
+
+        /* Steps 5, 6, 7 (Security Details, Insurance Details, Disbursement) — lockstep alignment, no middle divider lines */
+        .retail-form-rows:not(.borrower-details-step) {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          min-height: 0;
+        }
+        .retail-form-panel .retail-section-header:not(.with-action):not(.beneficiary-details-heading) {
+          display: none !important;
+        }
+        .retail-form-panel .retail-section-header.with-action {
+          justify-content: flex-end !important;
+          margin: 0 0 8px !important;
+          padding: 0 !important;
+          border-bottom: 0 !important;
+        }
+        .retail-form-panel .retail-section-header.with-action > div:first-child {
+          display: none !important;
+        }
+        .retail-form-panel .retail-section-header.beneficiary-details-heading {
+          margin: 6px 0 0 !important;
+          padding: 0 !important;
+          border-bottom: 0 !important;
+        }
+        .retail-form-panel .retail-section-header.beneficiary-details-heading .retail-section-title {
+          margin: 0;
+          color: #0f2f52;
+          font-size: 13.5px;
+          font-weight: 700;
+          text-align: left;
+        }
+        .retail-form-rows:not(.borrower-details-step) > .retail-grid,
+        .retail-form-rows:not(.borrower-details-step) > .retail-grid.four-column,
+        .retail-form-rows:not(.borrower-details-step) > .retail-grid.three-equal-spread {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          align-items: start;
+          column-gap: 18px;
+          row-gap: 12px;
+          margin: 0 !important;
+          padding: 0 !important;
+          border-top: 0 !important;
+        }
+        .retail-form-rows:not(.borrower-details-step) > .retail-grid.security-address-row {
+          grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        }
+        .retail-form-rows:not(.borrower-details-step) > .retail-grid > .span-two {
+          grid-column: auto;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field) {
+          display: grid;
+          grid-template-columns: 162px minmax(0, 1fr);
+          grid-template-rows: auto auto;
+          align-items: center;
+          column-gap: 10px;
+          row-gap: 2px;
+          min-width: 0;
+          min-height: 0;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field-label) {
+          grid-column: 1;
+          grid-row: 1;
+          display: flex !important;
+          align-items: center !important;
+          justify-content: flex-end !important;
+          gap: 2px !important;
+          width: 100%;
+          margin: 0;
+          padding: 0;
+          color: #163a5f;
+          text-align: right !important;
+          font-size: 13px !important;
+          font-weight: 700 !important;
+          line-height: 1.2;
+          white-space: nowrap;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-required) {
+          color: #c62828;
+          font-weight: 700;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-input-control),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-select-wrapper),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .lead-calendar-picker),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-file-picker) {
+          grid-column: 2;
+          grid-row: 1;
+          width: 100%;
+          min-width: 0;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-field-error-text) {
+          grid-column: 2;
+          grid-row: 2;
+          height: auto;
+          min-height: 0;
+          line-height: 1.2;
+          margin: 1px 0 0;
+          font-size: 11px;
+          white-space: normal;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-input-control),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-select-control),
+        :global(.retail-form-rows:not(.borrower-details-step) .lead-calendar-picker .lead-date-picker-trigger),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-file-picker) {
+          box-sizing: border-box;
+          width: 100%;
+          height: 36px;
+          min-height: 36px;
+          padding: 0 12px;
+          border: 1px solid #9ab1c4;
+          border-radius: 5px;
+          background: #ffffff;
+          color: #163a5f;
+          font-size: 13px;
+          font-weight: 400;
+          box-shadow: none;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-file-picker) {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 12px;
+          cursor: pointer;
+          overflow: hidden;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-file-picker span) {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-input-control:focus),
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-select-control:focus),
+        :global(.retail-form-rows:not(.borrower-details-step) .lead-calendar-picker .lead-date-picker-trigger:focus) {
+          border-color: #2e5f8a;
+          box-shadow: 0 0 0 2px rgba(46, 95, 138, 0.14);
+          outline: none;
+        }
+        :global(.retail-form-rows:not(.borrower-details-step) .retail-select-chevron),
+        :global(.retail-form-rows:not(.borrower-details-step) .lead-calendar-picker .lead-date-picker-trigger svg) {
+          color: #0e746b;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 1180px) {
+          .borrower-details-step > .retail-grid,
+          .borrower-details-step > .retail-grid.four-column,
+          .borrower-details-step > .retail-grid.borrower-details-grid,
+          .retail-compact-details > .retail-grid,
+          .retail-compact-details > .retail-grid.four-column,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid.four-column,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid.three-equal-spread {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            column-gap: 18px;
+          }
+        }
+        @media (max-width: 720px) {
+          .borrower-details-step > .retail-grid,
+          .borrower-details-step > .retail-grid.four-column,
+          .borrower-details-step > .retail-grid.borrower-details-grid,
+          .retail-compact-details > .retail-grid,
+          .retail-compact-details > .retail-grid.four-column,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid.four-column,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid.three-equal-spread,
+          .retail-form-rows:not(.borrower-details-step) > .retail-grid.security-address-row {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+          :global(.borrower-details-step .retail-field),
+          :global(.retail-compact-details .retail-field),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field) {
+            grid-template-columns: 140px minmax(0, 1fr);
+            column-gap: 10px;
+          }
+        }
+        @media (max-width: 520px) {
+          .retail-form-panel {
+            padding: 14px 12px;
+            border-radius: 0 0 6px 6px;
+          }
+          :global(.borrower-details-step .retail-field),
+          :global(.retail-compact-details .retail-field),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          :global(.borrower-details-step .retail-field-label),
+          :global(.borrower-details-step .borrower-title-field .retail-field-label),
+          :global(.retail-compact-details .retail-field-label),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field-label) {
+            justify-content: flex-start !important;
+            text-align: left !important;
+          }
+          :global(.borrower-details-step .retail-field > .retail-input-control),
+          :global(.borrower-details-step .retail-field > .retail-select-wrapper),
+          :global(.borrower-details-step .retail-field > .lead-calendar-picker),
+          :global(.borrower-details-step .retail-field > .retail-file-picker),
+          :global(.borrower-details-step .retail-field > .retail-field-error-text),
+          :global(.retail-compact-details .retail-field > .retail-input-control),
+          :global(.retail-compact-details .retail-field > .retail-select-wrapper),
+          :global(.retail-compact-details .retail-field > .lead-calendar-picker),
+          :global(.retail-compact-details .retail-field > .retail-file-picker),
+          :global(.retail-compact-details .retail-field > .retail-field-error-text),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-input-control),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-select-wrapper),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .lead-calendar-picker),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-file-picker),
+          :global(.retail-form-rows:not(.borrower-details-step) .retail-field > .retail-field-error-text) {
+            grid-column: 1;
+            grid-row: auto;
           }
         }
       `}</style>

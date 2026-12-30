@@ -17,7 +17,7 @@
   background: #ffffff;
   color: #163a5f;
   font-family: "Google Sans", Arial, sans-serif;
-  font-weight: 500;
+  font-weight: 350;
   font-size: 12.5px;
 }
 
@@ -809,4 +809,57 @@
     flex: 1 1 100%;
     flex-wrap: wrap;
   }
+}
+
+/* Match the banking form reference: compact Arial typography and a pale blue canvas. */
+.dl-cbs-page,
+.dl-cbs-page * {
+  font-family: "Google Sans", Arial, sans-serif !important;
+}
+
+.dl-cbs-page {
+  color: #123f66;
+  background: #edf5f9;
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.dl-cbs-titlebar,
+.dl-cbs-body {
+  background: #edf5f9;
+}
+
+.dl-cbs-label,
+.dl-cbs-unit,
+.dl-cbs-unit-float,
+.dl-cbs-status-msg,
+.dl-cbs-tab,
+.dl-cbs-tab.active {
+  color: #244E6C;
+}
+
+.dl-cbs-label {
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.dl-cbs-tab {
+  font-size: 12.5px;
+  font-weight: 450;
+}
+
+.dl-cbs-tab.active {
+  font-weight: 650;
+}
+
+.dl-cbs-input,
+.dl-cbs-select {
+  color: #183a5c;
+  background: #f7fafc;
+  font-size: 13px;
+  font-weight: 450;
+}
+
+.dl-cbs-input::placeholder {
+  color: #718294;
 }
