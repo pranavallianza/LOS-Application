@@ -215,6 +215,8 @@
 }
 
 .branch-detail-field dd {
+  display: grid;
+  gap: 3px;
   margin: 0;
   overflow-wrap: anywhere;
   color: var(--lookup-ink);
@@ -238,6 +240,29 @@
 .branch-detail-input:focus {
   border-bottom-color: var(--lookup-accent-strong);
   outline: 0;
+}
+
+.branch-detail-input[aria-invalid="true"] {
+  border-bottom-color: #b42318;
+  color: #b42318;
+}
+
+.branch-edit-required {
+  color: #b42318;
+  font-style: normal;
+}
+
+.branch-edit-field-error {
+  min-height: 13px;
+  color: #b42318;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 13px;
+  visibility: hidden;
+}
+
+.branch-edit-field-error.is-visible {
+  visibility: visible;
 }
 
 .branch-edit-error {

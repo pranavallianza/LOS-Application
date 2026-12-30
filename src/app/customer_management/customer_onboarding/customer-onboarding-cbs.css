@@ -228,7 +228,8 @@
   padding-right: 0 !important;
 }
 
-.los-page-wrap .customer-onboarding-shell .field-grid.customer-title-row {
+.los-page-wrap .customer-onboarding-shell .field-grid.customer-title-row,
+.los-page-wrap .customer-onboarding-shell .field-grid.customer-identity-row {
   grid-template-columns: 238px repeat(3, minmax(0, 1fr)) !important;
   column-gap: 16px !important;
   padding-right: 0 !important;
@@ -285,11 +286,13 @@
   padding: 0 !important;
 }
 
-.los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:first-child {
+.los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:first-child,
+.los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:first-child {
   grid-template-columns: 136px 94px !important;
 }
 
-.los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:not(:first-child) {
+.los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:not(:first-child),
+.los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:not(:first-child) {
   grid-template-columns: 118px minmax(0, 1fr) !important;
 }
 
@@ -705,6 +708,30 @@
   color: #163a5f !important;
 }
 
+/* Personal Details: balance the first-column label and control inset on desktop. */
+@media (min-width: 1241px) {
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-title-row,
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-identity-row {
+    grid-template-columns: 198px repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row {
+    grid-template-columns: 316px 146px !important;
+  }
+
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-band-top > .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-title-row > .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-identity-row > .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row > .personal-dob-field {
+    grid-template-columns: 96px minmax(0, 1fr) !important;
+  }
+
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-title-row > .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .field-grid.customer-identity-row > .loan-field:first-child {
+    grid-template-columns: 96px 94px !important;
+  }
+}
+
 /* Responsive */
 @media (max-width: 1240px) {
   .los-page-wrap .customer-onboarding-shell .field-grid.name-four-col,
@@ -729,7 +756,9 @@
   }
 
   .los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:first-child,
-  .los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:not(:first-child) {
+  .los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:not(:first-child),
+  .los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:not(:first-child) {
     grid-template-columns: 136px minmax(0, 1fr) !important;
   }
 }
@@ -759,6 +788,8 @@
   .los-page-wrap .customer-onboarding-shell .customer-address-section .loan-field,
   .los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:first-child,
   .los-page-wrap .customer-onboarding-shell .customer-title-row .loan-field:not(:first-child),
+  .los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:first-child,
+  .los-page-wrap .customer-onboarding-shell .customer-identity-row .loan-field:not(:first-child),
   .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row > .loan-field:last-child {
     grid-template-columns: minmax(0, 1fr) !important;
   }

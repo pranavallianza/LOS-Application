@@ -3258,6 +3258,13 @@ td strong {
   font-weight: 500;
   line-height: 1.35;
 }
+.bank-branch-field-error {
+  min-height: 12px;
+  visibility: hidden;
+}
+.bank-branch-field-error.is-visible {
+  visibility: visible;
+}
 .bank-branch-field .bank-branch-field-hint {
   color: #71858b;
 }
@@ -3312,9 +3319,14 @@ td strong {
 }
 .bank-branch-time-error {
   display: block;
+  min-height: 14px;
   margin-top: 7px;
   color: #c62828;
   font-size: 11px;
+  visibility: hidden;
+}
+.bank-branch-time-error.is-visible {
+  visibility: visible;
 }
 .bank-branch-time-title {
   display: block;

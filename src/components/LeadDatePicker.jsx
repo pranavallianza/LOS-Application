@@ -68,6 +68,7 @@ export default function LeadDatePicker({
     popupPlacement === 'above' ||
     popupPlacement === 'auto' ||
     className.includes('document-expiry-date-picker') ||
+    className.includes('customer-onboarding-date-picker') ||
     className.includes('previous-employment-date-picker') ||
     className.includes('loan-history-date-picker');
   const selectedDate = toCalendarDate(value);
@@ -122,7 +123,9 @@ export default function LeadDatePicker({
         const spaceAbove = rect.top - gap - 16;
         const spaceBelow = window.innerHeight - rect.bottom - gap - 16;
         const placeAbove = popupPlacement === 'above'
-          || (popupPlacement === 'auto' && spaceBelow < estimatedHeight && spaceAbove > spaceBelow);
+          || ((popupPlacement === 'auto' || className.includes('customer-onboarding-date-picker'))
+            && spaceBelow < estimatedHeight
+            && spaceAbove > spaceBelow);
         const hasRoomOnRight = window.innerWidth - rect.right >= width + gap + 16;
         const left = isSidePopover
           ? hasRoomOnRight

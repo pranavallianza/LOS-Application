@@ -18,6 +18,11 @@ import {
   getBankBranches,
   updateBankBranch,
 } from "../../services/bank_branch";
+import {
+  getBankBranchLocalDate,
+  normalizeBankBranchValue,
+  validateBankBranchForm,
+} from "../../utils/bankBranchValidation";
 import "../lookup_management/lookup-management.css";
 import "./branch-list.css";
 
@@ -132,6 +137,9 @@ export default function BankBranchListPage() {
   const [isEditingBranch, setIsEditingBranch] = useState(false);
   const [isSavingBranch, setIsSavingBranch] = useState(false);
   const [editError, setEditError] = useState("");
+  const [editFieldErrors, setEditFieldErrors] = useState({});
+  const [editTouchedFields, setEditTouchedFields] = useState({});
+  const [editSubmitAttempted, setEditSubmitAttempted] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [fallbackMessage, setFallbackMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
@@ -204,16 +212,27 @@ export default function BankBranchListPage() {
       ),
     );
     setEditError("");
+    setEditFieldErrors({});
+    setEditTouchedFields({});
+    setEditSubmitAttempted(false);
     setIsEditingBranch(true);
   }
 
   async function saveBranchChanges() {
-    setIsSavingBranch(true);
-    setEditError("");
-
+    if (isSavingBranch) return;
+    setEditSubmitAttempted(true);
     const branchPayload = Object.fromEntries(
-      editableBranchFields.map((key) => [key, branchForm[key]]),
+      editableBranchFields.map((key) => [key, String(branchForm[key] ?? "").trim()]),
     );
+    const nextErrors = validateBankBranchForm(branchPayload);
+    setBranchForm(branchPayload);
+    setEditFieldErrors(nextErrors);
+    setEditError("");
+    if (Object.keys(nextErrors).length) {
+      document.getElementById(`branch-edit-${Object.keys(nextErrors)[0]}`)?.focus();
+      return;
+    }
+    setIsSavingBranch(true);
 
     try {
       const result = await updateBankBranch(selectedBranch.id, branchPayload);
@@ -235,10 +254,14 @@ export default function BankBranchListPage() {
       );
       setBranchForm(null);
       setIsEditingBranch(false);
+      setEditFieldErrors({});
     } catch (error) {
       setEditError(
         error instanceof Error ? error.message : "Unable to update branch.",
       );
+      if (/branch\s*code.*(duplicate|already|exist|unique)|(duplicate|already|exist|unique).*branch\s*code/i.test(error?.message || "")) {
+        setEditFieldErrors((current) => ({ ...current, branchCode: "This Branch Code is already in use." }));
+      }
     } finally {
       setIsSavingBranch(false);
     }
@@ -488,29 +511,59 @@ export default function BankBranchListPage() {
                 <section className="branch-detail-section" key={section.title}>
                   <h3>{section.title}</h3>
                   <dl>
-                    {section.fields.map(([label, key]) => (
-                      <div className="branch-detail-field" key={key}>
-                        <dt>{label}</dt>
+                    {section.fields.map(([label, key]) => {
+                      const required = key !== "id" && key !== "address2" && key !== "secondaryContactNumber";
+                      const showError = Boolean(editFieldErrors[key] && (
+                        editSubmitAttempted || editTouchedFields[key] ||
+                        (key === "secondaryContactNumber" && editTouchedFields.primaryContactNumber) ||
+                        (key === "workingTo" && editTouchedFields.workingFrom)
+                      ));
+                      const maxLength = ["bankName", "branchName", "city", "state", "country"].includes(key) ? 61
+                        : key === "branchCode" ? 20
+                          : ["address", "address1", "address2"].includes(key) ? 150
+                            : key === "emailId" ? 100
+                              : key === "pinCode" ? 6
+                                : ["primaryContactNumber", "secondaryContactNumber"].includes(key) ? 10 : undefined;
+                      return <div className="branch-detail-field" key={key}>
+                        <dt>{label}{isEditingBranch && required ? <em className="branch-edit-required" aria-hidden="true"> *</em> : null}</dt>
                         <dd>
                           {isEditingBranch && key !== "id" ? (
-                            <input
-                              className="branch-detail-input"
-                              type={branchFieldTypes[key] || "text"}
-                              aria-label={label}
-                              value={branchForm?.[key] ?? ""}
-                              onChange={(event) =>
-                                setBranchForm((currentForm) => ({
-                                  ...currentForm,
-                                  [key]: event.target.value,
-                                }))
-                              }
-                            />
+                            <>
+                              <input
+                                className="branch-detail-input"
+                                type={branchFieldTypes[key] || "text"}
+                                id={`branch-edit-${key}`}
+                                aria-label={label}
+                                aria-required={required}
+                                aria-invalid={showError}
+                                aria-describedby={`branch-edit-${key}-error`}
+                                maxLength={maxLength}
+                                max={key === "incorporationDate" ? getBankBranchLocalDate() : undefined}
+                                inputMode={["pinCode", "primaryContactNumber", "secondaryContactNumber"].includes(key) ? "numeric" : undefined}
+                                value={branchForm?.[key] ?? ""}
+                                onBlur={(event) => {
+                                  const value = event.target.value.trim();
+                                  const nextForm = { ...branchForm, [key]: value };
+                                  setBranchForm(nextForm);
+                                  setEditTouchedFields((current) => ({ ...current, [key]: true }));
+                                  setEditFieldErrors(validateBankBranchForm(nextForm));
+                                }}
+                                onChange={(event) => {
+                                  const value = normalizeBankBranchValue(key, event.target.value);
+                                  const nextForm = { ...branchForm, [key]: value };
+                                  setBranchForm(nextForm);
+                                  setEditTouchedFields((current) => ({ ...current, [key]: true }));
+                                  setEditFieldErrors(validateBankBranchForm(nextForm));
+                                }}
+                              />
+                              <small id={`branch-edit-${key}-error`} className={`branch-edit-field-error${showError ? " is-visible" : ""}`} role={showError ? "alert" : undefined}>{showError ? editFieldErrors[key] : " "}</small>
+                            </>
                           ) : (
                             displayValue(selectedBranch[key])
                           )}
                         </dd>
-                      </div>
-                    ))}
+                      </div>;
+                    })}
                   </dl>
                 </section>
               ))}

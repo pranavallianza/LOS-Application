@@ -778,7 +778,7 @@ const isNonNegativeNumber = (value) =>
   value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0;
 
 const isSpouseFieldVisible = (values) =>
-  values.maritalStatus === 'Married'
+  String(values.maritalStatus ?? '').trim().toLowerCase() === 'married'
   && String(values.title ?? '').trim().replace(/\.$/, '').toLowerCase() === 'mr';
 
 const getFileError = (file) => {

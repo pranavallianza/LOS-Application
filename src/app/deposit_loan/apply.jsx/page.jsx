@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '../../../components/AppShell';
+import { fetchLookups } from '../../../services/lookups';
 import {
   createDepositLoanApplication,
   getDepositLoanApplications,
@@ -20,31 +21,68 @@ const tabs = [
   'Disbursement Details',
 ];
 
-const BRANCH_OPTIONS = ['BR-001', '001 - Head Office', '002 - Main Branch'];
-const PRODUCT_OPTIONS = ['FD01', 'Deposit Loan'];
-const TITLE_OPTIONS = ['Mr', 'Mrs', 'Ms', 'Dr', 'M/s', 'Single'];
-const MODE_OF_OP_OPTIONS = ['Single', 'Jointly', 'Either or Survivor', 'Anyone or Survivor'];
-const FREEZE_TYPE_OPTIONS = ['None', 'Debit Freeze', 'Credit Freeze', 'Total Freeze'];
-const YES_NO_OPTIONS = ['Yes', 'No'];
-const FREQUENCY_OPTIONS = ['Monthly', 'Quarterly', 'Half-yearly', 'Yearly'];
-const BASE_CCY_OPTIONS = ['INR'];
-const RELATION_OPTIONS = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
-const SECURITY_TYPE_OPTIONS = ['Fixed Deposit', 'Recurring Deposit', 'Term Deposit', 'Other'];
-const SECURITY_STATUS_OPTIONS = ['Active', 'Pledged', 'Lien Marked', 'Released', 'Closed'];
-const MORATORIUM_FROM_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'];
-const ASSET_CLASS_OPTIONS = ['Standard', 'Sub-Standard', 'Doubtful', 'Loss'];
-const TERM_CODE_OPTIONS = ['12M'];
-const BORROWER_CAT_OPTIONS = ['Individual'];
-const WEAKER_CAT_OPTIONS = ['None'];
-const PRIORITY_CAT_OPTIONS = ['None'];
-const ADVANCE_TYPE_OPTIONS = ['Secured', 'Unsecured'];
-const ADVANCE_NATURE_OPTIONS = ['Fixed Deposit'];
-const INDUSTRY_TYPE_OPTIONS = ['Other'];
-const DISBURSEMENT_MODE_OPTIONS = ['NEFT', 'RTGS', 'IMPS', 'Cheque'];
+const LOOKUP_ALIASES = {
+  'Product Code': ['Product'],
+  'A/c Name': ['Title', 'Name Title'],
+  'Alias Name': ['Title', 'Name Title'],
+  'Mode of Operation': ['Mode Of Operation'],
+  'Collect Charges': ['Yes No', 'Yes/No'],
+  'Allow Sweep': ['Yes No', 'Yes/No'],
+  'Base CCY': ['Currency', 'Currency Code'],
+  'Statement frequency': ['Frequency'],
+  'HNI Indicator': ['Yes No', 'Yes/No'],
+  'Branch': ['Branch Name'],
+  'EMI Date Fixed': ['Yes No', 'Yes/No'],
+  'Bullet Payment': ['Yes No', 'Yes/No'],
+  'EMI Applicable': ['Yes No', 'Yes/No'],
+  'Moratorium Applicable': ['Yes No', 'Yes/No'],
+  'Moratorium From Month': ['Month'],
+  'Moratorium Principal': ['Yes No', 'Yes/No'],
+  'Moratorium Interest': ['Yes No', 'Yes/No'],
+  'Asset Classification': ['Asset Class'],
+  'Rescheduled': ['Yes No', 'Yes/No'],
+  'Term Code': ['Loan Term Code'],
+  'Borrower Category': ['Borrower Cat'],
+  'Weaker Section': ['Yes No', 'Yes/No'],
+  'Weaker Category': ['Weaker Section Category'],
+  'Women Category': ['Yes No', 'Yes/No'],
+  'Priority Sector': ['Yes No', 'Yes/No'],
+  'Priority Category': ['Priority Sector Category'],
+  'Priority Sub Category': ['Priority Sector Sub Category'],
+  'Type of Advance': ['Advance Type'],
+  'Nature of Advance': ['Advance Nature'],
+  'Industry Type': ['Industry'],
+  'NPA Frequency': ['Frequency'],
+  'Industry Sub Type': ['Industry Subtype'],
+  'Secured': ['Yes No', 'Yes/No'],
+  'Disbursement Mode': ['Payment Mode'],
+  'Relation': ['Relationship'],
+  'Security Type': ['Deposit Type'],
+  'Status': ['Security Status'],
+  'Instalment Frequency': ['Frequency'],
+};
+
+function normalizeLookupName(value) {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function getLookupOptionNames(lookups, lookupName) {
+  const acceptedNames = [lookupName, ...(LOOKUP_ALIASES[lookupName] || [])].map(normalizeLookupName);
+  const lookup = lookups.find((item) => [item.name, item.lookupName, item.lookup_name, item.code, item.description]
+    .some((value) => acceptedNames.includes(normalizeLookupName(value)))
+    && String(item.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE'
+    && item.isActive !== false
+    && item.is_active !== false);
+  const subLookups = lookup?.subLookups ?? lookup?.sub_lookups ?? [];
+  return subLookups
+    .filter((item) => String(item.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE' && item.isActive !== false && item.is_active !== false)
+    .map((item) => item.name ?? item.subLookupName ?? item.sub_lookup_name ?? item.description ?? item.sub_lookup_description)
+    .filter((value) => typeof value === 'string' && value.trim());
+}
 
 const nomineeColumns = [
   { key: 'fullName', label: 'Full Name', type: 'text', minWidth: 135 },
-  { key: 'relation', label: 'Relation', type: 'select', options: RELATION_OPTIONS, placeholder: '-- Select --', minWidth: 96 },
+  { key: 'relation', label: 'Relation', type: 'select', lookupName: 'Relation', placeholder: '-- Select --', minWidth: 96 },
   { key: 'dateOfBirth', label: 'Date of Birth', type: 'date', minWidth: 120 },
   { key: 'guardianName', label: 'Name of the Guardian (in case if Nominee is minor)', type: 'text', minWidth: 265 },
   { key: 'place', label: 'Place', type: 'text', minWidth: 95 },
@@ -55,7 +93,7 @@ const nomineeColumns = [
 ];
 
 const securityColumns = [
-  { key: 'securityType', label: 'Security Type', type: 'select', options: SECURITY_TYPE_OPTIONS, placeholder: '-- Select --', minWidth: 108 },
+  { key: 'securityType', label: 'Security Type', type: 'select', lookupName: 'Security Type', placeholder: '-- Select --', minWidth: 108 },
   { key: 'securityDescription', label: 'Security Description', type: 'text', minWidth: 140 },
   { key: 'accountNo', label: 'Account No', type: 'text', minWidth: 98 },
   { key: 'depositDate', label: 'Deposit Date', type: 'date', minWidth: 116 },
@@ -65,14 +103,14 @@ const securityColumns = [
   { key: 'maturityDate', label: 'Maturity Date', type: 'date', minWidth: 116 },
   { key: 'margin', label: 'Margin', type: 'text', minWidth: 78 },
   { key: 'sanctionedAmount', label: 'Sanctioned Amount', type: 'text', minWidth: 122 },
-  { key: 'status', label: 'Status', type: 'select', options: SECURITY_STATUS_OPTIONS, placeholder: '-- Select --', minWidth: 72 },
+  { key: 'status', label: 'Status', type: 'select', lookupName: 'Status', placeholder: '-- Select --', minWidth: 72 },
 ];
 
 const repaymentColumns = [
   { key: 'loanAmount', label: 'Loan Amount', type: 'text', minWidth: 140 },
   { key: 'instalmentStartDate', label: 'Instalment Start Date', type: 'date', minWidth: 130 },
   { key: 'rateOfInterest', label: 'Rate of Interest', type: 'text', minWidth: 140 },
-  { key: 'instalmentFrequency', label: 'Instalment Frequency', type: 'select', options: FREQUENCY_OPTIONS, placeholder: '-- Select --', minWidth: 130 },
+  { key: 'instalmentFrequency', label: 'Instalment Frequency', type: 'select', lookupName: 'Instalment Frequency', placeholder: '-- Select --', minWidth: 130 },
   { key: 'numberOfInstalments', label: 'No. of Instalments', type: 'text', minWidth: 140 },
   { key: 'instalmentAmount', label: 'Instalment Amount', type: 'text', minWidth: 140 },
 ];
@@ -341,6 +379,7 @@ function FormTable({
   rows,
   onChange,
   readOnly,
+  lookups,
   showSr = true,
   addLabel,
   removeLabel,
@@ -392,7 +431,7 @@ function FormTable({
             {rows.map((row, rowIndex) => (
               <tr key={rowIndex}>
                 {showSr && <td className="dl-cbs-sr">{rowIndex + 1}</td>}
-                {columns.map(({ key, label, type, options, placeholder }) => {
+                {columns.map(({ key, label, type, lookupName, placeholder }) => {
                   const err = validationErrors[`${rowIndex}:${key}`];
                   return (
                     <td key={key}>
@@ -405,7 +444,7 @@ function FormTable({
                           disabled={readOnly}
                         >
                           <option value="">{placeholder || '-- Select --'}</option>
-                          {options.map((opt) => (
+                          {getLookupOptionNames(lookups, lookupName).map((opt) => (
                             <option key={opt} value={opt}>{opt}</option>
                           ))}
                         </select>
@@ -470,6 +509,21 @@ function DepositLoanApplicationContent() {
   const [loadError, setLoadError] = useState('');
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [lookupTypes, setLookupTypes] = useState([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchLookups({ search: '', status: 'ALL' }, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setLookupTypes(Array.isArray(rows) ? rows : []);
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setLoadError(error instanceof Error ? error.message : 'Lookup options could not be loaded.');
+        }
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!applicationId) return;
@@ -584,7 +638,7 @@ function DepositLoanApplicationContent() {
         id={`${idPrefix}-branch`}
         value={acc.branch}
         onChange={updateBranch}
-        options={BRANCH_OPTIONS}
+        options={getLookupOptionNames(lookupTypes, 'Branch')}
         className="dl-w-std"
         readOnly={readOnly}
       />
@@ -644,7 +698,7 @@ function DepositLoanApplicationContent() {
                     <div className="dl-cbs-product-row">
                       <div className="dl-cbs-product-left">
                         <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-product-code">Product Code</label>
-                        <SelectInput id="acc-product-code" value={acc.productCode} onChange={(v) => updateSection('accountInfo', 'productCode', v)} options={PRODUCT_OPTIONS} className="dl-cbs-product-code-select" readOnly={readOnly} />
+                        <SelectInput id="acc-product-code" value={acc.productCode} onChange={(v) => updateSection('accountInfo', 'productCode', v)} options={getLookupOptionNames(lookupTypes, 'Product Code')} className="dl-cbs-product-code-select" readOnly={readOnly} />
                         <input
                           id="acc-product-name"
                           aria-label="Product Name"
@@ -662,7 +716,7 @@ function DepositLoanApplicationContent() {
                     <div className="dl-cbs-field" style={{ marginTop: 4 }}>
                       <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-name-type">A/c Name</label>
                       <div className="dl-cbs-name-group">
-                        <SelectInput id="acc-name-type" value={acc.accountNameType} onChange={(v) => updateSection('accountInfo', 'accountNameType', v)} options={TITLE_OPTIONS} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
+                        <SelectInput id="acc-name-type" value={acc.accountNameType} onChange={(v) => updateSection('accountInfo', 'accountNameType', v)} options={getLookupOptionNames(lookupTypes, 'A/c Name')} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
                         <TextInput id="acc-first-name" errorKey="firstName" value={acc.firstName} onChange={(v) => updateSection('accountInfo', 'firstName', v)} placeholder="First Name" className="dl-cbs-name-part" readOnly={readOnly} />
                         <TextInput id="acc-middle-name" errorKey="middleName" value={acc.middleName} onChange={(v) => updateSection('accountInfo', 'middleName', v)} placeholder="Middle Name" className="dl-cbs-name-part" readOnly={readOnly} />
                         <TextInput id="acc-last-name" errorKey="lastName" value={acc.lastName} onChange={(v) => updateSection('accountInfo', 'lastName', v)} placeholder="Last Name" className="dl-cbs-name-part" readOnly={readOnly} />
@@ -672,7 +726,7 @@ function DepositLoanApplicationContent() {
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-alias-type">Alias Name</label>
                       <div className="dl-cbs-alias-group">
-                        <SelectInput id="acc-alias-type" value={acc.aliasType} onChange={(v) => updateSection('accountInfo', 'aliasType', v)} options={TITLE_OPTIONS} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
+                        <SelectInput id="acc-alias-type" value={acc.aliasType} onChange={(v) => updateSection('accountInfo', 'aliasType', v)} options={getLookupOptionNames(lookupTypes, 'Alias Name')} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
                         <TextInput id="acc-alias-name" errorKey="aliasName" value={acc.aliasName} onChange={(v) => updateSection('accountInfo', 'aliasName', v)} placeholder="Alias Name" className="dl-cbs-alias-input" readOnly={readOnly} />
                       </div>
                     </div>
@@ -684,14 +738,14 @@ function DepositLoanApplicationContent() {
                       </div>
                       <div className="dl-cbs-field">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-mode-of-op">Mode of Operation</label>
-                        <SelectInput id="acc-mode-of-op" value={acc.modeOfOperation} onChange={(v) => updateSection('accountInfo', 'modeOfOperation', v)} options={MODE_OF_OP_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="acc-mode-of-op" value={acc.modeOfOperation} onChange={(v) => updateSection('accountInfo', 'modeOfOperation', v)} options={getLookupOptionNames(lookupTypes, 'Mode of Operation')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                     </div>
 
                     <div className="dl-cbs-account-pair">
                       <div className="dl-cbs-field">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="acc-freeze-type">Freeze Type</label>
-                        <SelectInput id="acc-freeze-type" value={acc.freezeType} onChange={(v) => updateSection('accountInfo', 'freezeType', v)} options={FREEZE_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="acc-freeze-type" value={acc.freezeType} onChange={(v) => updateSection('accountInfo', 'freezeType', v)} options={getLookupOptionNames(lookupTypes, 'Freeze Type')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-field">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-freeze-reason">Freeze Reason</label>
@@ -701,17 +755,17 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-collect-charges">Collect Charges</label>
-                      <SelectInput id="acc-collect-charges" value={acc.collectCharges} onChange={(v) => updateSection('accountInfo', 'collectCharges', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      <SelectInput id="acc-collect-charges" value={acc.collectCharges} onChange={(v) => updateSection('accountInfo', 'collectCharges', v)} options={getLookupOptionNames(lookupTypes, 'Collect Charges')} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-allow-sweep">Allow Sweep</label>
-                      <SelectInput id="acc-allow-sweep" value={acc.allowSweep} onChange={(v) => updateSection('accountInfo', 'allowSweep', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      <SelectInput id="acc-allow-sweep" value={acc.allowSweep} onChange={(v) => updateSection('accountInfo', 'allowSweep', v)} options={getLookupOptionNames(lookupTypes, 'Allow Sweep')} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-base-ccy">Base CCY</label>
-                      <SelectInput id="acc-base-ccy" value={acc.baseCurrency} onChange={(v) => updateSection('accountInfo', 'baseCurrency', v)} options={BASE_CCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      <SelectInput id="acc-base-ccy" value={acc.baseCurrency} onChange={(v) => updateSection('accountInfo', 'baseCurrency', v)} options={getLookupOptionNames(lookupTypes, 'Base CCY')} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
@@ -748,7 +802,7 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-statement-freq">Statement frequency</label>
-                      <SelectInput id="acc-statement-freq" value={acc.statementFrequency} onChange={(v) => updateSection('accountInfo', 'statementFrequency', v)} options={FREQUENCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      <SelectInput id="acc-statement-freq" value={acc.statementFrequency} onChange={(v) => updateSection('accountInfo', 'statementFrequency', v)} options={getLookupOptionNames(lookupTypes, 'Statement frequency')} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
@@ -763,7 +817,7 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-hni-indicator">HNI Indicator</label>
-                      <SelectInput id="acc-hni-indicator" value={acc.hniIndicator} onChange={(v) => updateSection('accountInfo', 'hniIndicator', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                      <SelectInput id="acc-hni-indicator" value={acc.hniIndicator} onChange={(v) => updateSection('accountInfo', 'hniIndicator', v)} options={getLookupOptionNames(lookupTypes, 'HNI Indicator')} className="dl-w-std" readOnly={readOnly} />
                     </div>
                   </div>
                 </div>
@@ -793,6 +847,7 @@ function DepositLoanApplicationContent() {
                     tableClassName="dl-cbs-nom-table"
                     columns={nomineeColumns}
                     rows={nom.nominees}
+                    lookups={lookupTypes}
                     onChange={(rows) => updateSection('nomination', 'nominees', rows)}
                     readOnly={readOnly}
                     showSr
@@ -826,6 +881,7 @@ function DepositLoanApplicationContent() {
                     tableClassName="dl-cbs-sec-table"
                     columns={securityColumns}
                     rows={sec.securities}
+                    lookups={lookupTypes}
                     onChange={(rows) => updateSection('securityDetails', 'securities', rows)}
                     readOnly={readOnly}
                     showSr
@@ -906,14 +962,14 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-emi-date-fixed">EMI Date Fixed</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="lim-emi-date-fixed" value={lim.emiDateFixed} onChange={(v) => updateSection('limit', 'emiDateFixed', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-emi-date-fixed" value={lim.emiDateFixed} onChange={(v) => updateSection('limit', 'emiDateFixed', v)} options={getLookupOptionNames(lookupTypes, 'EMI Date Fixed')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-bullet-payment">Bullet Payment</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="lim-bullet-payment" value={lim.bulletPayment} onChange={(v) => updateSection('limit', 'bulletPayment', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-bullet-payment" value={lim.bulletPayment} onChange={(v) => updateSection('limit', 'bulletPayment', v)} options={getLookupOptionNames(lookupTypes, 'Bullet Payment')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -922,7 +978,7 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-emi-applicable">EMI [Y/N]</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="lim-emi-applicable" value={lim.emiApplicable} onChange={(v) => updateSection('limit', 'emiApplicable', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-emi-applicable" value={lim.emiApplicable} onChange={(v) => updateSection('limit', 'emiApplicable', v)} options={getLookupOptionNames(lookupTypes, 'EMI Applicable')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
@@ -944,7 +1000,7 @@ function DepositLoanApplicationContent() {
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="lim-moratorium">Moratorium [Y/N]</label>
-                        <SelectInput id="lim-moratorium" value={lim.moratoriumApplicable} onChange={(v) => updateSection('limit', 'moratoriumApplicable', v)} options={YES_NO_OPTIONS} placeholder="--" className="dl-w-short-select" readOnly={readOnly} />
+                        <SelectInput id="lim-moratorium" value={lim.moratoriumApplicable} onChange={(v) => updateSection('limit', 'moratoriumApplicable', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium Applicable')} placeholder="--" className="dl-w-short-select" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-period">Moratorium Period</label>
@@ -959,7 +1015,7 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-from">Moratorium from</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="lim-moratorium-from" value={lim.moratoriumFromMonth} onChange={(v) => updateSection('limit', 'moratoriumFromMonth', v)} options={MORATORIUM_FROM_OPTIONS} placeholder="Select" className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-moratorium-from" value={lim.moratoriumFromMonth} onChange={(v) => updateSection('limit', 'moratoriumFromMonth', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium From Month')} placeholder="Select" className="dl-w-std" readOnly={readOnly} />
                           <span className="dl-cbs-unit">month</span>
                         </span>
                       </div>
@@ -977,14 +1033,14 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-principal">Moratorium Principal</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="lim-moratorium-principal" value={lim.moratoriumPrincipal} onChange={(v) => updateSection('limit', 'moratoriumPrincipal', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-moratorium-principal" value={lim.moratoriumPrincipal} onChange={(v) => updateSection('limit', 'moratoriumPrincipal', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium Principal')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-interest">Moratorium Interest</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="lim-moratorium-interest" value={lim.moratoriumInterest} onChange={(v) => updateSection('limit', 'moratoriumInterest', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-moratorium-interest" value={lim.moratoriumInterest} onChange={(v) => updateSection('limit', 'moratoriumInterest', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium Interest')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1012,14 +1068,14 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-asset-class">Asset Classification</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="lim-asset-class" value={lim.assetClassification} onChange={(v) => updateSection('limit', 'assetClassification', v)} options={ASSET_CLASS_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-asset-class" value={lim.assetClassification} onChange={(v) => updateSection('limit', 'assetClassification', v)} options={getLookupOptionNames(lookupTypes, 'Asset Classification')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-rescheduled">Rescheduled [Y/N]</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="lim-rescheduled" value={lim.rescheduled} onChange={(v) => updateSection('limit', 'rescheduled', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="lim-rescheduled" value={lim.rescheduled} onChange={(v) => updateSection('limit', 'rescheduled', v)} options={getLookupOptionNames(lookupTypes, 'Rescheduled')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1048,6 +1104,7 @@ function DepositLoanApplicationContent() {
                     tableClassName="dl-cbs-rep-table"
                     columns={repaymentColumns}
                     rows={rep.repayments}
+                    lookups={lookupTypes}
                     onChange={(rows) => updateSection('repayment', 'repayments', rows)}
                     readOnly={readOnly}
                     showSr={false}
@@ -1081,14 +1138,14 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-term-code">Term Code</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-term-code" value={bas.termCode} onChange={(v) => updateSection('basicDetails', 'termCode', v)} options={TERM_CODE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-term-code" value={bas.termCode} onChange={(v) => updateSection('basicDetails', 'termCode', v)} options={getLookupOptionNames(lookupTypes, 'Term Code')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-borrower-cat">Borrower Category</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="bas-borrower-cat" value={bas.borrowerCategory} onChange={(v) => updateSection('basicDetails', 'borrowerCategory', v)} options={BORROWER_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-borrower-cat" value={bas.borrowerCategory} onChange={(v) => updateSection('basicDetails', 'borrowerCategory', v)} options={getLookupOptionNames(lookupTypes, 'Borrower Category')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1097,17 +1154,17 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-weaker-section">Weaker Section</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-weaker-section" value={bas.weakerSection} onChange={(v) => updateSection('basicDetails', 'weakerSection', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-weaker-section" value={bas.weakerSection} onChange={(v) => updateSection('basicDetails', 'weakerSection', v)} options={getLookupOptionNames(lookupTypes, 'Weaker Section')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-weaker-cat">Weaker Category</label>
-                        <SelectInput id="bas-weaker-cat" value={bas.weakerCategory} onChange={(v) => updateSection('basicDetails', 'weakerCategory', v)} options={WEAKER_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="bas-weaker-cat" value={bas.weakerCategory} onChange={(v) => updateSection('basicDetails', 'weakerCategory', v)} options={getLookupOptionNames(lookupTypes, 'Weaker Category')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-women-cat">Women Category</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="bas-women-cat" value={bas.womenCategory} onChange={(v) => updateSection('basicDetails', 'womenCategory', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-women-cat" value={bas.womenCategory} onChange={(v) => updateSection('basicDetails', 'womenCategory', v)} options={getLookupOptionNames(lookupTypes, 'Women Category')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1116,17 +1173,17 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-priority-sector">Priority Sector</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-priority-sector" value={bas.prioritySector} onChange={(v) => updateSection('basicDetails', 'prioritySector', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-priority-sector" value={bas.prioritySector} onChange={(v) => updateSection('basicDetails', 'prioritySector', v)} options={getLookupOptionNames(lookupTypes, 'Priority Sector')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-priority-cat">Priority Category</label>
-                        <SelectInput id="bas-priority-cat" value={bas.priorityCategory} onChange={(v) => updateSection('basicDetails', 'priorityCategory', v)} options={PRIORITY_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="bas-priority-cat" value={bas.priorityCategory} onChange={(v) => updateSection('basicDetails', 'priorityCategory', v)} options={getLookupOptionNames(lookupTypes, 'Priority Category')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-priority-sub">Priority Sub Category</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="bas-priority-sub" value={bas.prioritySubCategory} onChange={(v) => updateSection('basicDetails', 'prioritySubCategory', v)} options={PRIORITY_CAT_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="bas-priority-sub" value={bas.prioritySubCategory} onChange={(v) => updateSection('basicDetails', 'prioritySubCategory', v)} options={getLookupOptionNames(lookupTypes, 'Priority Sub Category')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1151,14 +1208,14 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-type-advance">Type of Advance</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-type-advance" value={bas.typeOfAdvance} onChange={(v) => updateSection('basicDetails', 'typeOfAdvance', v)} options={ADVANCE_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-type-advance" value={bas.typeOfAdvance} onChange={(v) => updateSection('basicDetails', 'typeOfAdvance', v)} options={getLookupOptionNames(lookupTypes, 'Type of Advance')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-nature-advance">Nature of Advance</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="bas-nature-advance" value={bas.natureOfAdvance} onChange={(v) => updateSection('basicDetails', 'natureOfAdvance', v)} options={ADVANCE_NATURE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-nature-advance" value={bas.natureOfAdvance} onChange={(v) => updateSection('basicDetails', 'natureOfAdvance', v)} options={getLookupOptionNames(lookupTypes, 'Nature of Advance')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1167,17 +1224,17 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-industry-type">Industry Type</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-industry-type" value={bas.industryType} onChange={(v) => updateSection('basicDetails', 'industryType', v)} options={INDUSTRY_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-industry-type" value={bas.industryType} onChange={(v) => updateSection('basicDetails', 'industryType', v)} options={getLookupOptionNames(lookupTypes, 'Industry Type')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
                         <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-npa-freq">NPA Frequency</label>
-                        <SelectInput id="bas-npa-freq" value={bas.npaFrequency} onChange={(v) => updateSection('basicDetails', 'npaFrequency', v)} options={FREQUENCY_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                        <SelectInput id="bas-npa-freq" value={bas.npaFrequency} onChange={(v) => updateSection('basicDetails', 'npaFrequency', v)} options={getLookupOptionNames(lookupTypes, 'NPA Frequency')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="bas-industry-sub">Industry Sub Type</label>
                         <span className="dl-cbs-c3-slot">
-                          <SelectInput id="bas-industry-sub" value={bas.industrySubType} onChange={(v) => updateSection('basicDetails', 'industrySubType', v)} options={INDUSTRY_TYPE_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-industry-sub" value={bas.industrySubType} onChange={(v) => updateSection('basicDetails', 'industrySubType', v)} options={getLookupOptionNames(lookupTypes, 'Industry Sub Type')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                     </div>
@@ -1186,7 +1243,7 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="bas-secured">Secured</label>
                         <span className="dl-cbs-c1-slot">
-                          <SelectInput id="bas-secured" value={bas.secured} onChange={(v) => updateSection('basicDetails', 'secured', v)} options={YES_NO_OPTIONS} className="dl-w-std" readOnly={readOnly} />
+                          <SelectInput id="bas-secured" value={bas.secured} onChange={(v) => updateSection('basicDetails', 'secured', v)} options={getLookupOptionNames(lookupTypes, 'Secured')} className="dl-w-std" readOnly={readOnly} />
                         </span>
                       </div>
                       <div />
@@ -1223,7 +1280,7 @@ function DepositLoanApplicationContent() {
                         id="dis-mode"
                         value={dis.disbursementMode}
                         onChange={(v) => updateSection('disbursementDetails', 'disbursementMode', v)}
-                        options={DISBURSEMENT_MODE_OPTIONS}
+                        options={getLookupOptionNames(lookupTypes, 'Disbursement Mode')}
                         className="dl-w-std"
                         readOnly={readOnly}
                       />

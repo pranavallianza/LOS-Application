@@ -44,35 +44,91 @@ const initialBranchForm = {
   emailId: "",
 };
 
+const branchNameFields = new Set(["bankName", "branchName", "city", "state", "country"]);
+const numericBranchFields = new Set(["pinCode", "primaryContactNumber", "secondaryContactNumber"]);
+const addressBranchFields = new Set(["address", "address1", "address2"]);
+const branchFieldLabels = {
+  bankName: "Bank Name", branchCode: "Branch Code", branchName: "Branch Name",
+  rbiLicenseNo: "RBI License No", registrationNo: "Registration No",
+  incorporationDate: "Incorporation Date", address: "Address", address1: "Address 1",
+  address2: "Address 2", city: "City", state: "State", country: "Country",
+  pinCode: "PIN Code", primaryContactNumber: "Primary Contact Number",
+  secondaryContactNumber: "Secondary Contact Number", emailId: "Email ID",
+  workingFrom: "Opening time", workingTo: "Closing time",
+};
+const optionalBranchFields = new Set(["address2", "secondaryContactNumber"]);
+
+function getLocalDateString() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
 function getBranchFieldError(field, value) {
   const text = String(value || "").trim();
-  if (!text) {
-    return `${field === "branchCode" ? "Branch Code" : field === "branchName" ? "Branch Name" : "City"} is required.`;
+  if (!text) return optionalBranchFields.has(field) ? "" : `${branchFieldLabels[field] || "This field"} is required.`;
+  if (branchNameFields.has(field)) {
+    if (text.length > 60) return "Only 60 characters are allowed.";
+    if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(text)) return "Use letters and single spaces only.";
   }
-
-  if (field === "branchCode" && !/^[A-Z0-9][A-Z0-9-]{1,19}$/i.test(text)) {
-    return "Use 2–20 letters, numbers, or hyphens.";
+  if (field === "branchCode") {
+    if (text.length > 20) return "Branch Code must be 20 characters or fewer.";
+    if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(text)) return "Use uppercase letters, numbers, and hyphens only.";
   }
-  if (
-    field === "branchName"
-    && (text.length > 120 || !/^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$/.test(text))
-  ) {
-    return "Use up to 120 letters, numbers, spaces, and . & ' ( ) -.";
+  if (addressBranchFields.has(field)) {
+    if (text.length > 150) return `${branchFieldLabels[field]} must be 150 characters or fewer.`;
+    if (!/^[A-Za-z0-9 ,/#-]+$/.test(text)) return "Use letters, numbers, spaces, commas, hyphens, /, and # only.";
   }
-  if (field === "city" && !/^[A-Za-z][A-Za-z .'-]*$/.test(text)) {
-    return "Use letters, spaces, apostrophes, periods, and hyphens.";
+  if (field === "pinCode" && !/^[1-9][0-9]{5}$/.test(text)) return "Enter a valid 6-digit Indian PIN Code.";
+  if ((field === "primaryContactNumber" || field === "secondaryContactNumber") && !/^\d{10}$/.test(text)) return "Enter exactly 10 digits.";
+  if (field === "emailId") {
+    if (text.length > 100) return "Email ID must be 100 characters or fewer.";
+    if (!/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(text)) return "Enter a valid email address.";
+  }
+  if (field === "incorporationDate") {
+    const dateParts = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dateParts || Number.isNaN(Date.parse(text))) return "Enter a valid incorporation date.";
+    const parsedDate = new Date(`${text}T00:00:00.000Z`);
+    if (parsedDate.toISOString().slice(0, 10) !== text) return "Enter a valid incorporation date.";
+    if (text > getLocalDateString()) return "Incorporation Date cannot be in the future.";
   }
   return "";
 }
 
 function validateBranchIdentity(form) {
-  return ["branchCode", "branchName", "city"].reduce((errors, field) => {
+  return ["branchCode", "branchName"].reduce((errors, field) => {
     const error = getBranchFieldError(field, form[field]);
     if (error) errors[field] = error;
     return errors;
   }, {});
 }
 
+function validateBranchForm(form) {
+  const errors = {};
+  Object.keys(branchFieldLabels).forEach((field) => {
+    if (field === "workingFrom" || field === "workingTo") return;
+    const error = getBranchFieldError(field, form[field]);
+    if (error) errors[field] = error;
+  });
+  Object.assign(errors, validateBranchIdentity(form));
+  if (form.primaryContactNumber && form.secondaryContactNumber && form.primaryContactNumber === form.secondaryContactNumber) {
+    errors.secondaryContactNumber = "Primary and secondary contact numbers must be different.";
+  }
+  if (!String(form.workingFrom || "").trim()) errors.workingFrom = "Opening time is required.";
+  if (!String(form.workingTo || "").trim()) errors.workingTo = "Closing time is required.";
+  else if (form.workingFrom && form.workingTo <= form.workingFrom) errors.workingTo = "Closing time must be later than opening time.";
+  return errors;
+}
+
+function normalizeBranchInput(field, value) {
+  if (numericBranchFields.has(field)) return value.replace(/\D/g, "").slice(0, field === "pinCode" ? 6 : 10);
+  if (branchNameFields.has(field)) return value.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, 61);
+  if (field === "branchCode") return value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
+  if (addressBranchFields.has(field)) return value.replace(/[^A-Za-z0-9 ,/#-]/g, "").slice(0, 150);
+  if (field === "emailId") return value.slice(0, 100);
+  return value;
+}
 const fieldLabels = {
   name: "Bank Name",
   type: "Type",
@@ -300,9 +356,13 @@ export default function BankProfilePage() {
   const [branchSuccess, setBranchSuccess] = useState("");
   const [branchError, setBranchError] = useState("");
   const [branchFieldErrors, setBranchFieldErrors] = useState({});
+  const [branchTouchedFields, setBranchTouchedFields] = useState({});
+  const [branchSubmitAttempted, setBranchSubmitAttempted] = useState(false);
   const [bankLogoFailed, setBankLogoFailed] = useState(false);
   const bankLogo = bank?.logo || bank?.bank_logo || bank?.bankLogo || bank?.logo_url || bank?.logoUrl;
   const bankDisplayName = bank?.bank_name || bank?.name || "Bank";
+  const showWorkingFromError = Boolean(branchFieldErrors.workingFrom && (branchSubmitAttempted || branchTouchedFields.workingFrom));
+  const showWorkingToError = Boolean(branchFieldErrors.workingTo && (branchSubmitAttempted || branchTouchedFields.workingTo || branchTouchedFields.workingFrom));
 
   const sections = bank
     ? sectionDefinitions.map((section) => ({
@@ -363,7 +423,13 @@ export default function BankProfilePage() {
   
   async function submitBranch(event) {
     event.preventDefault();
-    const nextFieldErrors = validateBranchIdentity(branchForm);
+    if (branchSubmitting) return;
+    setBranchSubmitAttempted(true);
+    const normalizedForm = Object.fromEntries(
+      Object.entries(branchForm).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
+    );
+    const nextFieldErrors = validateBranchForm(normalizedForm);
+    setBranchForm(normalizedForm);
     setBranchFieldErrors(nextFieldErrors);
     setBranchSuccess("");
     setBranchError("");
@@ -379,10 +445,14 @@ export default function BankProfilePage() {
 
     setBranchSubmitting(true);
     try {
-      const result = await createBankBranch(branchForm);
+      const result = await createBankBranch(normalizedForm);
       setBranchSuccess(result?.message || "Branch submitted successfully.");
     } catch (submitError) {
-      setBranchError(submitError.message || "Unable to submit the branch.");
+      const message = submitError.message || "Unable to submit the branch.";
+      setBranchError(message);
+      if (/branch\s*code.*(duplicate|already|exist|unique)|(duplicate|already|exist|unique).*branch\s*code/i.test(message)) {
+        setBranchFieldErrors((current) => ({ ...current, branchCode: "This Branch Code is already in use." }));
+      }
     } finally {
       setBranchSubmitting(false);
     }
@@ -394,6 +464,8 @@ export default function BankProfilePage() {
     setBranchSuccess("");
     setBranchError("");
     setBranchFieldErrors({});
+    setBranchTouchedFields({});
+    setBranchSubmitAttempted(false);
   }
 
   return (
@@ -546,52 +618,43 @@ export default function BankProfilePage() {
                     ["incorporationDate", "Incorporation Date", "date", true],
                     ["address", "Address", "text", true],
                     ["address1", "Address 1", "text", true],
-                    ["address2", "Address 2", "text", true],
+                    ["address2", "Address 2", "text", false],
                     ["city", "City", "text", true],
                     ["state", "State", "text", true],
                     ["country", "Country", "text", true],
                     ["pinCode", "PinCode", "text", true],
                     ["primaryContactNumber", "Primary Contact Number", "tel", true],
-                    ["secondaryContactNumber", "Secondary Contact Number", "tel", true],
+                    ["secondaryContactNumber", "Secondary Contact Number", "tel", false],
                     ["emailId", "Email ID", "email", true],
-                  ].map(([key, label, type, required]) => (
-                    <label
+                  ].map(([key, label, type, required]) => {
+                    const showError = Boolean(branchFieldErrors[key] && (
+                      branchSubmitAttempted || branchTouchedFields[key] ||
+                      (key === "secondaryContactNumber" && branchTouchedFields.primaryContactNumber)
+                    ));
+                    return <label
                       className={
                         key === "address" ? "bank-profile-field-wide" : ""
                       }
                       key={key}
                     >
-                      {label}
+                      <span className="bank-profile-label-text">
+                        {label}
+                        {required && <em className="bank-profile-required-mark" aria-hidden="true">*</em>}
+                      </span>
                       <input
                         autoFocus={key === "bankName"}
                         required={required}
                         type={type}
                         id={`bank-profile-branch-${key}`}
-                        aria-invalid={Boolean(branchFieldErrors[key])}
-                        aria-describedby={branchFieldErrors[key] ? `bank-profile-branch-${key}-error` : undefined}
-                        pattern={
-                          key === "branchCode"
-                            ? "[A-Za-z0-9][A-Za-z0-9-]{1,19}"
-                            : key === "branchName"
-                              ? "[A-Za-z0-9][A-Za-z0-9 .&'()-]{0,119}"
-                              : key === "city"
-                                ? "[A-Za-z][A-Za-z .'-]*"
-                                : undefined
-                        }
+                        aria-invalid={showError}
+                        aria-describedby={`bank-profile-branch-${key}-error`}
                         maxLength={
-                          key === "branchCode"
-                            ? 20
-                            : key === "branchName"
-                              ? 120
-                              : key === "city"
-                                ? 80
-                                : key === "pinCode" ||
-                          key === "primaryContactNumber" ||
-                          key === "secondaryContactNumber"
-                            ? key === "pinCode"
-                              ? 6
-                              : 10
-                            : undefined
+                          branchNameFields.has(key) ? 61
+                            : key === "branchCode" ? 20
+                              : addressBranchFields.has(key) ? 150
+                                : key === "emailId" ? 100
+                                  : key === "pinCode" ? 6
+                                    : numericBranchFields.has(key) ? 10 : undefined
                         }
                         inputMode={
                           key === "pinCode" ||
@@ -600,53 +663,47 @@ export default function BankProfilePage() {
                             ? "numeric"
                             : undefined
                         }
-                        pattern={
-                          key === "pinCode"
-                            ? "[0-9]{6}"
-                            : key === "primaryContactNumber" ||
-                                key === "secondaryContactNumber"
-                              ? "[0-9]{10}"
-                              : undefined
-                        }
+                        pattern={numericBranchFields.has(key) ? "[0-9]+" : undefined}
+                        max={key === "incorporationDate" ? getLocalDateString() : undefined}
                         value={branchForm[key]}
                         onChange={(event) => {
-                          const value =
-                            key === "pinCode" ||
-                            key === "primaryContactNumber" ||
-                            key === "secondaryContactNumber"
-                              ? event.target.value.replace(/\D/g, "")
-                              : event.target.value;
+                          const value = normalizeBranchInput(key, event.target.value);
+                          const nextForm = { ...branchForm, [key]: value };
                           setBranchForm((current) => ({
                             ...current,
                             [key]: value,
                           }));
-                          if (branchFieldErrors[key]) {
-                            setBranchFieldErrors((current) => ({
-                              ...current,
-                              [key]: getBranchFieldError(key, value),
-                            }));
-                          }
+                          setBranchTouchedFields((current) => ({ ...current, [key]: true }));
+                          setBranchFieldErrors(validateBranchForm(nextForm));
                           setBranchSuccess("");
                           setBranchError("");
                         }}
+                        onBlur={(event) => {
+                          const value = event.target.value.trim();
+                          const nextForm = { ...branchForm, [key]: value };
+                          setBranchForm(nextForm);
+                          setBranchTouchedFields((current) => ({ ...current, [key]: true }));
+                          setBranchFieldErrors(validateBranchForm(nextForm));
+                        }}
                         placeholder={`Enter ${label.toLowerCase()}`}
                       />
-                      {branchFieldErrors[key] && (
-                        <small
-                          className="bank-profile-field-error"
-                          id={`bank-profile-branch-${key}-error`}
-                          role="alert"
-                        >
-                          {branchFieldErrors[key]}
-                        </small>
-                      )}
-                    </label>
-                  ))}
+                      <small
+                        className={`bank-profile-field-error${showError ? " is-visible" : ""}`}
+                        id={`bank-profile-branch-${key}-error`}
+                        role={showError ? "alert" : undefined}
+                      >
+                        {showError ? branchFieldErrors[key] : " "}
+                      </small>
+                    </label>;
+                  })}
                   <div className="bank-profile-working-hours">
                     <span>Working Timings</span>
                     <label>
-                      From
+                      <span className="bank-profile-label-text">From <em className="bank-profile-required-mark" aria-hidden="true">*</em></span>
                       <input
+                        id="bank-profile-branch-workingFrom"
+                        aria-invalid={showWorkingFromError}
+                        aria-describedby="bank-profile-branch-workingFrom-error"
                         required
                         type="time"
                         value={branchForm.workingFrom}
@@ -655,14 +712,20 @@ export default function BankProfilePage() {
                             ...current,
                             workingFrom: event.target.value,
                           }));
+                          setBranchTouchedFields((current) => ({ ...current, workingFrom: true }));
+                          setBranchFieldErrors(validateBranchForm({ ...branchForm, workingFrom: event.target.value }));
                           setBranchSuccess("");
                           setBranchError("");
                         }}
                       />
+                      <small className={`bank-profile-field-error${showWorkingFromError ? " is-visible" : ""}`} id="bank-profile-branch-workingFrom-error" role={showWorkingFromError ? "alert" : undefined}>{showWorkingFromError ? branchFieldErrors.workingFrom : " "}</small>
                     </label>
                     <label>
-                      To
+                      <span className="bank-profile-label-text">To <em className="bank-profile-required-mark" aria-hidden="true">*</em></span>
                       <input
+                        id="bank-profile-branch-workingTo"
+                        aria-invalid={showWorkingToError}
+                        aria-describedby="bank-profile-branch-workingTo-error"
                         required
                         type="time"
                         value={branchForm.workingTo}
@@ -671,10 +734,13 @@ export default function BankProfilePage() {
                             ...current,
                             workingTo: event.target.value,
                           }));
+                          setBranchTouchedFields((current) => ({ ...current, workingTo: true }));
+                          setBranchFieldErrors(validateBranchForm({ ...branchForm, workingTo: event.target.value }));
                           setBranchSuccess("");
                           setBranchError("");
                         }}
                       />
+                      <small className={`bank-profile-field-error${showWorkingToError ? " is-visible" : ""}`} id="bank-profile-branch-workingTo-error" role={showWorkingToError ? "alert" : undefined}>{showWorkingToError ? branchFieldErrors.workingTo : " "}</small>
                     </label>
                   </div>
                 </div>
@@ -746,7 +812,7 @@ export default function BankProfilePage() {
           .bank-profile-summary-facts strong { overflow-wrap: anywhere; color: #1a2e49; font-size: 14px; font-weight: 700; line-height: 1.45; }
           .bank-profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
           .bank-profile-section { min-width: 0; overflow: hidden; border: 1px solid var(--bank-line); border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgb(32 65 105 / 3%); }
-          .bank-profile-section-organization, .bank-profile-section-additional { grid-column: 1 / -1; }
+          .bank-profile-section-organization, .bank-profile-section-regulatory, .bank-profile-section-contact, .bank-profile-section-additional { grid-column: 1 / -1; }
           .bank-profile-section-heading { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 18px; border-bottom: 1px solid #edf1f6; background: #fff; }
           .bank-profile-section-icon { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border: 1px solid #e6edf6; border-radius: 11px; background: #f5f8fc; color: #526a89; }
           .bank-profile-section-heading h2 { margin: 0 0 3px; color: #233a58; font-size: 15px; font-weight: 700; }
@@ -776,7 +842,10 @@ export default function BankProfilePage() {
           .bank-profile-branch-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px 20px; }
           .bank-profile-branch-form label { display: grid; gap: 7px; color: #304b70; font-size: 14px; font-weight: 600; }
           .bank-profile-branch-form input[aria-invalid="true"] { border-color: #b42318; }
-          .bank-profile-field-error { color: #ad3030; font-size: 12px; font-weight: 500; }
+          .bank-profile-label-text { display: inline-flex; align-items: baseline; gap: 4px; min-height: 19px; }
+          .bank-profile-required-mark { color: #b42318; font-style: normal; font-weight: 700; }
+          .bank-profile-field-error { min-height: 16px; color: #ad3030; font-size: 12px; font-weight: 500; line-height: 16px; visibility: hidden; }
+          .bank-profile-field-error.is-visible { visibility: visible; }
           .bank-profile-branch-form input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cbd9eb; border-radius: 7px; outline: none; color: #17345f; font: inherit; font-size: 15px; }
           .bank-profile-branch-form input:focus { border-color: #2165e8; box-shadow: 0 0 0 3px rgb(33 101 232 / 13%); }
           .bank-profile-field-wide { grid-column: 1 / -1; }

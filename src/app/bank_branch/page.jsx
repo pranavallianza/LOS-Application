@@ -6,6 +6,11 @@ import Link from "next/link";
 import AppShell from "../../components/AppShell";
 import { createBankBranch } from "../../services/bank_branch";
 import { getLoggedInBankName } from "../../services/bankProfile";
+import {
+  getBankBranchLocalDate,
+  normalizeBankBranchValue,
+  validateBankBranchForm,
+} from "../../utils/bankBranchValidation";
 
 const initialForm = {
   bankName: "",
@@ -28,123 +33,6 @@ const initialForm = {
   emailId: "",
 };
 
-const fieldRules = [
-  ["bankName", "Bank Name"],
-  ["branchCode", "Branch Code"],
-  ["branchName", "Branch Name"],
-  ["rbiLicenseNo", "RBI License No"],
-  ["registrationNo", "Registration No"],
-  ["incorporationDate", "Incorporation Date"],
-  ["workingFrom", "Working From"],
-  ["workingTo", "Working To"],
-  ["address", "Address"],
-  ["address1", "Address1"],
-  ["address2", "Address2"],
-  ["city", "City"],
-  ["state", "State"],
-  ["country", "Country"],
-  ["pinCode", "PinCode"],
-  ["primaryContactNumber", "Primary Contact Number"],
-  ["secondaryContactNumber", "Secondary Contact Number"],
-  ["emailId", "Email ID"],
-];
-
-function validate(form) {
-  const errors = {};
-  const value = (field) => String(form[field] || "").trim();
-  const text = (field, label, pattern, message) => {
-    if (value(field) && !pattern.test(value(field)))
-      errors[field] = `${label} ${message}`;
-  };
-  fieldRules.forEach(([field, label]) => {
-    if (!value(field)) errors[field] = `${label} is required.`;
-  });
-  if (value("bankName").length > 120)
-    errors.bankName = "Bank Name cannot exceed 120 characters.";
-  if (value("branchName").length > 120)
-    errors.branchName = "Branch Name cannot exceed 120 characters.";
-  text(
-    "bankName",
-    "Bank Name",
-    /^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$/,
-    "can contain only letters, numbers, spaces, and . & ' ( ) -.",
-  );
-  text(
-    "branchName",
-    "Branch Name",
-    /^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$/,
-    "can contain only letters, numbers, spaces, and . & ' ( ) -.",
-  );
-  text(
-    "city",
-    "City",
-    /^[A-Za-z][A-Za-z .'-]*$/,
-    "can contain only letters, spaces, apostrophes, periods, and hyphens.",
-  );
-  text(
-    "state",
-    "State",
-    /^[A-Za-z][A-Za-z .'-]*$/,
-    "can contain only letters, spaces, apostrophes, periods, and hyphens.",
-  );
-  text(
-    "country",
-    "Country",
-    /^[A-Za-z][A-Za-z .'-]*$/,
-    "can contain only letters, spaces, apostrophes, periods, and hyphens.",
-  );
-  ["address", "address1", "address2"].forEach((field) => {
-    text(
-      field,
-      field === "address"
-        ? "Address"
-        : field === "address1"
-          ? "Address1"
-          : "Address2",
-      /^[A-Za-z0-9][A-Za-z0-9\s,./#'()-]*$/,
-      "contains invalid characters.",
-    );
-  });
-  if (
-    value("branchCode") &&
-    !/^[A-Z0-9][A-Z0-9-]{1,19}$/i.test(value("branchCode"))
-  )
-    errors.branchCode = "Use 2–20 letters, numbers, or hyphens.";
-  if (value("pinCode") && !/^\d{6}$/.test(value("pinCode")))
-    errors.pinCode = "PinCode must contain 6 digits.";
-  ["primaryContactNumber", "secondaryContactNumber"].forEach((field) => {
-    if (value(field) && !/^\d{10}$/.test(value(field)))
-      errors[field] = "Phone number must contain exactly 10 digits.";
-  });
-  if (
-    value("emailId") &&
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value("emailId"))
-  )
-    errors.emailId = "Enter a valid email address.";
-  if (
-    value("rbiLicenseNo") &&
-    !/^[A-Z0-9/-]{3,30}$/i.test(value("rbiLicenseNo"))
-  )
-    errors.rbiLicenseNo = "Use 3–30 letters, numbers, /, or hyphens.";
-  if (
-    value("registrationNo") &&
-    !/^[A-Z0-9/-]{3,30}$/i.test(value("registrationNo"))
-  )
-    errors.registrationNo = "Use 3–30 letters, numbers, /, or hyphens.";
-  if (
-    value("incorporationDate") &&
-    value("incorporationDate") > new Date().toISOString().slice(0, 10)
-  )
-    errors.incorporationDate = "Incorporation Date cannot be in the future.";
-  if (
-    value("workingFrom") &&
-    value("workingTo") &&
-    value("workingFrom") >= value("workingTo")
-  )
-    errors.workingTo = "End time must be later than start time.";
-  return errors;
-}
-
 function Field({
   label,
   name,
@@ -158,12 +46,13 @@ function Field({
   readOnly = false,
   placeholder,
   hint,
+  onBlur,
 }) {
   const errorId = `branch-${name}-error`;
   const hintId = `branch-${name}-hint`;
   const describedBy = [
     hint ? hintId : null,
-    errors[name] ? errorId : null,
+    errorId,
   ]
     .filter(Boolean)
     .join(" ");
@@ -179,20 +68,24 @@ function Field({
         type={type}
         value={form[name]}
         onChange={onChange}
+        onBlur={onBlur}
         required={required}
         maxLength={maxLength}
+        max={name === "incorporationDate" ? getBankBranchLocalDate() : undefined}
         inputMode={inputMode}
         readOnly={readOnly}
         placeholder={placeholder}
         aria-invalid={Boolean(errors[name])}
-        aria-describedby={describedBy || undefined}
+        aria-describedby={describedBy}
       />
       {hint && (
         <small id={hintId} className="bank-branch-field-hint">
           {hint}
         </small>
       )}
-      {errors[name] && <small id={errorId}>{errors[name]}</small>}
+      <small id={errorId} className={errors[name] ? "bank-branch-field-error is-visible" : "bank-branch-field-error"} role={errors[name] ? "alert" : undefined}>
+        {errors[name] || " "}
+      </small>
     </label>
   );
 }
@@ -202,10 +95,19 @@ export default function BankBranchPage() {
   const [currentBankName, setCurrentBankName] = useState("");
   const [isLoadingBankName, setIsLoadingBankName] = useState(true);
   const [errors, setErrors] = useState({});
+  const [touchedFields, setTouchedFields] = useState({});
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState("");
   const [requestError, setRequestError] = useState("");
   const [bankNameError, setBankNameError] = useState("");
+  const visibleErrors = Object.fromEntries(
+    Object.entries(errors).filter(([field, message]) => message && (
+      submitAttempted || touchedFields[field] ||
+      (field === "secondaryContactNumber" && touchedFields.primaryContactNumber) ||
+      (field === "workingTo" && touchedFields.workingFrom)
+    )),
+  );
 
   useEffect(() => {
     let active = true;
@@ -239,28 +141,40 @@ export default function BankBranchPage() {
 
   function updateField(event) {
     const { name } = event.target;
-    const value = [
-      "pinCode",
-      "primaryContactNumber",
-      "secondaryContactNumber",
-    ].includes(name)
-      ? event.target.value.replace(/\D/g, "")
-      : event.target.value;
+    const value = normalizeBankBranchValue(name, event.target.value);
     setForm((current) => ({ ...current, [name]: value }));
-    setErrors((current) => ({ ...current, [name]: "" }));
+    setTouchedFields((current) => ({ ...current, [name]: true }));
+    setErrors(validateBankBranchForm({ ...form, [name]: value }));
     setNotice("");
+  }
+
+  function blurField(event) {
+    const { name } = event.target;
+    const value = event.target.value.trim();
+    const nextForm = { ...form, [name]: value };
+    setForm(nextForm);
+    setTouchedFields((current) => ({ ...current, [name]: true }));
+    setErrors(validateBankBranchForm(nextForm));
   }
 
   function resetForm() {
     setForm({ ...initialForm, bankName: currentBankName });
     setErrors({});
+    setTouchedFields({});
+    setSubmitAttempted(false);
     setNotice("");
     setRequestError("");
   }
 
   async function submitForm(event) {
     event.preventDefault();
-    const nextErrors = validate(form);
+    if (submitting) return;
+    setSubmitAttempted(true);
+    const normalizedForm = Object.fromEntries(
+      Object.entries(form).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
+    );
+    const nextErrors = validateBankBranchForm(normalizedForm);
+    setForm(normalizedForm);
     setErrors(nextErrors);
     setNotice("");
     setRequestError("");
@@ -270,10 +184,14 @@ export default function BankBranchPage() {
     }
     setSubmitting(true);
     try {
-      const result = await createBankBranch(form);
+      const result = await createBankBranch(normalizedForm);
       setNotice(result?.message || "Branch submitted successfully.");
     } catch (error) {
-      setRequestError(error?.message || "Unable to submit the branch.");
+      const message = error?.message || "Unable to submit the branch.";
+      setRequestError(message);
+      if (/branch\s*code.*(duplicate|already|exist|unique)|(duplicate|already|exist|unique).*branch\s*code/i.test(message)) {
+        setErrors((current) => ({ ...current, branchCode: "This Branch Code is already in use." }));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -314,22 +232,24 @@ export default function BankBranchPage() {
                 label="Bank Name"
                 name="bankName"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 readOnly
                 placeholder={
                   isLoadingBankName ? "Loading bank name..." : ""
                 }
                 hint="Filled from your signed-in bank setup."
                 required
-                maxLength={120}
+                maxLength={61}
               />
               <Field
                 label="Branch Code"
                 name="branchCode"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
                 maxLength={20}
               />
@@ -337,17 +257,19 @@ export default function BankBranchPage() {
                 label="Branch Name"
                 name="branchName"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={120}
+                maxLength={61}
               />
               <Field
                 label="RBI License No"
                 name="rbiLicenseNo"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
                 maxLength={30}
               />
@@ -355,8 +277,9 @@ export default function BankBranchPage() {
                 label="Registration No"
                 name="registrationNo"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
                 maxLength={30}
               />
@@ -365,42 +288,46 @@ export default function BankBranchPage() {
                 name="incorporationDate"
                 type="date"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
               />
               <div className="bank-branch-time-field">
                 <span className="bank-branch-time-title">Working Timings</span>
                 <div className="bank-branch-time-controls">
                   <label htmlFor="branch-workingFrom">
-                    <span>From</span>
+                    <span>From <em aria-hidden="true">*</em></span>
                     <input
                       id="branch-workingFrom"
                       name="workingFrom"
                       type="time"
                       value={form.workingFrom}
                       onChange={updateField}
+                      onBlur={blurField}
+                      aria-invalid={Boolean(visibleErrors.workingFrom)}
+                      aria-describedby="branch-workingFrom-error"
                       required
                     />
                   </label>
                   <span className="bank-branch-time-separator">to</span>
                   <label htmlFor="branch-workingTo">
-                    <span>To</span>
+                    <span>To <em aria-hidden="true">*</em></span>
                     <input
                       id="branch-workingTo"
                       name="workingTo"
                       type="time"
                       value={form.workingTo}
                       onChange={updateField}
+                      onBlur={blurField}
+                      aria-invalid={Boolean(visibleErrors.workingTo)}
+                      aria-describedby="branch-workingTo-error"
                       required
                     />
                   </label>
                 </div>
-                {errors.workingTo && (
-                  <small className="bank-branch-time-error">
-                    {errors.workingTo}
-                  </small>
-                )}
+                <small id="branch-workingFrom-error" className={`bank-branch-time-error${visibleErrors.workingFrom ? " is-visible" : ""}`} role={visibleErrors.workingFrom ? "alert" : undefined}>{visibleErrors.workingFrom || " "}</small>
+                <small id="branch-workingTo-error" className={`bank-branch-time-error${visibleErrors.workingTo ? " is-visible" : ""}`} role={visibleErrors.workingTo ? "alert" : undefined}>{visibleErrors.workingTo || " "}</small>
               </div>
             </div>
           </section>
@@ -417,62 +344,68 @@ export default function BankBranchPage() {
                 label="Address"
                 name="address"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={160}
+                maxLength={150}
               />
               <Field
                 label="Address1"
                 name="address1"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={160}
+                maxLength={150}
               />
               <Field
                 label="Address2"
                 name="address2"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
-                required
-                maxLength={160}
+                onBlur={blurField}
+                maxLength={150}
               />
               <Field
                 label="City"
                 name="city"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={80}
+                maxLength={61}
               />
               <Field
                 label="State"
                 name="state"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={80}
+                maxLength={61}
               />
               <Field
                 label="Country"
                 name="country"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={80}
+                maxLength={61}
               />
               <Field
                 label="PinCode"
                 name="pinCode"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
                 maxLength={6}
                 inputMode="numeric"
@@ -493,8 +426,9 @@ export default function BankBranchPage() {
                 name="primaryContactNumber"
                 type="tel"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
                 maxLength={10}
                 inputMode="numeric"
@@ -504,9 +438,9 @@ export default function BankBranchPage() {
                 name="secondaryContactNumber"
                 type="tel"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
-                required
+                onBlur={blurField}
                 maxLength={10}
                 inputMode="numeric"
               />
@@ -515,10 +449,11 @@ export default function BankBranchPage() {
                 name="emailId"
                 type="email"
                 form={form}
-                errors={errors}
+                errors={visibleErrors}
                 onChange={updateField}
+                onBlur={blurField}
                 required
-                maxLength={160}
+                maxLength={100}
               />
             </div>
           </section>
