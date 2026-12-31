@@ -33,6 +33,7 @@ function RoleAccessPageContent() {
   const [roles, setRoles] = useState([]);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [searchError, setSearchError] = useState('');
   const [loadingRoles, setLoadingRoles] = useState(true);
   const [rolesError, setRolesError] = useState('');
 
@@ -97,22 +98,44 @@ function RoleAccessPageContent() {
               <h2>Roles</h2>
               <p>Manage role permissions for this workspace</p>
             </div>
-            <form className="role-search-form" onSubmit={(event) => {
-              event.preventDefault();
-              setSearchQuery(searchInput.trim());
-            }}>
-              <label className="role-search-field">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  type="search"
-                  value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="Search roles"
-                  aria-label="Search roles"
-                />
-              </label>
-              <button type="submit" className="secondary-button">Search</button>
-            </form>
+            <div className="role-search-wrap">
+              <form className="role-search-form" noValidate onSubmit={(event) => {
+                event.preventDefault();
+                const trimmed = searchInput.trim();
+                if (!trimmed) {
+                  setSearchError('Please enter a role name to search.');
+                  document.getElementById('role-search-input')?.focus();
+                  return;
+                }
+                setSearchError('');
+                setSearchQuery(trimmed);
+              }}>
+                <label className={`role-search-field${searchError ? ' has-error' : ''}`}>
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    id="role-search-input"
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) => {
+                      const nextValue = event.target.value;
+                      setSearchInput(nextValue);
+                      if (searchError) setSearchError('');
+                      if (!nextValue.trim() && searchQuery) setSearchQuery('');
+                    }}
+                    placeholder="Search roles"
+                    aria-label="Search roles"
+                    aria-invalid={Boolean(searchError)}
+                    aria-describedby={searchError ? 'role-search-error' : undefined}
+                  />
+                </label>
+                <button type="submit" className="secondary-button">Search</button>
+              </form>
+              {searchError && (
+                <p id="role-search-error" className="role-search-error" role="alert">
+                  {searchError}
+                </p>
+              )}
+            </div>
           </div>
 
           {rolesError && (
@@ -190,8 +213,11 @@ function RoleAccessPageContent() {
         .role-table-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 20px 22px 17px; }
         .role-table-toolbar h2 { margin: 0; color: #23474c; font: 700 15px Manrope, sans-serif; }
         .role-table-toolbar p { margin: 5px 0 0; color: #91a0a3; font-size: 11px; }
-        .role-search-form { display: flex; width: min(410px, 52%); gap: 8px; }
+        .role-search-wrap { width: min(410px, 52%); }
+        .role-search-form { display: flex; width: 100%; gap: 8px; }
         .role-search-field { display: flex; height: 38px; min-width: 0; flex: 1; align-items: center; gap: 8px; padding: 0 10px; color: #87989a; border: 1px solid #d8e2e1; border-radius: 6px; background: #fff; }
+        .role-search-field.has-error { border-color: #c64e4e; box-shadow: 0 0 0 3px rgba(198,78,78,.08); }
+        .role-search-error { margin: 5px 0 0; color: #b42318; font-size: 11px; line-height: 1.4; }
         .role-search-field:focus-within { border-color: #177e7a; box-shadow: 0 0 0 3px rgba(23,126,122,.08); }
         .role-search-field input { width: 100%; min-width: 0; border: 0; outline: 0; color: #345256; background: transparent; font-size: 11px; }
         .role-search-form :global(.secondary-button) { height: 38px; }
@@ -251,7 +277,7 @@ function RoleAccessPageContent() {
         @media (max-width: 720px) {
           :global(.page-header) { align-items: flex-start; flex-direction: column; }
           .role-table-toolbar { align-items: stretch; flex-direction: column; padding: 17px 15px 14px; }
-          .role-search-form { width: 100%; }
+          .role-search-wrap { width: 100%; }
           .role-load-error { margin-right: 15px; margin-left: 15px; }
           .role-drawer-header { padding-right: 17px; padding-left: 17px; }
         }
