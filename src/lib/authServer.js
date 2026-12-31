@@ -110,17 +110,14 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
 
 export async function clearAuthSession(request) {
   const authorization = request.headers.get("authorization");
-  if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) {
-    const response = NextResponse.json(
-      { success: false, message: "A bank code bearer token is required to log out." },
-      { status: 401 },
-    );
-    response.cookies.set(AUTH_SESSION_COOKIE, "", {
-      ...sessionCookieOptions,
-      maxAge: 0,
-    });
-    return response;
-  }
+  const bankCode = request.headers.get("x-bank-code");
+  const sessionCookie = request.cookies?.get(AUTH_SESSION_COOKIE)?.value;
+  const effectiveAuth =
+    authorization && /^Bearer\s+\S+$/i.test(authorization)
+      ? authorization
+      : sessionCookie
+        ? `Bearer ${sessionCookie}`
+        : null;
 
   let response;
   if (!API_BASE_URL) {
@@ -128,12 +125,16 @@ export async function clearAuthSession(request) {
       { success: false, message: "NEXT_PUBLIC_API_URL is not configured." },
       { status: 500 },
     );
+  } else if (!effectiveAuth) {
+    response = NextResponse.json({ success: true, message: "Logged out" }, { status: 200 });
   } else {
     let upstream;
     try {
+      const headers = { Authorization: effectiveAuth };
+      if (bankCode) headers["X-Bank-Code"] = bankCode;
       upstream = await fetch(`${API_BASE_URL}/api/auth/logout`, {
         method: "POST",
-        headers: { Authorization: authorization },
+        headers,
         cache: "no-store",
       });
     } catch {
@@ -162,5 +163,7 @@ export async function clearAuthSession(request) {
     ...sessionCookieOptions,
     maxAge: 0,
   });
+  response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  response.headers.set("Pragma", "no-cache");
   return response;
 }

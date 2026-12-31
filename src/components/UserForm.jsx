@@ -36,6 +36,13 @@ import {
   calculateAge,
   isAtLeast18YearsOld,
   validatePasswordStrength,
+  filterMobileInput as filterStandardMobileInput,
+  normalizeIndianMobile,
+  isValidMobile,
+  isValidEmail,
+  isValidUsername,
+  isValid24HourTime,
+  normalizeTo24HourTime,
 } from '../utils/validation';
 
 /* =========================================================
@@ -151,40 +158,12 @@ function formatLocalDate(date) {
 }
 
 function toTimePickerValue(value) {
-  const match = String(value ?? '').match(
-    /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i
-  );
-
-  if (!match) return null;
-
-  let hours = Number(match[1]);
-  const minutes = Number(match[2]);
-  const seconds = match[3] ? Number(match[3]) : 0;
-  const period = match[4]?.toUpperCase();
-
-  if (minutes > 59 || seconds > 59) return null;
-
-  if (period) {
-    if (hours < 1 || hours > 12) return null;
-    if (period === 'PM' && hours < 12) hours += 12;
-    if (period === 'AM' && hours === 12) hours = 0;
-  } else if (hours > 23) {
-    return null;
-  }
-
-  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+  return normalizeTo24HourTime(value);
 }
 
 function fromTimePickerValue(value) {
   const normalized = toTimePickerValue(value);
-  if (!normalized) return '';
-
-  const [hoursValue, minutes] = normalized.split(':');
-  const hours = Number(hoursValue);
-  const period = hours >= 12 ? 'PM' : 'AM';
-  const displayHours = hours % 12 || 12;
-
-  return `${String(displayHours).padStart(2, '0')}:${minutes} ${period}`;
+  return normalized || '';
 }
 
 function TimePickerField({ id, label, value, onChange, hasError = false }) {
@@ -258,6 +237,7 @@ function TimePickerField({ id, label, value, onChange, hasError = false }) {
     x: 140 + Math.sin(angleValue) * 88,
     y: 140 - Math.cos(angleValue) * 88,
   };
+  const displayHour24 = (draft.hour % 12) + (draft.period === 'PM' ? 12 : 0);
   const dialLabels = activePart === 'hour'
     ? Array.from({ length: 12 }, (_, index) => ({
         value: index === 0 ? 12 : index,
@@ -274,20 +254,48 @@ function TimePickerField({ id, label, value, onChange, hasError = false }) {
 
   return (
     <div className="user-time-picker" ref={rootRef}>
-      <button
-        id={id}
-        type="button"
-        className="user-time-picker-trigger"
-        aria-label={`${label}: ${value || 'Select time'}`}
-        aria-invalid={hasError}
-        aria-describedby={hasError ? `${id}-error` : undefined}
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onClick={openPicker}
-      >
-        <span>{value || 'Select time'}</span>
-        <Clock size={17} aria-hidden="true" />
-      </button>
+      <div className={`user-time-picker-trigger${hasError ? ' has-error' : ''}`}>
+        <input
+          id={id}
+          type="text"
+          inputMode="numeric"
+          maxLength={5}
+          placeholder="HH:MM"
+          value={value ?? ''}
+          onChange={(event) => onChange(event.target.value)}
+          aria-label={`${label} (24-hour HH:MM)`}
+          aria-invalid={hasError}
+          aria-describedby={hasError ? `${id}-error` : undefined}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            border: 'none',
+            background: 'transparent',
+            outline: 'none',
+            padding: 0,
+            font: 'inherit',
+            color: 'inherit',
+          }}
+        />
+        <button
+          type="button"
+          onClick={openPicker}
+          aria-label={`Choose ${label}`}
+          aria-haspopup="dialog"
+          aria-expanded={isOpen}
+          style={{
+            border: 'none',
+            background: 'transparent',
+            padding: 0,
+            display: 'inline-grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+            color: 'inherit',
+          }}
+        >
+          <Clock size={17} aria-hidden="true" />
+        </button>
+      </div>
 
       {isOpen && (
         <div className="user-time-picker-popover" role="dialog" aria-label={`Set ${label}`}>
@@ -298,7 +306,7 @@ function TimePickerField({ id, label, value, onChange, hasError = false }) {
               onClick={() => setActivePart('hour')}
               aria-label="Select hour"
             >
-              {String(draft.hour).padStart(2, '0')}
+              {String(displayHour24).padStart(2, '0')}
             </button>
             <span>:</span>
             <button
@@ -317,7 +325,7 @@ function TimePickerField({ id, label, value, onChange, hasError = false }) {
                   className={draft.period === period ? 'active' : ''}
                   onClick={() => setDraft((previous) => ({ ...previous, period }))}
                 >
-                  {period}
+                  {period === 'AM' ? '00-11' : '12-23'}
                 </button>
               ))}
             </div>
@@ -329,9 +337,9 @@ function TimePickerField({ id, label, value, onChange, hasError = false }) {
             viewBox="0 0 280 280"
             role="slider"
             aria-label={`Choose ${activePart}`}
-            aria-valuenow={activePart === 'hour' ? draft.hour : draft.minute}
-            aria-valuemin={activePart === 'hour' ? 1 : 0}
-            aria-valuemax={activePart === 'hour' ? 12 : 55}
+            aria-valuenow={activePart === 'hour' ? displayHour24 : draft.minute}
+            aria-valuemin={0}
+            aria-valuemax={activePart === 'hour' ? 23 : 55}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -405,87 +413,7 @@ function isValidName(value) {
 ========================================================= */
 
 function filterMobileInput(value) {
-  return String(value ?? '').slice(0, MOBILE_MAX_LENGTH);
-}
-
-function normalizeIndianMobile(value) {
-  const mobile = String(value ?? '').replace(/[\s()-]/g, '');
-  return mobile.startsWith('+91') ? mobile.slice(3) : mobile;
-}
-
-function isValidMobile(value) {
-  return /^[6-9]\d{9}$/.test(String(value ?? ''));
-}
-
-/* =========================================================
-   EMAIL VALIDATION
-========================================================= */
-
-function isValidEmail(value) {
-  const email = String(value ?? '').trim();
-
-  if (!email || email.length > EMAIL_MAX_LENGTH) {
-    return false;
-  }
-
-  // Exactly one @ symbol.
-  const parts = email.split('@');
-
-  if (parts.length !== 2) {
-    return false;
-  }
-
-  const [localPart, domain] = parts;
-
-  if (!localPart || !domain) {
-    return false;
-  }
-
-  if (localPart.length > 64 || domain.length > 253) {
-    return false;
-  }
-
-  // RFC-style dot-atom local part.
-  const localRegex =
-    /^[a-zA-Z0-9!#$%&'*+/=?^_`{|}~.-]+$/;
-
-  if (!localRegex.test(localPart)) {
-    return false;
-  }
-
-  if (
-    localPart.startsWith('.') ||
-    localPart.endsWith('.') ||
-    localPart.includes('..')
-  ) {
-    return false;
-  }
-
-  // Validate domain labels.
-  const labels = domain.split('.');
-
-  if (labels.length < 2) {
-    return false;
-  }
-
-  for (const label of labels) {
-    if (
-      !label ||
-      label.length > 63 ||
-      !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?$/.test(label)
-    ) {
-      return false;
-    }
-  }
-
-  // Require a plausible alphabetic top-level domain.
-  const tld = labels[labels.length - 1];
-
-  if (!/^[a-zA-Z]{2,63}$/.test(tld)) {
-    return false;
-  }
-
-  return true;
+  return filterStandardMobileInput(String(value ?? '').slice(0, MOBILE_MAX_LENGTH));
 }
 
 /* =========================================================
@@ -550,7 +478,7 @@ export default function UserForm({
       (initialData?.twoFAEnabled === 'Y'),
 
     designation: initialData?.designation || '',
-    userRole: initialData?.userRole || initialData?.role || '',
+    userRole: initialData?.userRole || initialData?.role || initialData?.roleId || '',
     systemRole: initialData?.systemRole || 'SUPER_ADMIN',
     status: initialData?.status || 'Active',
 
@@ -575,8 +503,8 @@ export default function UserForm({
 
     badLogins: initialData?.badLogins ?? 3,
 
-    loginTime: initialData?.loginTime || '09:00 AM',
-    logoutTime: initialData?.logoutTime || '06:00 PM',
+    loginTime: normalizeTo24HourTime(initialData?.loginTime) || '09:00',
+    logoutTime: normalizeTo24HourTime(initialData?.logoutTime) || '18:00',
   });
 
   const [showPassword, setShowPassword] = useState(false);
@@ -779,7 +707,7 @@ export default function UserForm({
         if (!cleanMobile) {
           err = 'Mobile number is required.';
         } else if (!isValidMobile(cleanMobile)) {
-          err = 'Enter a 10-digit Indian mobile number starting with 6–9, optionally prefixed by +91.';
+          err = 'Enter a 10-digit Indian mobile number starting with 6, 7, 8, or 9 (optional +91 or 0 prefix allowed).';
         }
         break;
       }
@@ -816,10 +744,8 @@ export default function UserForm({
           String(value).trim().length > 30
         ) {
           err = 'User Name must be between 3 and 30 characters.';
-        } else if (
-          !/^[a-zA-Z0-9]+$/.test(String(value).trim())
-        ) {
-          err = 'Username can contain letters and numbers only.';
+        } else if (!isValidUsername(value)) {
+          err = 'Username can contain letters and numbers only (no spaces or special characters).';
         }
         break;
 
@@ -859,8 +785,8 @@ export default function UserForm({
 
       case 'loginTime':
       case 'logoutTime':
-        if (String(value ?? '').trim() && !toTimePickerValue(value)) {
-          err = 'Select a valid time using HH:MM or HH:MM AM/PM format.';
+        if (String(value ?? '').trim() && !isValid24HourTime(value)) {
+          err = 'Enter a valid 24-hour time in HH:MM format (00:00–23:59).';
         }
         break;
 
@@ -957,15 +883,31 @@ export default function UserForm({
     const rawValue = input.value;
 
     let val;
+    let inlineOverrideError = '';
 
     if (type === 'checkbox') {
       val = checked;
     } else if (
       ['firstName', 'middleName', 'lastName'].includes(name)
     ) {
+      const labelMap = { firstName: 'First Name', middleName: 'Middle Name', lastName: 'Last Name' };
+      if (rawValue.length > NAME_MAX_LENGTH) {
+        inlineOverrideError = `${labelMap[name]} must not exceed ${NAME_MAX_LENGTH} characters.`;
+      }
       val = rawValue.slice(0, NAME_MAX_LENGTH);
+      if (!inlineOverrideError && val.trim() && !isValidName(val)) {
+        inlineOverrideError = `${labelMap[name]} may contain letters, spaces, hyphens, and apostrophes only.`;
+      }
+    } else if (name === 'userName') {
+      val = rawValue;
+      if (rawValue && !/^[a-zA-Z0-9]+$/.test(rawValue)) {
+        inlineOverrideError = 'Username can contain letters and numbers only (no spaces or special characters).';
+      }
     } else if (name === 'mobile') {
       val = filterMobileInput(rawValue);
+      if (val !== rawValue.replace(/[\s()-]/g, '') && rawValue.trim()) {
+        inlineOverrideError = 'Enter digits only (optional +91 or 0 prefix allowed).';
+      }
     } else if (name === 'email') {
       val = rawValue.slice(0, EMAIL_INPUT_MAX_LENGTH);
     } else if (name === 'sessionTimeout' || name === 'badLogins') {
@@ -1034,13 +976,16 @@ export default function UserForm({
     if (
       hasSubmitted ||
       touched[name] ||
+      Boolean(errors[name]) ||
+      Boolean(inlineOverrideError) ||
+      ['userRole', 'systemRole', 'designation', 'title', 'status', 'loginBranch'].includes(name) ||
       name === 'password' ||
       name === 'confirmPassword'
     ) {
       setErrors((prev) => {
         const nextErrors = { ...prev };
 
-        const error = validateField(name, val, nextForm);
+        const error = inlineOverrideError || validateField(name, val, nextForm);
 
         if (error) {
           nextErrors[name] = error;
@@ -1368,11 +1313,9 @@ export default function UserForm({
       .join(' ');
 
     const toApiTime = (timeValue) => {
-      const normalized = toTimePickerValue(timeValue);
-      if (normalized) return `${normalized}:00`;
-      const match = String(timeValue ?? '').match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-      if (!match) return String(timeValue ?? '');
-      return `${String(Number(match[1])).padStart(2, '0')}:${match[2]}:${match[3] || '00'}`;
+      const trimmed = String(timeValue ?? '').trim();
+      if (!isValid24HourTime(trimmed)) return '';
+      return `${trimmed}:00`;
     };
 
     const selectedTitle = findLookupOption(titleOptions, form.title);
@@ -1577,6 +1520,11 @@ export default function UserForm({
                 autoComplete="given-name"
                 className={`form-input ${errors.firstName ? 'has-error' : ''}`}
                 value={form.firstName}
+                onKeyDown={(e) => {
+                  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && form.firstName.length >= NAME_MAX_LENGTH && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
+                    setErrors((prev) => ({ ...prev, firstName: `First Name must not exceed ${NAME_MAX_LENGTH} characters.` }));
+                  }
+                }}
                 onChange={handleChange}
                 onBlur={handleBlur}
                 placeholder="Enter first name"
@@ -1602,6 +1550,11 @@ export default function UserForm({
                 maxLength={50}
                 className={`form-input ${errors.middleName ? 'has-error' : ''}`}
                 value={form.middleName}
+                onKeyDown={(e) => {
+                  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && form.middleName.length >= NAME_MAX_LENGTH && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
+                    setErrors((prev) => ({ ...prev, middleName: `Middle Name must not exceed ${NAME_MAX_LENGTH} characters.` }));
+                  }
+                }}
                 onChange={handleChange}
                 onBlur={handleBlur}
                 placeholder="Middle name (optional)"
@@ -1628,6 +1581,11 @@ export default function UserForm({
                 autoComplete="family-name"
                 className={`form-input ${errors.lastName ? 'has-error' : ''}`}
                 value={form.lastName}
+                onKeyDown={(e) => {
+                  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && form.lastName.length >= NAME_MAX_LENGTH && e.currentTarget.selectionStart === e.currentTarget.selectionEnd) {
+                    setErrors((prev) => ({ ...prev, lastName: `Last Name must not exceed ${NAME_MAX_LENGTH} characters.` }));
+                  }
+                }}
                 onChange={handleChange}
                 onBlur={handleBlur}
                 placeholder="Enter last name"
