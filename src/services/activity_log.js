@@ -26,14 +26,32 @@ export async function getActivityLogs({
   size = 10,
   sortBy = "createdAt",
   sortDir = "desc",
+  action,
+  module,
+  userName,
+  fromDate,
+  toDate,
 } = {}) {
   if (!API_BASE_URL) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
+  const params = { page, size, sortBy, sortDir };
+  const trimmedAction = typeof action === "string" ? action.trim() : "";
+  const trimmedModule = typeof module === "string" ? module.trim() : "";
+  const trimmedUser = typeof userName === "string" ? userName.trim() : "";
+  const trimmedFrom = typeof fromDate === "string" ? fromDate.trim() : "";
+  const trimmedTo = typeof toDate === "string" ? toDate.trim() : "";
+
+  if (trimmedAction) params.action = trimmedAction;
+  if (trimmedModule) params.module = trimmedModule;
+  if (trimmedUser) params.userName = trimmedUser;
+  if (trimmedFrom) params.fromDate = trimmedFrom;
+  if (trimmedTo) params.toDate = trimmedTo;
+
   try {
     const response = await axios.get(`${API_BASE_URL}/api/activity-logs`, {
-      params: { page, size, sortBy, sortDir },
+      params,
       headers: getAuthHeaders(),
     });
     const result = response.data;

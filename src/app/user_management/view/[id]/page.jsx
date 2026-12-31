@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -16,6 +16,7 @@ import {
 import AppShell from '../../../../components/AppShell';
 import Card from '../../../../components/Card';
 import { getUserById, normalizeUserRecord } from '../../../../services/user_management';
+import { normalizeTo24HourTime } from '../../../../utils/validation';
 
 function ReadOnlyUserField({ label, value, type = 'text' }) {
   return (
@@ -47,12 +48,16 @@ export default function ViewUserPage() {
         return;
       }
 
+      const decodedId = (() => {
+        try { return decodeURIComponent(String(resolvedId)); } catch { return String(resolvedId); }
+      })();
+
       let directoryEmployee = null;
       try {
         const cached = JSON.parse(
           window.sessionStorage.getItem('los_user_management_view_record') || 'null',
         );
-        if (cached?.employee && String(cached.id) === String(resolvedId)) {
+        if (cached?.employee && (String(cached.id) === String(resolvedId) || String(cached.id) === decodedId)) {
           directoryEmployee = normalizeUserRecord(cached.employee);
         }
       } catch (cacheError) {
@@ -60,7 +65,7 @@ export default function ViewUserPage() {
       }
 
       try {
-        const user = await getUserById(resolvedId);
+        const user = await getUserById(decodedId);
         if (!user || typeof user !== 'object') {
           throw new Error('The employee service returned no record for this ID.');
         }
@@ -158,7 +163,14 @@ export default function ViewUserPage() {
           <button
             type="button"
             className="primary-button"
-            onClick={() => router.push(`/user_management/edit/${employee.id ?? empId}`)}
+            onClick={() => {
+              const targetId = employee.id ?? empId;
+              window.sessionStorage.setItem(
+                'los_user_management_edit_record',
+                JSON.stringify({ id: String(targetId), employee: { ...employee, id: String(targetId) } }),
+              );
+              router.push(`/user_management/edit/${encodeURIComponent(targetId)}`);
+            }}
           >
             <Edit3 size={15} aria-hidden="true" />
             Edit Employee
@@ -202,8 +214,8 @@ export default function ViewUserPage() {
           <div className="form-card-title"><Clock size={18} /><span>Session and Login Settings</span></div>
           <div className="employee-view-grid employee-view-session-grid">
             <ReadOnlyUserField label="Session Timeout (in sec)" value={employee.sessionTimeout ?? employee.idleTimeout ?? employee.inactiveSessionTimeout} />
-            <ReadOnlyUserField label="Login Time" value={employee.loginTime || '09:00 AM'} />
-            <ReadOnlyUserField label="LogOut Time" value={employee.logoutTime || '06:00 PM'} />
+            <ReadOnlyUserField label="Login Time" value={normalizeTo24HourTime(employee.loginTime) || '09:00'} />
+            <ReadOnlyUserField label="LogOut Time" value={normalizeTo24HourTime(employee.logoutTime) || '18:00'} />
           </div>
         </section>
       </div>

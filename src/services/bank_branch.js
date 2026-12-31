@@ -2,7 +2,7 @@ import axios from "axios";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
-function getAccessToken() {
+function getAuthHeaders(includeContentType = false) {
   const storedAuthData = window.localStorage.getItem("authData");
   if (!storedAuthData) {
     throw new Error("Your session is unavailable. Please sign in again.");
@@ -19,7 +19,28 @@ function getAccessToken() {
     throw new Error("Your session has expired. Please sign in again.");
   }
 
-  return authData.accessToken;
+  const headers = {
+    Accept: "application/json",
+    Authorization: `Bearer ${authData.accessToken}`,
+  };
+  if (includeContentType) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  const bankCode =
+    authData.bankCode ??
+    authData.bank_code ??
+    authData.data?.bankCode ??
+    authData.data?.bank_code ??
+    authData.data?.user?.bankCode ??
+    authData.data?.user?.bank_code ??
+    authData.user?.bankCode ??
+    authData.user?.bank_code;
+  if (typeof bankCode === "string" && bankCode.trim()) {
+    headers["X-Bank-Code"] = bankCode.trim();
+  }
+
+  return headers;
 }
 
 function getErrorMessage(error) {
@@ -42,19 +63,13 @@ export async function createBankBranch(branch) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
-  const accessToken = getAccessToken();
+  const headers = getAuthHeaders(true);
 
   try {
     const response = await axios.post(
       `${API_BASE_URL}/api/bank-profile/branch`,
       branch,
-      {
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
-      },
+      { headers },
     );
     const result = response.data;
 
@@ -75,15 +90,12 @@ export async function getBankBranches(signal) {
     throw new Error("NEXT_PUBLIC_API_URL is not configured.");
   }
 
-  const accessToken = getAccessToken();
+  const headers = getAuthHeaders(false);
 
   try {
     const response = await fetch(`${API_BASE_URL}/api/bank-profile/branch`, {
       method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${accessToken}`,
-      },
+      headers,
       cache: "no-store",
       signal,
     });
@@ -114,18 +126,14 @@ export async function updateBankBranch(branchId, branch) {
     throw new Error("Branch ID is required to update a branch.");
   }
 
-  const accessToken = getAccessToken();
+  const headers = getAuthHeaders(true);
 
   try {
     const response = await fetch(
       `${API_BASE_URL}/api/bank-profile/branch/${encodeURIComponent(branchId)}`,
       {
         method: "PUT",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${accessToken}`,
-        },
+        headers,
         body: JSON.stringify(branch),
       },
     );

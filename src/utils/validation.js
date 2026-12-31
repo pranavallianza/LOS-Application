@@ -19,7 +19,7 @@ const inputMaxLengths = {
   middleName: 50,
   lastName: 50,
   userName: 30,
-  password: 16,
+  password: 64,
   email: 254,
   idleTimeout: 5,
   badLogins: 2,
@@ -34,22 +34,56 @@ export function filterUserInput(field, value) {
 }
 
 export function filterMobileInput(value) {
-  if (/^\d{0,10}$/.test(value) || /^0\d{0,10}$/.test(value)) {
-    return value;
+  const raw = String(value ?? '');
+  if (!raw) return '';
+  const compact = raw.replace(/[\s()-]/g, '');
+  if (compact.startsWith('+')) {
+    if (compact.startsWith('+91')) {
+      const digits = compact.slice(3).replace(/\D/g, '').slice(0, 10);
+      return `+91${digits}`;
+    }
+    return compact.replace(/[^\d+]/g, '').slice(0, 3);
   }
-
-  if (/^\+(?:9(?:1\d{0,10})?)?$/.test(value)) {
-    return value;
-  }
-
-  return null;
+  const digits = compact.replace(/\D/g, '');
+  if (digits.startsWith('0')) return digits.slice(0, 11);
+  return digits.slice(0, 10);
 }
 
 export function normalizeIndianMobile(value) {
-  const mobile = String(value ?? '');
-  if (mobile.startsWith('+91')) return mobile.slice(3);
-  if (mobile.startsWith('0')) return mobile.slice(1);
-  return mobile;
+  const compact = String(value ?? '').trim().replace(/[\s()-]/g, '');
+  if (compact.startsWith('+91')) return compact.slice(3);
+  if (compact.startsWith('0') && compact.length === 11) return compact.slice(1);
+  return compact;
+}
+
+export function isValidUsername(value) {
+  return /^[a-zA-Z0-9]{3,30}$/.test(String(value ?? '').trim());
+}
+
+export function isValid24HourTime(value) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value ?? '').trim());
+}
+
+export function normalizeTo24HourTime(value) {
+  const trimmed = String(value ?? '').trim();
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?(?:\s*(AM|PM))?$/i.exec(trimmed);
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const seconds = match[3] ? Number(match[3]) : 0;
+  const period = match[4]?.toUpperCase();
+
+  if (minutes > 59 || seconds > 59) return null;
+  if (period) {
+    if (hours < 1 || hours > 12) return null;
+    if (period === 'PM' && hours < 12) hours += 12;
+    if (period === 'AM' && hours === 12) hours = 0;
+  } else if (hours > 23) {
+    return null;
+  }
+
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 export function isValidEmployeeName(value) {
@@ -142,6 +176,9 @@ export function validatePasswordStrength(password) {
   if (!password) return 'Password is required.';
   if (password.length < 8) return 'Password must contain at least 8 characters.';
   if (password.length > 64) return 'Password must not exceed 64 characters.';
+  if (typeof TextEncoder !== 'undefined' && new TextEncoder().encode(password).length > 72) {
+    return 'Password must not exceed 72 UTF-8 bytes.';
+  }
   if (!/[A-Z]/.test(password)) return 'Password must include at least one uppercase letter (A-Z).';
   if (!/[a-z]/.test(password)) return 'Password must include at least one lowercase letter (a-z).';
   if (!/[0-9]/.test(password)) return 'Password must include at least one number (0-9).';
