@@ -4,13 +4,21 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 export const AUTH_SESSION_COOKIE = "los-session";
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 
-const sessionCookieOptions = {
+const baseCookieOptions = {
   httpOnly: true,
   sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
   path: "/",
   maxAge: SESSION_TTL_SECONDS,
 };
+
+function getSessionCookieOptions(request) {
+  const forwardedProto = request?.headers?.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const isHttps = forwardedProto === "https" || request?.url?.startsWith("https://");
+  return {
+    ...baseCookieOptions,
+    secure: Boolean(isHttps),
+  };
+}
 
 export function readSessionAccessToken(value) {
   if (typeof value !== "string") return null;
@@ -102,7 +110,7 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
 
   const response = NextResponse.json(result, { status: upstream.status });
   if (accessToken && !otpRequired) {
-    response.cookies.set(AUTH_SESSION_COOKIE, accessToken, sessionCookieOptions);
+    response.cookies.set(AUTH_SESSION_COOKIE, accessToken, getSessionCookieOptions(request));
   }
 
   return response;
@@ -159,7 +167,7 @@ export async function clearAuthSession(request) {
   }
 
   response.cookies.set(AUTH_SESSION_COOKIE, "", {
-    ...sessionCookieOptions,
+    ...getSessionCookieOptions(request),
     maxAge: 0,
   });
   return response;

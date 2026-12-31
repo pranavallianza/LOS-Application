@@ -10,9 +10,22 @@ export function proxy(request) {
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
 
-  const claims = isPublicRoute
-    ? null
-    : readSessionClaims(request.cookies.get(AUTH_SESSION_COOKIE)?.value);
+  const sessionClaims = readSessionClaims(
+    request.cookies.get(AUTH_SESSION_COOKIE)?.value,
+  );
+
+  // Keep authenticated users out of the login screen (e.g. via Back or direct URL).
+  if ((pathname === "/" || pathname === "/login") && sessionClaims) {
+    const dashboardResponse = NextResponse.redirect(
+      new URL("/dashboard", request.url),
+    );
+    dashboardResponse.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+    dashboardResponse.headers.set("Pragma", "no-cache");
+    dashboardResponse.headers.set("Expires", "0");
+    return dashboardResponse;
+  }
+
+  const claims = isPublicRoute ? null : sessionClaims;
 
   // Signed in, but the role's permissions (JWT "role"/"permissions" claims) don't cover this page.
   if (claims && !canAccessRoute(toAccess(claims), pathname, search)) {
@@ -23,7 +36,9 @@ export function proxy(request) {
   if (isPublicRoute || claims) {
     const response = NextResponse.next();
     if (!isPublicRoute) {
-      response.headers.set("Cache-Control", "no-store, max-age=0");
+      response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+      response.headers.set("Pragma", "no-cache");
+      response.headers.set("Expires", "0");
     }
     return response;
   }

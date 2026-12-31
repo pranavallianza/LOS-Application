@@ -23,6 +23,7 @@ import {
 import AppShell from '../../components/AppShell';
 import InterestRateCalculator from '../../components/InterestRateCalculator';
 import { canAccessRoute, readStoredAccess, toAccess } from '../../lib/permissions';
+import { LOGOUT_PENDING_KEY } from '../../services/login';
 import {
   getDashboardSummary,
   getLeadWorkflow,
@@ -302,6 +303,58 @@ export default function DashboardPage() {
     return () => {
       isMounted = false;
     };
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.removeItem('los-auth-redirect-ts');
+    } catch {
+      // Ignore storage errors.
+    }
+
+    const hasSession = () => {
+      try {
+        if (window.sessionStorage.getItem(LOGOUT_PENDING_KEY) === 'true') return false;
+        const stored = window.localStorage.getItem('authData');
+        const auth = stored ? JSON.parse(stored) : null;
+        return typeof auth?.accessToken === 'string' && Boolean(auth.accessToken.trim());
+      } catch {
+        return false;
+      }
+    };
+
+    if (!hasSession()) return undefined;
+
+    const currentState = window.history.state && typeof window.history.state === 'object'
+      ? window.history.state
+      : {};
+    if (!currentState.losDashboardGuard) {
+      window.history.replaceState(
+        { ...currentState, losDashboardRoot: true },
+        '',
+        window.location.href,
+      );
+      window.history.pushState(
+        { ...currentState, losDashboardRoot: false, losDashboardGuard: true },
+        '',
+        window.location.href,
+      );
+    }
+
+    const handleDashboardBack = (event) => {
+      if (!hasSession()) return;
+      if (event.state?.losDashboardRoot) {
+        const nextState = event.state && typeof event.state === 'object' ? event.state : {};
+        window.history.pushState(
+          { ...nextState, losDashboardRoot: false, losDashboardGuard: true },
+          '',
+          window.location.href,
+        );
+      }
+    };
+
+    window.addEventListener('popstate', handleDashboardBack);
+    return () => window.removeEventListener('popstate', handleDashboardBack);
   }, []);
 
   useEffect(() => {

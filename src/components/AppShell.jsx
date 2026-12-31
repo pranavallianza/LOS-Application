@@ -64,8 +64,9 @@ export default function AppShell({ children, title }) {
       if (event.persisted) reloadCurrentPage();
     };
 
-    const handlePopState = () => {
+    const handlePopState = (event) => {
       if (redirectIfLoggedOut()) return;
+      if (event.state?.losDashboardRoot || event.state?.losDashboardGuard) return;
       reloadCurrentPage();
     };
     redirectIfLoggedOut();

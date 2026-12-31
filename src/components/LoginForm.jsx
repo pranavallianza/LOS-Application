@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Eye,
@@ -17,7 +17,28 @@ import loginBackground from "../public/asset/nexlos-login-background.png";
 import { login, verifyOtp, LOGOUT_PENDING_KEY } from "../services/login";
 import ForgotPasswordRequest from "./ForgotPasswordRequest";
 
+const AUTH_REDIRECT_GUARD_KEY = "los-auth-redirect-ts";
+
+function hasActiveStoredSession() {
+  try {
+    if (window.sessionStorage.getItem(LOGOUT_PENDING_KEY) === "true") return false;
+    const raw = window.localStorage.getItem("authData");
+    if (!raw) return false;
+    const auth = JSON.parse(raw);
+    const token = auth?.accessToken;
+    if (typeof token !== "string" || !token.trim()) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(window.atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")));
+    return Number.isFinite(claims?.exp) && claims.exp * 1000 > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 export default function LoginForm() {
+  const [redirectingToDashboard, setRedirectingToDashboard] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,6 +50,30 @@ export default function LoginForm() {
   const [devOtp, setDevOtp] = useState("");
   const [otp, setOtp] = useState("");
   const otpInputRefs = useRef([]);
+
+  useEffect(() => {
+    const redirectIfAuthenticated = (event) => {
+      if (!hasActiveStoredSession()) return;
+
+      // Avoid redirect loops if localStorage holds a token whose httpOnly cookie is missing/expired.
+      if (!event?.persisted) {
+        const lastAttempt = Number(window.sessionStorage.getItem(AUTH_REDIRECT_GUARD_KEY) || 0);
+        if (lastAttempt && Date.now() - lastAttempt < 2000) {
+          window.sessionStorage.removeItem(AUTH_REDIRECT_GUARD_KEY);
+          window.localStorage.removeItem("authData");
+          return;
+        }
+        window.sessionStorage.setItem(AUTH_REDIRECT_GUARD_KEY, String(Date.now()));
+      }
+
+      setRedirectingToDashboard(true);
+      window.location.replace("/dashboard");
+    };
+
+    redirectIfAuthenticated();
+    window.addEventListener("pageshow", redirectIfAuthenticated);
+    return () => window.removeEventListener("pageshow", redirectIfAuthenticated);
+  }, []);
 
   function updateOtpFromPaste(pastedValue, startIndex = 0) {
     const pastedDigits = pastedValue.replace(/\D/g, "");
@@ -122,7 +167,8 @@ export default function LoginForm() {
       }
 
       window.sessionStorage.removeItem(LOGOUT_PENDING_KEY);
-      window.location.assign("/dashboard");
+      window.sessionStorage.removeItem(AUTH_REDIRECT_GUARD_KEY);
+      window.location.replace("/dashboard");
     } catch (requestError) {
       setError(requestError.message || "Unable to sign in");
     } finally {
@@ -140,6 +186,10 @@ export default function LoginForm() {
     : otpStep
       ? <>Enter the 6-digit OTP sent to <strong className="nexlos-login-email">{email}</strong></>
       : "Login to your account to continue with Loan Origination.";
+
+  if (redirectingToDashboard) {
+    return null;
+  }
 
   return (
     <main className="nexlos-login-page">
