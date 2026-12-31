@@ -1,4 +1,4 @@
-﻿const NAME_FIELDS = new Set(["bankName", "branchName", "city", "state", "country"]);
+const NAME_FIELDS = new Set(["bankName", "branchName", "city", "state", "country"]);
 const NUMERIC_FIELDS = new Set(["pinCode", "primaryContactNumber", "secondaryContactNumber"]);
 const ADDRESS_FIELDS = new Set(["address", "address1", "address2"]);
 const OPTIONAL_FIELDS = new Set(["address2", "secondaryContactNumber"]);
@@ -44,12 +44,17 @@ export function validateBankBranchForm(form) {
       else if (!/^[A-Za-z0-9 ,/#-]+$/.test(value)) errors[field] = "Use letters, numbers, spaces, commas, hyphens, /, and # only.";
     } else if (field === "pinCode" && !/^[1-9][0-9]{5}$/.test(value)) {
       errors[field] = "Enter a valid 6-digit Indian PIN Code.";
-    } else if ((field === "primaryContactNumber" || field === "secondaryContactNumber") && !/^\d{10}$/.test(value)) {
+    } else if (field === "primaryContactNumber") {
+      if (!/^\d{10}$/.test(value)) errors[field] = "Enter exactly 10 digits.";
+      else if (!/^[6-9]/.test(value)) errors[field] = "Primary Contact Number must start with 6, 7, 8, or 9.";
+    } else if (field === "secondaryContactNumber" && !/^\d{10}$/.test(value)) {
       errors[field] = "Enter exactly 10 digits.";
     } else if (field === "emailId") {
       if (value.length > 100) errors[field] = "Email ID must be 100 characters or fewer.";
       else if (!/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(value)) errors[field] = "Enter a valid email address.";
-    } else if ((field === "rbiLicenseNo" || field === "registrationNo") && !/^[A-Z0-9/-]{3,30}$/i.test(value)) {
+    } else if (field === "rbiLicenseNo" && !/^[A-Z0-9/.-]{3,30}$/i.test(value)) {
+      errors[field] = `${LABELS[field]} must be 3–30 letters, numbers, /, ., or hyphens.`;
+    } else if (field === "registrationNo" && !/^[A-Z0-9/-]{3,30}$/i.test(value)) {
       errors[field] = `${LABELS[field]} must be 3–30 letters, numbers, /, or hyphens.`;
     } else if (field === "incorporationDate") {
       const parsed = new Date(`${value}T00:00:00.000Z`);
