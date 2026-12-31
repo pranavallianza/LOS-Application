@@ -20,6 +20,44 @@ function todayString() {
   return new Date(today.getTime() - offset * 60_000).toISOString().slice(0, 10);
 }
 
+function validateRateRow(rate, purityOptions, seenPurities = new Set()) {
+  const rowErrors = {};
+  const purity = String(rate.purityCarat ?? '').trim().toUpperCase();
+  const netWeight = String(rate.netWeight ?? '').trim();
+  const rateValue = String(rate.rate ?? '').trim();
+  const marginPercent = String(rate.marginPercent ?? '').trim();
+
+  const purityError = `rate-${rate.id}-purityCarat`;
+  const weightError = `rate-${rate.id}-netWeight`;
+  const rateError = `rate-${rate.id}-rate`;
+  const marginError = `rate-${rate.id}-marginPercent`;
+
+  if (!purity || !purityOptions.some((option) => option.toUpperCase() === purity)) {
+    rowErrors[purityError] = 'Select an assessed purity carat from the lookup list.';
+  } else if (seenPurities.has(purity)) {
+    rowErrors[purityError] = 'Each purity carat must be unique.';
+  } else {
+    seenPurities.add(purity);
+  }
+
+  if (!netWeight || !/^\d+(?:\.\d{1,3})?$/.test(netWeight) || Number(netWeight) <= 0) {
+    rowErrors[weightError] = 'Net weight must be greater than 0, with up to 3 decimal places.';
+  }
+  if (!rateValue || !/^\d+(?:\.\d{1,2})?$/.test(rateValue) || Number(rateValue) <= 0) {
+    rowErrors[rateError] = 'Rate must be greater than 0, with up to 2 decimal places.';
+  }
+  if (
+    !marginPercent
+    || !/^\d+(?:\.\d{1,2})?$/.test(marginPercent)
+    || Number(marginPercent) < 0
+    || Number(marginPercent) > 100
+  ) {
+    rowErrors[marginError] = 'Margin must be between 0 and 100%, with up to 2 decimal places.';
+  }
+
+  return rowErrors;
+}
+
 function validate(form, products, purityOptions) {
   const errors = {};
   const productCode = form.productCode.trim();
@@ -44,33 +82,7 @@ function validate(form, products, purityOptions) {
 
   const purityValues = new Set();
   enteredRows.forEach((rate) => {
-    const purity = rate.purityCarat.trim().toUpperCase();
-    const purityError = `rate-${rate.id}-purityCarat`;
-    const weightError = `rate-${rate.id}-netWeight`;
-    const rateError = `rate-${rate.id}-rate`;
-    const marginError = `rate-${rate.id}-marginPercent`;
-
-    if (!purityOptions.some((option) => option.toUpperCase() === purity)) {
-      errors[purityError] = 'Select an assessed purity carat from the lookup list.';
-    } else if (purityValues.has(purity)) {
-      errors[purityError] = 'Each purity carat must be unique.';
-    } else {
-      purityValues.add(purity);
-    }
-
-    if (!/^\d+(?:\.\d{1,3})?$/.test(rate.netWeight) || Number(rate.netWeight) <= 0) {
-      errors[weightError] = 'Net weight must be greater than 0, with up to 3 decimal places.';
-    }
-    if (!/^\d+(?:\.\d{1,2})?$/.test(rate.rate) || Number(rate.rate) <= 0) {
-      errors[rateError] = 'Rate must be greater than 0, with up to 2 decimal places.';
-    }
-    if (
-      !/^\d+(?:\.\d{1,2})?$/.test(rate.marginPercent)
-      || Number(rate.marginPercent) < 0
-      || Number(rate.marginPercent) > 100
-    ) {
-      errors[marginError] = 'Margin must be between 0 and 100%, with up to 2 decimal places.';
-    }
+    Object.assign(errors, validateRateRow(rate, purityOptions, purityValues));
   });
 
   return errors;
@@ -144,6 +156,12 @@ const styles = `
 .grm-table th:last-child,.grm-table td:last-child{width:48px;border-right:0}
 .grm-table th:first-child,.grm-table td:first-child{width:55px}
 .grm-cell input,.grm-cell select{width:100%;height:34px;padding:0 8px;border:1px solid #c6d3d1;border-radius:3px;background:#fff;color:#2d4648;font-size:12px;text-align:center;outline:none}
+.grm-percent-input{position:relative;width:100%}
+.grm-percent-input input{padding-right:26px!important;padding-left:26px!important}
+.grm-percent-suffix{position:absolute;top:50%;right:10px;transform:translateY(-50%);pointer-events:none;color:#52696b;font-size:12px;font-weight:700}
+.grm-table tbody td{vertical-align:top}
+.grm-table tbody td:first-child{padding-top:15px}
+.grm-table tbody td:last-child{padding-top:7px}
 .grm-cell .grm-error{display:block;margin-top:4px}
 .grm-remove{display:grid;place-items:center;width:30px;height:30px;margin:auto;border-radius:4px;color:#865959}
 .grm-remove:hover{background:#fbefef;color:#a02e2e}
@@ -206,6 +224,7 @@ export default function GoldRateMasterPage() {
   const [purityError, setPurityError] = useState('');
   const [productPickerOpen, setProductPickerOpen] = useState(false);
   const [productSearch, setProductSearch] = useState('');
+  const [productSearchError, setProductSearchError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const viewingMasterId = dialog?.type === 'view' ? dialog.master.id : null;
 
@@ -329,6 +348,7 @@ export default function GoldRateMasterPage() {
     setErrors({});
     setProductPickerOpen(false);
     setProductSearch('');
+    setProductSearchError('');
   }
 
   function updateHeader(field, value) {
@@ -339,13 +359,23 @@ export default function GoldRateMasterPage() {
 
   function openProductPicker() {
     setProductSearch('');
+    setProductSearchError('');
     setProductPickerOpen(true);
+  }
+
+  function handleProductSearchChange(rawValue) {
+    const digitsOnly = rawValue.replace(/\D/g, '');
+    setProductSearch(digitsOnly);
+    setProductSearchError(
+      digitsOnly !== rawValue ? 'Product code search accepts numeric digits only (0–9).' : ''
+    );
   }
 
   function selectProduct(product) {
     updateHeader('productCode', product.code);
     setProductPickerOpen(false);
     setProductSearch('');
+    setProductSearchError('');
   }
 
   const productSearchRows = products.map((product) => ({
@@ -357,7 +387,7 @@ export default function GoldRateMasterPage() {
       .sort((left, right) => right.localeCompare(left))
   }));
   const filteredProducts = productSearchRows.filter((product) => (
-    `${product.code} ${product.name} ${product.effectiveDates.join(' ')}`.toLowerCase().includes(productSearch.trim().toLowerCase())
+    String(product.code || '').includes(productSearch.trim())
   ));
   const filteredMasters = masters.filter((master) => {
     const productName = products.find((product) => product.code.toUpperCase() === master.productCode.toUpperCase())?.name || '';
@@ -373,7 +403,25 @@ export default function GoldRateMasterPage() {
   }
 
   function addRate() {
+    const rowErrors = {};
+    const seenPurities = new Set();
+    form.rates.forEach((rate) => {
+      Object.assign(rowErrors, validateRateRow(rate, purityOptions, seenPurities));
+    });
+
+    const firstInvalidField = Object.keys(rowErrors)[0];
+    if (firstInvalidField) {
+      setErrors((current) => ({
+        ...current,
+        ...rowErrors,
+        rates: 'Please fill in the current purity row before adding another row.'
+      }));
+      document.getElementById(`gr-${firstInvalidField}`)?.focus();
+      return;
+    }
+
     const nextId = Math.max(0, ...form.rates.map((rate) => rate.id)) + 1;
+    setErrors((current) => ({ ...current, rates: '' }));
     setForm((current) => ({ ...current, rates: [...current.rates, emptyRate(nextId)] }));
   }
 
@@ -493,6 +541,9 @@ export default function GoldRateMasterPage() {
         .grm-form-page .grm-product-search{flex-basis:36px;height:36px;border-color:#d3dee7;border-radius:6px}
         .grm-form-page .grm-table-wrap{border-color:#e0e8ef;border-radius:8px;background:#fff}
         .grm-form-page .grm-table th,.grm-form-page .grm-table td{height:42px;padding:6px 8px;border-color:#edf1f5;font-size:10px}
+.grm-form-page .grm-table tbody td{vertical-align:top}
+.grm-form-page .grm-table tbody td:first-child{padding-top:15px}
+.grm-form-page .grm-table tbody td:last-child{padding-top:7px}
         .grm-form-page .grm-cell input,.grm-form-page .grm-cell select{height:32px;border-color:#d3dee7;border-radius:5px;font-size:11px}
         .grm-form-page .grm-tools{margin-top:8px}
         .grm-form-page .grm-add{min-height:32px;border-radius:6px;font-size:10px;cursor:pointer}
@@ -646,7 +697,7 @@ export default function GoldRateMasterPage() {
                 <div className="grm-table-wrap">
                 <table className="grm-table">
                   <thead>
-                    <tr><th scope="col">Sr.</th><th scope="col">Assessed Purity Carat</th><th scope="col">Net Weight (g)</th><th scope="col">Rate</th><th scope="col">Margin %</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
+                    <tr><th scope="col">Sr.</th><th scope="col">Assessed Purity Carat</th><th scope="col">Net Weight (g)</th><th scope="col">Rate</th><th scope="col">Margin (%)</th><th scope="col"><span className="sr-only">Actions</span></th></tr>
                   </thead>
                   <tbody>
                     {form.rates.map((rate, index) => (
@@ -656,7 +707,7 @@ export default function GoldRateMasterPage() {
                           ['purityCarat', 'Purity carat', 'select', 'Select purity'],
                           ['netWeight', 'Net weight in grams', 'number', '0.001'],
                           ['rate', 'Rate', 'number', '0.01'],
-                          ['marginPercent', 'Margin percentage', 'number', '0.01']
+                          ['marginPercent', 'Margin (%)', 'number', '0.01']
                         ].map(([field, label, type, placeholder]) => {
                           const errorKey = `rate-${rate.id}-${field}`;
                           return (
@@ -675,6 +726,24 @@ export default function GoldRateMasterPage() {
                                   <option value="">{purityLoading ? 'Loading purity options…' : placeholder}</option>
                                   {purityOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                                 </select>
+                              ) : field === 'marginPercent' ? (
+                                <div className="grm-percent-input">
+                                  <input
+                                    id={`gr-${errorKey}`}
+                                    aria-label={`${label}, row ${index + 1}`}
+                                    type={type}
+                                    min={type === 'number' ? '0' : undefined}
+                                    max="100"
+                                    step="0.01"
+                                    inputMode="decimal"
+                                    placeholder={placeholder}
+                                    value={rate[field]}
+                                    onChange={(event) => updateRate(rate.id, field, event.target.value)}
+                                    aria-invalid={Boolean(errors[errorKey])}
+                                    aria-describedby={errors[errorKey] ? `gr-${errorKey}-error` : undefined}
+                                  />
+                                  <span className="grm-percent-suffix" aria-hidden="true">%</span>
+                                </div>
                               ) : (
                                 <input
                                   id={`gr-${errorKey}`}
@@ -724,14 +793,37 @@ export default function GoldRateMasterPage() {
         <div className="grm-overlay grm-picker-overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProductPickerOpen(false); }}>
           <section className="grm-dialog grm-picker" role="dialog" aria-modal="true" aria-labelledby="grm-picker-title" onKeyDown={(event) => { if (event.key === 'Escape') setProductPickerOpen(false); }}>
             <header className="grm-dialog-head">
-              <div><h2 id="grm-picker-title">Select a product</h2><p>Search the product catalog by product code or product name.</p></div>
+              <div><h2 id="grm-picker-title">Select a product</h2><p>Search the product catalog by numeric product code.</p></div>
               <button className="grm-close" type="button" onClick={() => setProductPickerOpen(false)} aria-label="Close product search"><X size={18} /></button>
             </header>
             <div className="grm-picker-content">
               <label className="grm-picker-search" htmlFor="gr-product-search">
                 <Search size={17} aria-hidden="true" />
-                <input id="gr-product-search" type="search" value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search by code or product name" autoComplete="off" autoFocus />
+                <input
+                  id="gr-product-search"
+                  type="search"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={productSearch}
+                  onKeyDown={(event) => {
+                    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !/^\d$/.test(event.key)) {
+                      event.preventDefault();
+                      setProductSearchError('Product code search accepts numeric digits only (0–9).');
+                    }
+                  }}
+                  onChange={(event) => handleProductSearchChange(event.target.value)}
+                  placeholder="Search by numeric product code"
+                  autoComplete="off"
+                  autoFocus
+                  aria-invalid={Boolean(productSearchError)}
+                  aria-describedby={productSearchError ? 'gr-product-search-error' : undefined}
+                />
               </label>
+              {productSearchError && (
+                <small className="grm-error" id="gr-product-search-error" role="alert" style={{ display: 'block', marginTop: '-8px', marginBottom: '10px' }}>
+                  {productSearchError}
+                </small>
+              )}
               <div className="grm-picker-results">
                 <table className="grm-picker-table">
                   <thead><tr><th scope="col">Product code</th><th scope="col">Product name</th><th scope="col">Effective date(s)</th><th scope="col"><span className="sr-only">Action</span></th></tr></thead>
@@ -773,7 +865,7 @@ export default function GoldRateMasterPage() {
                 <>
                   <h3>Gold rates by purity</h3>
                   <table className="grm-view-table">
-                    <thead><tr><th>Purity carat</th><th>Net weight (g)</th><th>Rate</th><th>Margin %</th></tr></thead>
+                    <thead><tr><th>Purity carat</th><th>Net weight (g)</th><th>Rate</th><th>Margin (%)</th></tr></thead>
                     <tbody>
                       {dialog.master.rates.map((rate) => (
                         <tr key={rate.id}>
