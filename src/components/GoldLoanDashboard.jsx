@@ -125,6 +125,15 @@ export default function GoldLoanDashboard() {
     return () => controller.abort();
   }, [currentPage, searchTerm]);
 
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setSearchTerm(searchInput);
+      setCurrentPage(1);
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [searchInput]);
+
   const pageApplications = applications;
   const firstResult = totalElements === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
   const lastResult = Math.min(currentPage * PAGE_SIZE, totalElements);
