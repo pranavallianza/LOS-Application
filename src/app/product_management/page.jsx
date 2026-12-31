@@ -11,6 +11,15 @@ import {
 } from '../../services/productManagement';
 import { getLookupOptions as fetchLookupOptions, getLookupTypes } from '../../services/lookups';
 import { ensurePermission } from '../../lib/permissions';
+import {
+  getMaxAmountError,
+  getMaxAmountInputKeyError,
+  getMinAmountError,
+  getMinAmountInputKeyError,
+  getTenureError,
+  getTenureInputKeyError,
+  tenureInMonths
+} from '../../utils/productManagementValidation';
 
 const PRODUCT_PAGE_SIZE = 10;
 const STORAGE_KEY = 'los_product_management_records';
@@ -126,10 +135,6 @@ function lookupValueForField(lookupOptions, field, value) {
   return match?.value ?? String(value);
 }
 
-function tenureInMonths(value, unit) {
-  return Number(value) * (String(unit).toLowerCase().startsWith('year') ? 12 : 1);
-}
-
 function formatTenure(value, unit) {
   if (!value) return '';
   if (!unit) return String(value);
@@ -175,21 +180,22 @@ function validate(form, products, editingId, lookupOptions) {
   if (form.productCode && products.some((product) => product.id !== editingId && product.productCode.toLowerCase() === form.productCode.trim().toLowerCase())) errors.productCode = 'A product with this code already exists.';
   for (const field of ['minAmount', 'maxAmount']) {
     const value = String(form[field] ?? '').trim();
-    const amount = Number(value);
-    const isInvalidAmount = !/^\d+(\.\d{1,2})?$/.test(value)
-      || (field === 'minAmount' ? amount <= 0 : amount < 0);
-    if (value && isInvalidAmount) {
-      errors[field] = field === 'minAmount'
-        ? 'Enter a minimum amount greater than zero with up to 2 decimal places.'
-        : 'Enter a valid non-negative amount with up to 2 decimal places.';
-    }
+    if (!value) continue;
+    const amountError = field === 'minAmount' ? getMinAmountError(value) : getMaxAmountError(value);
+    if (amountError) errors[field] = amountError;
   }
-  for (const field of ['minTenure', 'maxTenure']) {
-    const value = String(form[field] ?? '').trim();
-    if (value && (!/^\d+$/.test(value) || Number(value) < 1 || tenureInMonths(value, form[`${field}Unit`]) > 480)) errors[field] = 'Enter a whole number greater than zero, up to 40 years.';
+  for (const [field, label] of [['minTenure', 'Min. Tenure'], ['maxTenure', 'Max. Tenure']]) {
+    const tenureError = getTenureError(form[field], label, form[`${field}Unit`]);
+    if (tenureError) errors[field] = tenureError;
   }
-  if (form.minTenure && form.maxTenure && tenureInMonths(form.minTenure, form.minTenureUnit) > tenureInMonths(form.maxTenure, form.maxTenureUnit)) errors.maxTenure = 'Maximum tenure must be at least the minimum tenure.';
-  if (form.minAmount && form.maxAmount && Number(form.minAmount) >= Number(form.maxAmount)) errors.maxAmount = 'Maximum amount must be greater than minimum amount.';
+  if (
+    form.minTenure && form.maxTenure
+    && !errors.minTenure && !errors.maxTenure
+    && tenureInMonths(form.minTenure, form.minTenureUnit) > tenureInMonths(form.maxTenure, form.maxTenureUnit)
+  ) {
+    errors.maxTenure = 'Maximum tenure must be at least the minimum tenure.';
+  }
+  if (form.minAmount && form.maxAmount && !errors.minAmount && !errors.maxAmount && Number(form.minAmount) >= Number(form.maxAmount)) errors.maxAmount = 'Maximum amount must be greater than minimum amount.';
   if (form.penaltyPercent && (!/^\d+(\.\d{1,2})?$/.test(form.penaltyPercent) || Number(form.penaltyPercent) > 100)) errors.penaltyPercent = 'Enter a percentage between 0 and 100.';
   if (form.daysInYear && (!/^\d+$/.test(form.daysInYear) || ![360, 365, 366].includes(Number(form.daysInYear)))) errors.daysInYear = 'Enter 360, 365, or 366 days.';
 
@@ -384,12 +390,28 @@ export default function ProductManagementPage() {
   }
 
   function change(field, value) {
+    const nextValue = field === 'productCode' ? value.toUpperCase() : value;
     setForm((current) => ({
       ...current,
-      [field]: field === 'productCode' ? value.toUpperCase() : value,
+      [field]: nextValue,
       ...(field === 'penalty' && !isYesValue(value) ? { penaltyPercent: '' } : {})
     }));
-    setErrors((current) => ({ ...current, [field]: '', ...(field === 'penalty' ? { penaltyPercent: '' } : {}) }));
+    setErrors((current) => {
+      const nextErrors = { ...current, [field]: '', ...(field === 'penalty' ? { penaltyPercent: '' } : {}) };
+      if (field === 'minTenure' || field === 'maxTenure') {
+        const label = field === 'minTenure' ? 'Min. Tenure' : 'Max. Tenure';
+        nextErrors[field] = getTenureError(nextValue, label, form[`${field}Unit`]);
+      } else if (field === 'minTenureUnit' || field === 'maxTenureUnit') {
+        const tenureField = field === 'minTenureUnit' ? 'minTenure' : 'maxTenure';
+        const label = tenureField === 'minTenure' ? 'Min. Tenure' : 'Max. Tenure';
+        nextErrors[tenureField] = getTenureError(form[tenureField], label, nextValue);
+      } else if (field === 'minAmount') {
+        nextErrors.minAmount = getMinAmountError(nextValue);
+      } else if (field === 'maxAmount') {
+        nextErrors.maxAmount = getMaxAmountError(nextValue);
+      }
+      return nextErrors;
+    });
     setStatus(null);
   }
 
@@ -489,7 +511,7 @@ export default function ProductManagementPage() {
     } catch (error) {
       const message = error.message || 'Unable to save product.';
       const detail = /valid emi type/i.test(message)
-        ? ` Submitted E.M.I.: "${form.emi || '(empty)'}"; E.M.I. Type: "${form.emiType || '(empty)'}".`
+        ? ` Submitted EMI: "${form.emi || '(empty)'}"; EMI Type: "${form.emiType || '(empty)'}".`
         : '';
       setStatus({ type: 'error', text: `${message}${detail}` });
     } finally {
@@ -821,6 +843,7 @@ export default function ProductManagementPage() {
                         const isLookupField = Object.prototype.hasOwnProperty.call(lookupNamesByField, field);
                         const isRequired = field !== 'penaltyPercent' || isYesValue(form.penalty);
                         const numeric = ['minTenure', 'maxTenure', 'minAmount', 'maxAmount', 'penaltyPercent', 'daysInYear'].includes(field);
+                        const isWholeAmount = field === 'minAmount' || field === 'maxAmount';
                         const longLabel = ['intBaseMethod', 'interestFrequency', 'calculationMode'].includes(field);
                         return (
                           <div className={`pm-field${longLabel ? ' pm-long-field' : ''}`} key={field}>
@@ -832,14 +855,56 @@ export default function ProductManagementPage() {
                               </select>
                             ) : ['minTenure', 'maxTenure'].includes(field) ? (
                               <div className="pm-tenure-control">
-                                <input id={`pm-${field}`} name={field} aria-label={label} value={form[field]} onChange={(event) => change(field, event.target.value)} type="text" inputMode="numeric" pattern="[0-9]*" autoComplete="off" aria-required="true" aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                                <input
+                                  id={`pm-${field}`}
+                                  name={field}
+                                  aria-label={label}
+                                  value={form[field]}
+                                  onKeyDown={(event) => {
+                                    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !/^\d$/.test(event.key)) {
+                                      event.preventDefault();
+                                      setErrors((current) => ({ ...current, [field]: getTenureInputKeyError(event.key, label) }));
+                                    }
+                                  }}
+                                  onChange={(event) => change(field, event.target.value)}
+                                  type="text"
+                                  inputMode="numeric"
+                                  pattern="[0-9]*"
+                                  autoComplete="off"
+                                  aria-required="true"
+                                  aria-invalid={Boolean(errors[field])}
+                                  aria-describedby={errors[field] ? `pm-${field}-error` : undefined}
+                                />
                                 <select id={`pm-${field}Unit`} aria-label={`${label} unit`} value={form[`${field}Unit`]} onChange={(event) => change(`${field}Unit`, event.target.value)} disabled={lookupLoading || lookupOptions[`${field}Unit`].length === 0} aria-required="true" aria-invalid={Boolean(errors[`${field}Unit`])} aria-describedby={errors[`${field}Unit`] ? `pm-${field}Unit-error` : undefined}>
                                   <option value="">Select unit</option>
                                   {lookupOptions[`${field}Unit`].map((option) => <option key={option.id} value={option.value}>{option.label}</option>)}
                                 </select>
                               </div>
                             ) : (
-                              <input id={`pm-${field}`} name={field} value={form[field]} onChange={(event) => change(field, event.target.value)} type={numeric ? 'number' : 'text'} min={field === 'minAmount' ? '0.01' : field === 'daysInYear' ? '360' : numeric ? '0' : undefined} max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined} step={field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'} maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined} inputMode={numeric ? 'decimal' : undefined} autoComplete="off" aria-required={isRequired} aria-invalid={Boolean(errors[field])} aria-describedby={errors[field] ? `pm-${field}-error` : undefined} />
+                              <input
+                                id={`pm-${field}`}
+                                name={field}
+                                value={form[field]}
+                                onKeyDown={isWholeAmount ? (event) => {
+                                  if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !/^\d$/.test(event.key)) {
+                                    event.preventDefault();
+                                    const getKeyError = field === 'minAmount' ? getMinAmountInputKeyError : getMaxAmountInputKeyError;
+                                    setErrors((current) => ({ ...current, [field]: getKeyError(event.key) }));
+                                  }
+                                } : undefined}
+                                onChange={(event) => change(field, event.target.value)}
+                                type={isWholeAmount ? 'text' : numeric ? 'number' : 'text'}
+                                min={field === 'daysInYear' ? '360' : !isWholeAmount && numeric ? '0' : undefined}
+                                max={field === 'penaltyPercent' ? '100' : field === 'daysInYear' ? '366' : undefined}
+                                step={isWholeAmount ? undefined : field === 'daysInYear' || ['minTenure', 'maxTenure'].includes(field) ? '1' : '0.01'}
+                                pattern={isWholeAmount ? '[0-9]*' : undefined}
+                                maxLength={!numeric ? (field === 'productCode' ? 20 : 100) : undefined}
+                                inputMode={isWholeAmount ? 'numeric' : numeric ? 'decimal' : undefined}
+                                autoComplete="off"
+                                aria-required={isRequired}
+                                aria-invalid={Boolean(errors[field])}
+                                aria-describedby={errors[field] ? `pm-${field}-error` : undefined}
+                              />
                             )}
                             {errors[field] && <small className="pm-field-error" id={`pm-${field}-error`}>{errors[field]}</small>}
                             {['minTenure', 'maxTenure'].includes(field) && errors[`${field}Unit`] && <small className="pm-field-error" id={`pm-${field}Unit-error`}>{errors[`${field}Unit`]}</small>}
