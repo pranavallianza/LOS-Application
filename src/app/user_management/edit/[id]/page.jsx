@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -31,12 +31,16 @@ export default function EditUserPage() {
         return;
       }
 
+      const decodedId = (() => {
+        try { return decodeURIComponent(String(resolvedId)); } catch { return String(resolvedId); }
+      })();
+
       let directoryEmployee = null;
       try {
         const cached = JSON.parse(
           window.sessionStorage.getItem('los_user_management_edit_record') || 'null',
         );
-        if (cached?.employee && String(cached.id) === String(resolvedId)) {
+        if (cached?.employee && (String(cached.id) === String(resolvedId) || String(cached.id) === decodedId)) {
           directoryEmployee = normalizeUserRecord(cached.employee);
         }
       } catch (cacheError) {
@@ -44,7 +48,7 @@ export default function EditUserPage() {
       }
 
       try {
-        const user = await getUserById(resolvedId);
+        const user = await getUserById(decodedId);
         if (!user || typeof user !== 'object') {
           throw new Error('The employee service returned no record for this ID.');
         }

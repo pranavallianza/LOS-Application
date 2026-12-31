@@ -1,4 +1,5 @@
-﻿import axios from "axios";
+import axios from "axios";
+import { normalizeTo24HourTime } from "../utils/validation";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
@@ -307,8 +308,8 @@ export function normalizeUserRecord(user = {}) {
     idleTimeout: user.idleTimeout ?? user.sessionTimeout ?? user.inactiveSessionTimeout ?? user.inactive_session_timeout ?? 900,
     inactiveSessionTimeout: user.inactiveSessionTimeout ?? user.sessionTimeout ?? user.idleTimeout ?? user.inactive_session_timeout ?? 900,
     badLogins: user.badLogins ?? user.no_of_bad_logins ?? 0,
-    loginTime: user.loginTime || user.login_time || "09:00:00",
-    logoutTime: user.logoutTime || user.logout_time || "18:00:00",
+    loginTime: normalizeTo24HourTime(user.loginTime || user.login_time) || "09:00",
+    logoutTime: normalizeTo24HourTime(user.logoutTime || user.logout_time) || "18:00",
     status,
   };
 }

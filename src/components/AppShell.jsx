@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShieldAlert } from 'lucide-react';
 import Sidebar from './Sidebar';
-import Header from './Header';
+import Header, { clearHeaderDetailsCache } from './Header';
 import { AccessContext } from './AccessControl';
 import PermissionDeniedDialog from './PermissionDeniedDialog';
 import ConfirmDialog from './ConfirmDialog';
@@ -47,6 +47,8 @@ export default function AppShell({ children, title }) {
         window.sessionStorage.getItem(LOGOUT_PENDING_KEY) === 'true' ||
         !hasStoredSession()
       ) {
+        clearHeaderDetailsCache();
+        setAuthData(null);
         window.location.replace('/login');
         return true;
       }
@@ -159,6 +161,7 @@ export default function AppShell({ children, title }) {
       } catch (error) {
         console.error('Unable to clear cached employee details.', error);
       }
+      clearHeaderDetailsCache();
       window.location.replace('/login');
     }
   };
@@ -168,6 +171,10 @@ export default function AppShell({ children, title }) {
       typeof nextCollapsed === 'boolean' ? nextCollapsed : !current
     );
   };
+
+  if (!authLoaded || !isAuthenticated) {
+    return null;
+  }
 
   return (
     <AccessContext.Provider value={accessContext}>
