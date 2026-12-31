@@ -10,15 +10,12 @@ import {
   Pencil,
   Plus,
   Search,
-  Trash2,
   X,
 } from "lucide-react";
 import AppShell from "../../components/AppShell";
 import {
   createLookupSubType,
   createLookupType,
-  deleteLookupSubType,
-  deleteLookupType,
   getLookupOptions,
   getLookupTypes,
   setLookupSubTypeActive,
@@ -28,7 +25,6 @@ import {
 } from "../../services/lookups";
 import "./lookup-management.css";
 import { ensurePermission } from '../../lib/permissions';
-import { confirmAction } from '../../lib/confirm';
 
 const PAGE_SIZE = 10;
 
@@ -37,7 +33,6 @@ const emptyForm = {
   code: "",
   name: "",
   status: "Active",
-  description: "",
 };
 
 function getPageNumbers(current, total) {
@@ -46,6 +41,11 @@ function getPageNumbers(current, total) {
     { length: Math.min(5, total) },
     (_, index) => start + index,
   );
+}
+
+/** Newest first, so a lookup just created is at the top of page 1, also after a reload. */
+function newestFirst(lookups) {
+  return [...lookups].sort((a, b) => Number(b.id) - Number(a.id));
 }
 
 function StatusBadge({ status }) {
@@ -109,15 +109,14 @@ export default function LookupManagementPage() {
 
   const filteredLookups = useMemo(() => {
     const query = search.trim().toLowerCase();
-    return lookups.filter((lookup) => {
+    return newestFirst(lookups).filter((lookup) => {
       const matchesStatus =
         statusFilter === "All" || lookup.status === statusFilter;
       const searchableValues = {
         all: [
           lookup.code,
           lookup.name,
-          lookup.description,
-          ...lookup.subLookups.flatMap((sub) => [sub.code, sub.name, sub.description]),
+          ...lookup.subLookups.flatMap((sub) => [sub.code, sub.name]),
         ],
         code: [
           lookup.code,
@@ -126,10 +125,6 @@ export default function LookupManagementPage() {
         name: [
           lookup.name,
           ...lookup.subLookups.map((sub) => sub.name),
-        ],
-        description: [
-          lookup.description,
-          ...lookup.subLookups.map((sub) => sub.description),
         ],
       };
       const matchesSearch =
@@ -171,7 +166,6 @@ export default function LookupManagementPage() {
       code: lookup.code,
       name: lookup.name,
       status: lookup.status,
-      description: lookup.description,
     });
     document
       .getElementById("lookup-form")
@@ -200,7 +194,6 @@ export default function LookupManagementPage() {
         : subLookupCode,
       name: subLookup.name,
       status: subLookup.status,
-      description: subLookup.description,
     });
     document
       .getElementById("lookup-form")
@@ -253,7 +246,7 @@ export default function LookupManagementPage() {
       if (duplicate) nextErrors.code = "This code is already in use.";
     }
     if (!form.name.trim()) nextErrors.name = "Name is required.";
-    else if (form.name.trim().length < 2)
+    else if (activeTab === "lookup" && form.name.trim().length < 2)
       nextErrors.name = "Name must contain at least 2 characters.";
     else if (form.name.trim().length > 120)
       nextErrors.name = "Name cannot exceed 120 characters.";
@@ -276,7 +269,6 @@ export default function LookupManagementPage() {
           : form.code.trim().toUpperCase(),
       name: form.name.trim(),
       status: form.status,
-      description: form.description.trim(),
     };
 
     const nextId = Date.now();
@@ -288,7 +280,6 @@ export default function LookupManagementPage() {
           code: values.code,
           name: values.name,
           status: values.status.toUpperCase(),
-          description: values.description,
           // isFixed: false,
           // permissions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         });
@@ -332,7 +323,6 @@ export default function LookupManagementPage() {
           code: values.code,
           name: values.name,
           status: values.status.toUpperCase(),
-          description: values.description,
         });
 
         const createdSubLookupResult = result?.data ?? result;
@@ -361,7 +351,11 @@ export default function LookupManagementPage() {
         setSearch("");
         setSearchBy("all");
         setStatusFilter("All");
-        setPage(1);
+        // Stay on the parent's page so the new sub lookup is in view.
+        const parentIndex = newestFirst(lookups).findIndex(
+          (lookup) => lookup.id === parent.id,
+        );
+        setPage(Math.floor(Math.max(0, parentIndex) / PAGE_SIZE) + 1);
 
         try {
           const subLookups = await getLookupOptions(parent.code);
@@ -390,7 +384,6 @@ export default function LookupManagementPage() {
           await updateLookupType(editing.id, {
             name: values.name,
             status: values.status,
-            description: values.description,
           });
           setLookups((current) =>
             current.map((lookup) =>
@@ -408,7 +401,6 @@ export default function LookupManagementPage() {
       } else if (editing?.type === "sub") {
         await updateLookupSubType(editing.id, {
           name: values.name,
-          description: values.description,
           display_order: editing.displayOrder,
           status: values.status,
         });
@@ -444,7 +436,6 @@ export default function LookupManagementPage() {
       }
 
       resetForm();
-      setPage(1);
     } catch (error) {
       setToast(error.message || "Unable to create the lookup.");
     } finally {
@@ -512,54 +503,6 @@ export default function LookupManagementPage() {
         error.message || `Unable to ${nextStatus.toLowerCase()} sub lookup.`,
       );
     }
-  }
-
-  async function deleteLookup(lookup) {
-    if (!ensurePermission("lookup.delete")) return;
-    if (!(await confirmAction({
-      title: 'Delete lookup',
-      message: `Delete "${lookup.name}" and its ${lookup.subLookups.length} sub lookup(s)?`,
-      confirmLabel: 'Delete',
-      tone: 'danger',
-    }))) return;
-    try {
-      await deleteLookupType(lookup.id);
-    } catch (error) {
-      setToast(error.message || "Unable to delete the lookup.");
-      return;
-    }
-    setLookups((current) => current.filter((item) => item.id !== lookup.id));
-    setExpanded((current) => current.filter((id) => id !== lookup.id));
-    setToast("Lookup deleted.");
-  }
-
-  async function deleteSubLookup(parent, subLookup) {
-    if (!ensurePermission("lookup.delete")) return;
-    if (!(await confirmAction({
-      title: 'Delete sub lookup',
-      message: `Delete sub lookup "${subLookup.name}"?`,
-      confirmLabel: 'Delete',
-      tone: 'danger',
-    }))) return;
-    try {
-      await deleteLookupSubType(subLookup.id);
-    } catch (error) {
-      setToast(error.message || "Unable to delete the sub lookup.");
-      return;
-    }
-    setLookups((current) =>
-      current.map((lookup) =>
-        lookup.id === parent.id
-          ? {
-              ...lookup,
-              subLookups: lookup.subLookups.filter(
-                (sub) => sub.id !== subLookup.id,
-              ),
-            }
-          : lookup,
-      ),
-    );
-    setToast("Sub lookup deleted.");
   }
 
   async function toggleExpanded(lookup) {
@@ -765,7 +708,7 @@ export default function LookupManagementPage() {
                 onChange={(event) => updateField("name", event.target.value)}
                 placeholder="Enter a display name"
                 required
-                minLength={2}
+                minLength={isSubTab ? 1 : 2}
                 maxLength={120}
                 aria-describedby={errors.name ? "lookup-name-error" : undefined}
                 aria-invalid={Boolean(errors.name)}
@@ -773,21 +716,6 @@ export default function LookupManagementPage() {
               {errors.name && (
                 <span className="lookup-error" id="lookup-name-error" role="alert">{errors.name}</span>
               )}
-            </div>
-            <div className="lookup-field lookup-description">
-              <label htmlFor="lookup-description">
-                {isSubTab ? "Sub Lookup Description" : "Lookup Description"}
-              </label>
-              <textarea
-                id="lookup-description"
-                rows="2"
-                value={form.description}
-                maxLength={250}
-                onChange={(event) =>
-                  updateField("description", event.target.value)
-                }
-                placeholder="Add a brief description (optional)"
-              />
             </div>
             <div className="lookup-field">
               <label htmlFor="lookup-status">
@@ -859,7 +787,6 @@ export default function LookupManagementPage() {
                 <option value="all">All Fields</option>
                 <option value="code">Lookup Code</option>
                 <option value="name">Lookup Name</option>
-                <option value="description">Lookup Description</option>
               </select>
             </label>
             <label className="lookup-search" htmlFor="lookup-search">
@@ -871,7 +798,7 @@ export default function LookupManagementPage() {
                   setSearch(event.target.value);
                   setPage(1);
                 }}
-                placeholder="Search code, name, or description"
+                placeholder="Search code or name"
               />
             </label>
             <label className="lookup-status-filter" htmlFor="lookup-filter">
@@ -900,7 +827,6 @@ export default function LookupManagementPage() {
                   </th>
                   <th>Code</th>
                   <th>Name</th>
-                  <th>Description</th>
                   <th>Status</th>
                   <th className="actions-column">Actions</th>
                 </tr>
@@ -908,14 +834,14 @@ export default function LookupManagementPage() {
               <tbody>
                 {isLoading && (
                   <tr>
-                    <td className="lookup-empty" colSpan="6">
+                    <td className="lookup-empty" colSpan="5">
                       <strong>Loading lookup types...</strong>
                     </td>
                   </tr>
                 )}
                 {!isLoading && loadError && (
                   <tr>
-                    <td className="lookup-empty" colSpan="6">
+                    <td className="lookup-empty" colSpan="5">
                       <strong>Unable to load lookups</strong>
                       <span>{loadError}</span>
                       <button
@@ -943,17 +869,15 @@ export default function LookupManagementPage() {
                         onRetryOptions={() => void loadLookupOptions(lookup)}
                         onEdit={() => startEditLookup(lookup)}
                         onAddSub={() => startAddSubLookup(lookup)}
-                        onDelete={() => deleteLookup(lookup)}
                         onToggle={() => toggleLookupStatus(lookup)}
                         onEditSub={startEditSubLookup}
-                        onDeleteSub={deleteSubLookup}
                         onToggleSub={toggleSubStatus}
                       />
                     );
                   })}
                 {!isLoading && !loadError && visibleLookups.length === 0 && (
                   <tr>
-                    <td className="lookup-empty" colSpan="6">
+                    <td className="lookup-empty" colSpan="5">
                       <div className="lookup-empty-icon">
                         <Search size={20} />
                       </div>
@@ -1050,10 +974,8 @@ function LookupRow({
   onExpand,
   onEdit,
   onAddSub,
-  onDelete,
   onToggle,
   onEditSub,
-  onDeleteSub,
   onToggleSub,
   optionsLoading,
   optionsError,
@@ -1080,7 +1002,6 @@ function LookupRow({
           <span className="lookup-name">{lookup.name}</span>
           <span className="lookup-row-number">#{rowNumber}</span>
         </td>
-        <td className="lookup-description-cell">{lookup.description || "—"}</td>
         <td>
           <StatusBadge status={lookup.status} />
         </td>
@@ -1092,6 +1013,7 @@ function LookupRow({
               role="switch"
               aria-checked={lookup.status === "Active"}
               aria-label={`Mark ${lookup.name} ${lookup.status === "Active" ? "inactive" : "active"}`}
+              data-confirm="single"
               onClick={onToggle}
             >
               <span />
@@ -1114,22 +1036,12 @@ function LookupRow({
               <Plus size={15} />
               <span>Sub</span>
             </button>
-            <button
-              type="button"
-              className="lookup-icon-action danger with-label"
-              aria-label={`Delete ${lookup.name}`}
-              title={`Delete ${lookup.name}`}
-              onClick={onDelete}
-            >
-              <Trash2 size={13} />
-              <span>Delete</span>
-            </button>
           </div>
         </td>
       </tr>
       {isExpanded && (
         <tr className="lookup-expanded-row">
-          <td colSpan="6">
+          <td colSpan="5">
             <div className="lookup-sub-panel">
               <div className="lookup-sub-heading">
                 <div>
@@ -1161,9 +1073,6 @@ function LookupRow({
                         <span className="lookup-sub-name">{subLookup.name}</span>
                         <StatusBadge status={subLookup.status} />
                       </span>
-                      <span className="lookup-sub-description">
-                        {subLookup.description || "—"}
-                      </span>
                       <div className="lookup-row-actions">
                         <button
                           type="button"
@@ -1171,6 +1080,7 @@ function LookupRow({
                           role="switch"
                           aria-checked={subLookup.status === "Active"}
                           aria-label={`Mark ${subLookup.name} ${subLookup.status === "Active" ? "inactive" : "active"}`}
+                          data-confirm="single"
                           onClick={() => onToggleSub(lookup.id, subLookup)}
                         >
                           <span />
@@ -1183,15 +1093,6 @@ function LookupRow({
                           onClick={() => onEditSub(lookup, subLookup)}
                         >
                           <Pencil size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="lookup-icon-action danger"
-                          aria-label={`Delete ${subLookup.name}`}
-                          title="Delete sub lookup"
-                          onClick={() => onDeleteSub(lookup, subLookup)}
-                        >
-                          <Trash2 size={14} />
                         </button>
                       </div>
                     </div>
