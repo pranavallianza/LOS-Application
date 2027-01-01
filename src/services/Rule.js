@@ -61,7 +61,11 @@ async function requestRuleApi(method, path, { data, params, signal } = {}) {
 
     return result?.data ?? result;
   } catch (error) {
-    throw new Error(getErrorMessage(error));
+    const requestError = new Error(getErrorMessage(error));
+    // Field errors ({ a: "...", offset: "..." }), so the form can show each one under its field.
+    const fieldErrors = axios.isAxiosError(error) ? error.response?.data?.errors : null;
+    requestError.fieldErrors = fieldErrors && typeof fieldErrors === "object" ? fieldErrors : {};
+    throw requestError;
   }
 }
 

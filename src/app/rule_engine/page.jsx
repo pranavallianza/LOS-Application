@@ -179,7 +179,8 @@ export default function RuleEngine() {
   const [decisionOptions, setDecisionOptions] = useState([]);
   const [lookupsLoading, setLookupsLoading] = useState(true);
   const [lookupsError, setLookupsError] = useState("");
-  const [error, setError] = useState("");
+  // Messages by form field (param, op, a, b, effectiveDate, decision, offset); "form" is for the rest.
+  const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submissionInProgress = useRef(false);
   const [editingRuleId, setEditingRuleId] = useState(null);
@@ -196,6 +197,11 @@ export default function RuleEngine() {
   const selectedParam = checkOptions.find((option) => option.name === form.param);
   const isChoice = Boolean(selectedParam?.choice);
   const choiceOptions = selectedParam?.options ?? [];
+  const isBetween = form.op === "between" && !isChoice;
+  const paramWithUnit = `${form.param}${selectedParam?.unit ? ` (${selectedParam.unit})` : ""}`;
+  // Lowest and highest value the backend accepts for this parameter, when it has limits.
+  const limits = { min: selectedParam?.minValue, max: selectedParam?.maxValue };
+  const hasLimits = Number.isFinite(limits.min) && Number.isFinite(limits.max);
 
   useEffect(() => {
     if (lookupsLoading) return undefined;
@@ -311,8 +317,38 @@ export default function RuleEngine() {
   };
   const set = (k, v) => {
     setForm((f) => ({ ...f, [k]: v }));
-    setError("");
+    setErrors((current) => {
+      const next = { ...current, [k]: "", form: "" };
+      // From and To are checked against each other, and the operator decides which are asked for.
+      if (["op", "a", "b"].includes(k)) Object.assign(next, { a: "", b: "" });
+      return next;
+    });
   };
+  /** Shows each message under its field; messages of fields not on screen go above the buttons. */
+  const showErrors = (found, message = "") => {
+    const shown = new Set(["param", "a", "effectiveDate", "decision"]);
+    if (!isChoice) shown.add("op");
+    if (isBetween) shown.add("b");
+    if (form.decision === "Override") shown.add("offset");
+    const next = {};
+    const rest = [];
+    Object.entries(found).forEach(([field, text]) => {
+      if (shown.has(field)) next[field] = String(text);
+      else rest.push(String(text));
+    });
+    if (rest.length > 0) next.form = rest.join(" ");
+    else if (Object.keys(next).length === 0) next.form = message;
+    setErrors(next);
+  };
+  const errorProps = (field) => ({
+    "aria-invalid": Boolean(errors[field]),
+    "aria-describedby": errors[field] ? `rule-${field}-error` : undefined,
+  });
+  const fieldError = (field) => errors[field] ? (
+    <small className="rl-field-error" id={`rule-${field}-error`} role="alert">
+      {errors[field]}
+    </small>
+  ) : null;
   const changeParam = (param) => {
     const paramOption = checkOptions.find((option) => option.name === param);
     const choice = Boolean(paramOption?.choice);
@@ -327,7 +363,7 @@ export default function RuleEngine() {
         : decisionOptions[0]?.value ?? "Allow",
       a: choice ? paramOption.options?.[0]?.name ?? "" : "",
     });
-    setError("");
+    setErrors({});
   };
 
   const resetForm = () => {
@@ -344,10 +380,11 @@ export default function RuleEngine() {
         ?? decisionOptions[0]?.value
         ?? "Allow",
     });
-    setError("");
+    setErrors({});
   };
 
   const openCreate = () => {
+    if (!ensurePermission('rule_engine.create')) return;
     resetForm();
     setShowForm(true);
   };
@@ -369,7 +406,7 @@ export default function RuleEngine() {
       offset: String(rule.offset ?? ""),
       effectiveDate: rule.effectiveDate || todayInputDate(),
     });
-    setError("");
+    setErrors({});
     setShowForm(true);
   };
 
@@ -377,55 +414,65 @@ export default function RuleEngine() {
     if (submissionInProgress.current) return;
 
     const checkOption = checkOptions.find((option) => option.name === form.param);
-    if (!checkOption) {
-      return setError("Select a Check value from the lookup list.");
-    }
     const operatorOption = operatorOptions.find(
       (option) => option.value === form.op,
     );
-    if (!operatorOption) {
-      return setError("Select a valid When value is option.");
-    }
     const decisionOption = decisionOptions.find(
       (option) => option.value === form.decision,
     );
-    if (!decisionOption) {
-      return setError("Select a valid Then option.");
-    }
-    if (!checkOption.code || !operatorOption.code || !decisionOption.code) {
-      return setError("A lookup value is missing its API code.");
-    }
-    if (!form.effectiveDate)
-      return setError("Select an effective date for this rule.");
     const originalRule =
       editingRuleId === null
         ? null
         : rules.find((rule) => String(rule.id) === String(editingRuleId));
-    if (
+    // A choice parameter (e.g. Firm Registration) takes one of its options by name.
+    const aValue = isChoice ? form.a : Number(form.a);
+    const bValue = isBetween ? Number(form.b) : undefined;
+    const offsetValue = form.decision === "Override" ? Number(form.offset) : 0;
+
+    const found = {};
+    if (!checkOption?.code) found.param = "Select a Check value from the list.";
+    if (!operatorOption?.code) found.op = "Select an option.";
+    if (!decisionOption?.code) found.decision = "Select an option.";
+
+    if (isChoice) {
+      if (!choiceOptions.some((option) => option.name === form.a))
+        found.a = `Choose one of the ${form.param} options.`;
+    } else {
+      const checkNumber = (field, text, name) => {
+        const value = Number(text);
+        if (String(text).trim() === "") found[field] = `${name} is required.`;
+        else if (!Number.isFinite(value)) found[field] = `${name} must be a valid number.`;
+        else if (hasLimits && (value < limits.min || value > limits.max))
+          found[field] = `${form.param} must be between ${limits.min} and ${limits.max}.`;
+      };
+      checkNumber("a", form.a, isBetween ? "From" : "Value");
+      if (isBetween) {
+        checkNumber("b", form.b, "To");
+        if (!found.a && !found.b && aValue >= bValue)
+          found.b = "To must be higher than From.";
+      }
+    }
+
+    if (!form.effectiveDate) found.effectiveDate = "Effective date is required.";
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(form.effectiveDate))
+      found.effectiveDate = "Enter a valid date.";
+    else if (
       form.effectiveDate < todayInputDate() &&
       originalRule?.effectiveDate !== form.effectiveDate
     )
-      return setError("Effective date cannot be in the past.");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.effectiveDate))
-      return setError("Enter the effective date in YYYY-MM-DD format.");
-    if (form.a === "" || (form.op === "between" && form.b === ""))
-      return setError("Enter the value for this rule.");
-    // A choice parameter (e.g. Firm Registration) takes one of its options by name.
-    const aValue = isChoice ? form.a : Number(form.a);
-    const bValue = form.op === "between" && !isChoice ? Number(form.b) : undefined;
-    if (isChoice && !choiceOptions.some((option) => option.name === form.a))
-      return setError(`Choose one of the ${form.param} options.`);
-    if (!isChoice && !Number.isFinite(aValue))
-      return setError(form.op === "between" ? "From must be a valid number." : "Value must be a valid number.");
-    if (bValue !== undefined && !Number.isFinite(bValue))
-      return setError("To must be a valid number.");
-    if (bValue !== undefined && aValue >= bValue)
-      return setError("'From' must be lower than 'To'.");
-    if (form.decision === "Override" && form.offset === "")
-      return setError("Enter the extra rate to add for Override.");
-    const offsetValue = form.decision === "Override" ? Number(form.offset) : 0;
-    if (!Number.isFinite(offsetValue))
-      return setError("Add to rate must be a valid number.");
+      found.effectiveDate = "Effective date cannot be in the past.";
+
+    if (form.decision === "Override") {
+      if (String(form.offset).trim() === "")
+        found.offset = "Enter the extra rate to add.";
+      else if (!Number.isFinite(offsetValue) || offsetValue < 0 || offsetValue > 100)
+        found.offset = "Add to rate must be between 0 and 100.";
+    }
+
+    if (Object.keys(found).length > 0) {
+      showErrors(found);
+      return;
+    }
 
     const payload = {
       param: checkOption.code,
@@ -437,7 +484,7 @@ export default function RuleEngine() {
       offset: offsetValue,
     };
 
-    setError("");
+    setErrors({});
     submissionInProgress.current = true;
     setIsSubmitting(true);
     try {
@@ -452,10 +499,11 @@ export default function RuleEngine() {
       setShowForm(false);
       setReloadKey((current) => current + 1);
     } catch (requestError) {
-      setError(
+      showErrors(
+        requestError?.fieldErrors ?? {},
         requestError instanceof Error
           ? requestError.message
-          : "Unable to create the rule.",
+          : "Unable to save the rule.",
       );
     } finally {
       submissionInProgress.current = false;
@@ -464,6 +512,7 @@ export default function RuleEngine() {
   };
 
   const toggleRuleStatus = async (rule) => {
+    if (!ensurePermission('rule_engine.update')) return;
     setRowActionId(rule.id);
     setRulesError("");
     try {
@@ -482,6 +531,7 @@ export default function RuleEngine() {
   };
 
   const deleteRule = async (rule) => {
+    if (!ensurePermission('rule_engine.update')) return;
     if (!(await confirmAction({
       title: 'Delete rule',
       message: `Delete the rule for "${rule.param}"?`,
@@ -610,9 +660,10 @@ export default function RuleEngine() {
               noValidate
             >
               <div className="rl-grid">
-                <label className="span2">
+                <label>
                   <span>Check <i>*</i></span>
                   <select
+                    {...errorProps("param")}
                     value={form.param}
                     onChange={(e) => changeParam(e.target.value)}
                     disabled={lookupsLoading || checkOptions.length === 0}
@@ -623,6 +674,7 @@ export default function RuleEngine() {
                       </option>
                     ))}
                   </select>
+                  {fieldError("param")}
                 </label>
                 {lookupsLoading && (
                   <p className="rl-sub" role="status">
@@ -643,6 +695,7 @@ export default function RuleEngine() {
                   <label>
                     <span>When value is <i>*</i></span>
                     <select
+                      {...errorProps("op")}
                       value={form.op}
                       onChange={(e) => set("op", e.target.value)}
                     >
@@ -652,48 +705,56 @@ export default function RuleEngine() {
                         </option>
                       ))}
                     </select>
+                    {fieldError("op")}
                   </label>
                 )}
-                <label>
-                  <span>
-                    {isChoice
-                      ? "Result"
-                      : form.op === "between"
-                        ? "From"
-                        : "Value"}{" "}
-                    <i>*</i>
-                  </span>
-                  {isChoice ? (
-                    <select
-                      value={form.a}
-                      onChange={(e) => set("a", e.target.value)}
-                    >
-                      {choiceOptions.map((option) => (
-                        <option key={option.id ?? option.code} value={option.name}>
-                          {option.name}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="number"
-                      placeholder={`${form.op === "between" ? "Minimum" : "Enter"} ${form.param}${selectedParam?.unit ? ` (${selectedParam.unit})` : ""}`}
-                      value={form.a}
-                      onChange={(e) => set("a", e.target.value)}
-                    />
-                  )}
-                </label>
-                {form.op === "between" && !isChoice && (
+                <div className={isBetween ? "rl-range span2" : "rl-range single"}>
                   <label>
-                    <span>To <i>*</i></span>
-                    <input
-                      type="number"
-                      placeholder="e.g. 500"
-                      value={form.b}
-                      onChange={(e) => set("b", e.target.value)}
-                    />
+                    <span>
+                      {isChoice
+                        ? "Result"
+                        : form.op === "between"
+                          ? "From"
+                          : "Value"}{" "}
+                      <i>*</i>
+                    </span>
+                    {isChoice ? (
+                      <select
+                        {...errorProps("a")}
+                        value={form.a}
+                        onChange={(e) => set("a", e.target.value)}
+                      >
+                        {choiceOptions.map((option) => (
+                          <option key={option.id ?? option.code} value={option.name}>
+                            {option.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        {...errorProps("a")}
+                        type="number"
+                        placeholder={`${isBetween ? "Minimum" : "Enter"} ${paramWithUnit}`}
+                        value={form.a}
+                        onChange={(e) => set("a", e.target.value)}
+                      />
+                    )}
+                    {fieldError("a")}
                   </label>
-                )}
+                  {isBetween && (
+                    <label>
+                      <span>To <i>*</i></span>
+                      <input
+                        {...errorProps("b")}
+                        type="number"
+                        placeholder={`Maximum ${paramWithUnit}`}
+                        value={form.b}
+                        onChange={(e) => set("b", e.target.value)}
+                      />
+                      {fieldError("b")}
+                    </label>
+                  )}
+                </div>
                 <label>
                   <span>Effective date <i>*</i></span>
                   <input
@@ -701,17 +762,15 @@ export default function RuleEngine() {
                     value={form.effectiveDate}
                     min={todayInputDate()}
                     required
-                    aria-invalid={Boolean(
-                      error &&
-                        (!form.effectiveDate ||
-                          form.effectiveDate < todayInputDate()),
-                    )}
+                    {...errorProps("effectiveDate")}
                     onChange={(e) => set("effectiveDate", e.target.value)}
                   />
+                  {fieldError("effectiveDate")}
                 </label>
                 <label>
                   <span>Then <i>*</i></span>
                   <select
+                    {...errorProps("decision")}
                     value={form.decision}
                     onChange={(e) => set("decision", e.target.value)}
                     disabled={lookupsLoading || decisionOptions.length === 0}
@@ -722,19 +781,20 @@ export default function RuleEngine() {
                       </option>
                     ))}
                   </select>
-                  <small>{DECISIONS[form.decision]}</small>
+                  {fieldError("decision") ?? <small>{DECISIONS[form.decision]}</small>}
                 </label>
                 {form.decision === "Override" && (
                   <label>
                     <span>Add to rate (%) <i>*</i></span>
                     <input
+                      {...errorProps("offset")}
                       type="number"
                       step="0.5"
                       placeholder="e.g. 2"
                       value={form.offset}
                       onChange={(e) => set("offset", e.target.value)}
                     />
-                    <small>Added to the base interest rate.</small>
+                    {fieldError("offset") ?? <small>Added to the base interest rate.</small>}
                   </label>
                 )}
               </div>
@@ -742,9 +802,9 @@ export default function RuleEngine() {
                 <b>Preview</b>
                 {sentence({ ...form, unit: selectedParam?.unit ?? "" })}
               </p>
-              {error && (
+              {errors.form && (
                 <p className="rl-error" role="alert">
-                  {error}
+                  {errors.form}
                 </p>
               )}
               <div className="rl-actions">
