@@ -1048,6 +1048,13 @@ export default function LoanEligibilityPage() {
     setErrors(current => current.productName ? { ...current, productName: '' } : current);
   }, [activeSelectedLead, loanProductNamesLoaded, loanProducts, loanProductsLoaded]);
   const securedProduct = isSecuredProduct(form.productName);
+  // The amount can be changed here, so say what the lead asked for when it is no longer the same.
+  const leadAmount = activeSelectedLead
+    ? numberValue(String(leadValue(activeSelectedLead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount')).replace(/,/g, ''))
+    : null;
+  const leadAmountNote = leadAmount !== null && leadAmount !== numberValue(form.requestedAmount)
+    ? `Lead asked for ₹${leadAmount.toLocaleString('en-IN')}. `
+    : '';
   // The lead's Loan Product Type code is the loan product code in Product Management, so the
   // rate is looked up only while the product shown is still the lead's own.
   const rateProductCode = activeSelectedLead && form.productName && form.productName === getLeadProduct(activeSelectedLead, loanProducts)
@@ -1676,7 +1683,7 @@ export default function LoanEligibilityPage() {
                       error={errors.requestedAmount}
                       inputMode="decimal"
                       required
-                      helpText="Minimum ₹1,000, in multiples of ₹1,000."
+                      helpText={`${leadAmountNote}Minimum ₹1,000, in multiples of ₹1,000.`}
                     />
                     <Field
                       label="Interest Rate (%) *"
@@ -2232,14 +2239,23 @@ export default function LoanEligibilityPage() {
                               </span>
                             </td>
                             <td data-label="Action">
-                              <button
-                                className="lead-picker-select"
-                                type="button"
-                                onClick={() => selectLead(lead)}
-                                disabled={!leadId}
-                              >
-                                Select
-                              </button>
+                              {isVerified ? (
+                                <button
+                                  className="lead-picker-select"
+                                  type="button"
+                                  onClick={() => selectLead(lead)}
+                                  disabled={!leadId}
+                                >
+                                  Select
+                                </button>
+                              ) : (
+                                <span
+                                  className="lead-picker-unavailable"
+                                  title="Only leads with the Verified status can be checked for loan eligibility."
+                                >
+                                  Not available
+                                </span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -2447,6 +2463,7 @@ const styles = `
 .lead-picker-select{min-height:30px;padding:0 11px;border:1px solid #456789;border-radius:5px;background:#456789;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
 .lead-picker-select:hover{background:#345574}
 .lead-picker-select:disabled{opacity:.5;cursor:not-allowed}
+.lead-picker-unavailable{color:#64748b;font-size:11px;font-weight:600;white-space:nowrap}
 .lead-picker-empty{height:90px!important;text-align:center!important;color:#718284!important}
 .lead-picker-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
 .lead-picker-retry,.lead-picker-pagination button{min-height:30px;padding:0 10px;border:1px solid #cbd4df;border-radius:5px;background:#fff;color:#3d5067;font-size:11px;cursor:pointer}
@@ -2734,6 +2751,7 @@ const styles = `
 .add-row{min-height:30px}
 .eligibility-table th,.eligibility-table td{height:36px;padding:3px 5px}
 .income-table td input,.income-table td select{height:31px;border-color:#dce4ec;border-radius:6px;background:#fff;font-size:12px}
+.income-table td select{padding-right:26px;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center}
 .income-table .total-row td{height:32px;background:#f2f6fb;color:#334155;font-size:12px}
 .eligibility-table thead th{color:#334155;font-size:12px;text-transform:none;letter-spacing:normal}
 .assessment-panel{border-color:#e8edf3;background:#fff}
