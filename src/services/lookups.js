@@ -178,12 +178,6 @@ export async function updateLookupType(lookupId, lookupType) {
   });
 }
 
-export async function deleteLookupType(lookupId) {
-  return requestLookupApi(`/lookups/${encodeURIComponent(lookupId)}`, {
-    method: "DELETE",
-  });
-}
-
 export async function createLookupSubType(lookupTypeCode, subType) {
   return requestLookupApi(
     `/lookups/${encodeURIComponent(lookupTypeCode)}/sub-lookups`,
@@ -198,12 +192,6 @@ export async function updateLookupSubType(subLookupId, subType) {
   return requestLookupApi(`/sub-lookups/${encodeURIComponent(subLookupId)}`, {
     method: "PUT",
     body: JSON.stringify(subType),
-  });
-}
-
-export async function deleteLookupSubType(subLookupId) {
-  return requestLookupApi(`/sub-lookups/${encodeURIComponent(subLookupId)}`, {
-    method: "DELETE",
   });
 }
 

@@ -1,5 +1,9 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
 const API_ROOT = `${API_BASE_URL.replace(/\/api(?:\/v\d+)?$/i, '')}/api`;
+const INVALID_BANK_ACCOUNT_NUMBER_MESSAGE =
+  'enter a valid bank account number 9 to 18 digits.';
+const INVALID_REPEATED_ACCOUNT_NUMBER_MESSAGE = 'Enter a valid account number';
+const INVALID_LOAN_TYPE_MESSAGE = 'Type of loan can contain letters and spaces only.';
 
 function getHeaders() {
   const headers = {
@@ -221,7 +225,29 @@ function toCustomerPayload(customer, stepIndex) {
     });
   }
 
-  if (stepIndex >= 4) payload.loanHistory = withoutBlankRows(customer.loanHistory, ['id', 'source']);
+  if (stepIndex >= 4) {
+    payload.loanHistory = withoutBlankRows(customer.loanHistory, ['id', 'source']);
+    for (const [index, loan] of (payload.loanHistory || []).entries()) {
+      const accountNumber = String(loan?.accountNumber ?? '');
+      if (!/^\d{9,18}$/.test(accountNumber) || /^(\d)\1+$/.test(accountNumber)) {
+        const message = /^(\d)\1+$/.test(accountNumber)
+          ? INVALID_REPEATED_ACCOUNT_NUMBER_MESSAGE
+          : INVALID_BANK_ACCOUNT_NUMBER_MESSAGE;
+        const error = new Error(message);
+        error.validationErrors = {
+          [`loanHistory.${index}.accountNumber`]: message,
+        };
+        throw error;
+      }
+      if (loan?.loanType && !/^[A-Za-z ]+$/.test(String(loan.loanType))) {
+        const error = new Error(INVALID_LOAN_TYPE_MESSAGE);
+        error.validationErrors = {
+          [`loanHistory.${index}.loanType`]: INVALID_LOAN_TYPE_MESSAGE,
+        };
+        throw error;
+      }
+    }
+  }
   if (stepIndex >= 5) {
     // Backend requires each reference to carry srNo 1 or 2; the form only numbers rows on screen.
     payload.references = Array.isArray(customer.references)

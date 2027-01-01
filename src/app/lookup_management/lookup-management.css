@@ -278,10 +278,6 @@
   color: #bd4945;
 }
 
-.lookup-description {
-  grid-column: span 2;
-}
-
 .lookup-search-by {
   display: flex;
   align-items: center;
@@ -515,13 +511,6 @@
   font-size: 9px;
 }
 
-.lookup-description-cell {
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .lookup-status {
   display: inline-flex;
   align-items: center;
@@ -679,7 +668,7 @@
 .lookup-sub-row {
   display: grid;
   grid-template-columns:
-    minmax(110px, 0.8fr) minmax(120px, 0.9fr) minmax(160px, 1.5fr) 116px;
+    minmax(110px, 0.8fr) minmax(120px, 2.4fr) 116px;
   align-items: center;
   gap: 10px;
   min-height: 39px;
@@ -696,14 +685,6 @@
   display: grid;
   justify-items: start;
   gap: 4px;
-}
-
-.lookup-sub-description {
-  overflow: hidden;
-  color: var(--lookup-muted);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .lookup-sub-row .lookup-row-actions {
@@ -838,7 +819,7 @@
 
   .lookup-sub-row {
     grid-template-columns:
-      minmax(100px, 0.8fr) minmax(110px, 0.9fr) minmax(130px, 1.2fr) 112px;
+      minmax(100px, 0.8fr) minmax(110px, 2.1fr) 112px;
     gap: 7px;
   }
 
@@ -878,10 +859,6 @@
   .lookup-form {
     grid-template-columns: minmax(0, 1fr);
     gap: 13px;
-  }
-
-  .lookup-description {
-    grid-column: auto;
   }
 
   .lookup-form-actions {
@@ -930,10 +907,6 @@
     padding: 5px 0;
   }
 
-  .lookup-sub-description {
-    display: none;
-  }
-
   .lookup-sub-row .lookup-status {
     justify-self: start;
   }
@@ -944,95 +917,5 @@
 
   .lookup-pagination {
     padding: 8px 11px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  .lookup-page {
-    --lookup-ink: #e4edf3;
-    --lookup-muted: #9aaabb;
-    --lookup-line: #334352;
-    --lookup-soft-line: #2d3c4a;
-    --lookup-paper: #1b2835;
-    --lookup-soft: #22313f;
-    --lookup-accent: #6bc0b4;
-    --lookup-accent-strong: #83d0c4;
-    --lookup-focus: #63b7ab;
-  }
-
-  .lookup-heading h1 {
-    color: #e1edf3;
-  }
-
-  .lookup-field label,
-  .lookup-status-filter {
-    color: #c3d0dc;
-  }
-
-  .lookup-field input,
-  .lookup-field select,
-  .lookup-field textarea,
-  .lookup-status-filter select,
-  .lookup-search {
-    border-color: #3a4b5b;
-  }
-
-  .lookup-field input[readonly] {
-    background: #22313f;
-  }
-
-  .lookup-count {
-    background: #24413f;
-    color: #91d1c5;
-  }
-
-  .lookup-table th,
-  .lookup-table tbody tr.lookup-row:hover,
-  .lookup-expanded-row > td,
-  .lookup-sub-panel {
-    background: #202f3c;
-  }
-
-  .lookup-table th {
-    color: #a2b1c0;
-  }
-
-  .lookup-name,
-  .lookup-sub-heading strong {
-    color: #d9e5ec;
-  }
-
-  .lookup-code,
-  .lookup-sub-code {
-    color: #82c7bd;
-  }
-
-  .lookup-status.active {
-    background: #244239;
-    color: #8dcba7;
-  }
-
-  .lookup-status.inactive {
-    background: #35414e;
-    color: #aab6c2;
-  }
-
-  .lookup-icon-action.danger:hover {
-    border-color: #674342;
-    background: #482f31;
-    color: #f08d84;
-  }
-
-  .lookup-pagination button:hover:not(:disabled),
-  .lookup-pagination button.current {
-    border-color: #426a66;
-    background: #29413f;
-    color: #9ad8ce;
-  }
-
-  .lookup-toast {
-    border-color: #426a5e;
-    background: #1b302c;
-    color: #a2dfc9;
   }
 }

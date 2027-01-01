@@ -172,6 +172,17 @@
 .rl-grid .span2 {
   grid-column: span 2;
 }
+/* The value, or From and To, which always stay side by side. */
+.rl-range {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+.rl-range.single {
+  grid-template-columns: minmax(0, 1fr);
+}
 .rl-page label {
   display: flex;
   flex-direction: column;
@@ -207,6 +218,13 @@
 }
 .rl-page input::placeholder {
   color: #8b9b9d;
+}
+.rl-page label small.rl-field-error {
+  color: var(--reject);
+  font-size: 11px;
+}
+.rl-page [aria-invalid="true"] {
+  border-color: var(--reject);
 }
 .rl-page input:focus,
 .rl-page select:focus {
@@ -424,7 +442,7 @@
   background: #fff;
 }
 .rl-table th {
-  text-align: left;
+  text-align: center;
   background: #f6f9f8;
   color: #4d696c;
   font-size: 10px;
@@ -435,6 +453,7 @@
   white-space: nowrap;
 }
 .rl-table td {
+  text-align: center;
   padding: 13px 14px;
   border-top: 1px solid #e8eeee;
   color: #354d4f;

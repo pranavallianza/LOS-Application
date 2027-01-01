@@ -105,6 +105,9 @@ export function normalizeInterestRateMaster(master) {
     effectiveDate: master.effectiveDate ?? master.effective_date ?? "",
     rateType: typeof rateType === "string" ? rateType.toUpperCase() : "",
     status: master.status ?? "",
+    rejectionReason: master.rejectionReason ?? master.rejection_reason ?? "",
+    createdBy: master.createdBy ?? master.created_by ?? null,
+    modifiedBy: master.modifiedBy ?? master.modified_by ?? null,
     editable: master.editable,
     currentlyApplied:
       master.currentlyApplied ?? master.currently_applied,

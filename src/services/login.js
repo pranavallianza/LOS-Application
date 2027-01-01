@@ -25,34 +25,48 @@ export async function refreshToken(refreshTokenValue) {
 }
 
 export async function logout() {
-  const bankCode = getStoredBankCode();
+  const { accessToken, bankCode } = getStoredAuthCredentials();
+  const headers = {};
+  if (accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  } else if (bankCode) {
+    headers.Authorization = `Bearer ${bankCode}`;
+  }
+  if (bankCode) {
+    headers["X-Bank-Code"] = bankCode;
+  }
   return request(
     "/api/auth/logout",
     undefined,
     "Unable to log out",
-    { Authorization: `Bearer ${bankCode}` },
+    headers,
   );
 }
 
-function getStoredBankCode() {
+function getStoredAuthCredentials() {
   const storedAuth = window.localStorage.getItem("authData");
   if (!storedAuth) {
-    throw new Error("The saved sign-in data does not include a bank code.");
+    return { accessToken: "", bankCode: "" };
   }
 
   let authData;
   try {
     authData = JSON.parse(storedAuth);
   } catch {
-    throw new Error("The saved sign-in data is invalid.");
+    return { accessToken: "", bankCode: "" };
   }
 
-  const bankCode = authData?.bankCode ?? authData?.bank_code;
-  if (typeof bankCode !== "string" || !bankCode.trim()) {
-    throw new Error("The saved sign-in data does not include a bank code.");
-  }
+  const accessToken = typeof authData?.accessToken === "string" ? authData.accessToken.trim() : "";
+  const bankCodeCandidate =
+    authData?.bankCode ??
+    authData?.bank_code ??
+    authData?.data?.bankCode ??
+    authData?.data?.bank_code ??
+    authData?.user?.bankCode ??
+    authData?.user?.bank_code;
+  const bankCode = typeof bankCodeCandidate === "string" ? bankCodeCandidate.trim() : "";
 
-  return bankCode.trim();
+  return { accessToken, bankCode };
 }
 
 async function request(path, body, defaultMessage, headers = {}) {

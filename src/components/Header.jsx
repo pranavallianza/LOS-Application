@@ -22,6 +22,10 @@ import { usePathname } from 'next/navigation';
 
 let headerDetailsCache = null;
 
+export function clearHeaderDetailsCache() {
+  headerDetailsCache = null;
+}
+
 export default function Header({ menuOpen, onMenu, role, access }) {
   const [details, setDetails] = useState(getInitialHeaderDetails);
   const [bankLogoFailed, setBankLogoFailed] = useState(false);
@@ -30,6 +34,7 @@ export default function Header({ menuOpen, onMenu, role, access }) {
   const [collapsedSearchSections, setCollapsedSearchSections] = useState([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const searchRef = useRef(null);
+  const notificationsRef = useRef(null);
   const pathname = usePathname() || '';
   const searchItems = useMemo(() => getSidebarSearchItems(role, access), [role, access]);
   const normalizedQuery = searchQuery.trim().toLocaleLowerCase();
@@ -78,10 +83,22 @@ export default function Header({ menuOpen, onMenu, role, access }) {
   useEffect(() => {
     const closeSearchOnOutsideClick = (event) => {
       if (!searchRef.current?.contains(event.target)) setSearchOpen(false);
+      if (!notificationsRef.current?.contains(event.target)) setNotificationsOpen(false);
+    };
+
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        setSearchOpen(false);
+        setNotificationsOpen(false);
+      }
     };
 
     document.addEventListener('mousedown', closeSearchOnOutsideClick);
-    return () => document.removeEventListener('mousedown', closeSearchOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeSearchOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
   }, []);
 
   useEffect(() => {
@@ -286,7 +303,7 @@ export default function Header({ menuOpen, onMenu, role, access }) {
       </div>
       <div className="top-actions">
         <span className="header-actions-divider" aria-hidden="true" />
-        <div style={{ position: 'relative' }}>
+        <div ref={notificationsRef} style={{ position: 'relative' }}>
           <button
             className="icon-button notification"
             type="button"

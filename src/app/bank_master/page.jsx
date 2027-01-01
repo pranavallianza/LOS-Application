@@ -18,6 +18,15 @@ import { getBankOrganization, getBankProfile } from '../../services/bankProfile'
 import { saveBankMaster } from '../../services/bankmaster';
 import { getLookupOptions, getLookupTypes } from '../../services/lookups';
 import { ensurePermission } from '../../lib/permissions';
+import {
+  getAccountNumberRule,
+  normalizeBankName,
+  sanitizeBankAccountField,
+  sanitizeBankMasterField,
+  validateAccountDetailsNavigation,
+  validateBankAccount,
+  validateBankMasterStep
+} from '../../utils/bankMasterValidation';
 
 const steps = [
   { id: 'bank', label: 'Bank Info', icon: Building2 },
@@ -27,31 +36,12 @@ const steps = [
 ];
 
 const emptyAccount = () => ({ particulars: '', bankName: '', accountType: '', accountNumber: '', micrCode: '', ifscCode: '' });
-const normalizeBankName = (value) => String(value ?? '').trim().toUpperCase();
-const bankNamePattern = /^[A-Z0-9]+(?: +[A-Z0-9]+)*$/;
 const bankMasterLookups = [
   { field: 'particulars', label: 'Particulars' },
   { field: 'accountType', label: 'Account Type' },
   { field: 'approvalAuthority', label: 'Loan Approval Authority' }
 ];
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const validateAccount = (account, prefix = 'account-draft-') => {
-  const errors = {};
-  for (const [key, label] of [['particulars', 'Particulars'], ['bankName', 'Bank name'], ['accountType', 'Account type'], ['accountNumber', 'Account number'], ['micrCode', 'MICR code'], ['ifscCode', 'IFSC code']]) {
-    if (!String(account[key] || '').trim()) errors[`${prefix}${key}`] = `${label} is required.`;
-  }
-  if (account.bankName.trim() && !bankNamePattern.test(normalizeBankName(account.bankName))) {
-    errors[`${prefix}bankName`] = 'Use letters, numbers, and spaces only.';
-  }
-  if (account.accountNumber && !/^\d{4,34}$/.test(account.accountNumber.trim())) {
-    errors[`${prefix}accountNumber`] = 'Use 4–34 digits only.';
-  }
-  if (account.micrCode && !/^\d{9}$/.test(account.micrCode.trim())) errors[`${prefix}micrCode`] = 'MICR code must contain 9 digits.';
-  if (account.ifscCode && !/^[A-Z]{4}0[A-Z0-9]{6}$/i.test(account.ifscCode.trim())) {
-    errors[`${prefix}ifscCode`] = 'Enter a valid 11-character IFSC code.';
-  }
-  return errors;
-};
 const accountErrorsForDraft = (accountErrors, index) => Object.fromEntries(
   Object.entries(accountErrors)
     .filter(([field]) => field.startsWith(`account-${index}-`))
@@ -151,79 +141,6 @@ function toOrganizationPayload(form) {
       IFSCCode: account.ifscCode
     }))
   };
-}
-
-function validateStep(stepIndex, values) {
-  const errors = {};
-  const add = (field, message) => { errors[field] = message; };
-  const required = (field, label, minLength = 1) => {
-    const value = String(values[field] || '').trim();
-    if (value.length < minLength) {
-      add(field, minLength === 1 ? `${label} is required.` : `${label} must be at least ${minLength} characters.`);
-    }
-  };
-  const validAmount = (field, label, max = Number.MAX_SAFE_INTEGER) => {
-    const value = String(values[field] || '').trim();
-    if (value && (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > max)) {
-      add(field, `${label} must be a non-negative amount${max < Number.MAX_SAFE_INTEGER ? ` not over ${max}` : ''}.`);
-    }
-  };
-
-  if (stepIndex === 0) {
-    required('bankCode', 'Bank code', 2);
-    if (values.bankCode.trim() && !/^[A-Z0-9][A-Z0-9-]{1,19}$/i.test(values.bankCode.trim())) {
-      add('bankCode', 'Use 2–20 letters, numbers, or hyphens.');
-    }
-    required('bankName', 'Bank name', 2);
-    if (values.bankName.trim().length > 120) add('bankName', 'Bank name cannot exceed 120 characters.');
-    if (values.bankName.trim() && !bankNamePattern.test(normalizeBankName(values.bankName))) {
-      add('bankName', 'Use letters, numbers, and spaces only.');
-    }
-    required('bankType', 'Bank type', 2);
-    required('branchCount', 'No. of branches');
-    if (values.licenseNumber.trim() && !/^[A-Z0-9/-]{3,30}$/i.test(values.licenseNumber.trim())) {
-      add('licenseNumber', 'Use 3–30 letters, numbers, /, or hyphens.');
-    }
-    if (values.pan.trim() && !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(values.pan.trim())) add('pan', 'Enter a valid 10-character PAN.');
-    if (values.gstNumber.trim() && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i.test(values.gstNumber.trim())) {
-      add('gstNumber', 'Enter a valid 15-character GSTIN.');
-    }
-    if (values.branchCount && (!/^\d+$/.test(values.branchCount) || Number(values.branchCount) < 1 || Number(values.branchCount) > 100000)) {
-      add('branchCount', 'Enter a whole number between 1 and 100,000.');
-    }
-  }
-
-  if (stepIndex === 1) {
-    if (values.pincode.trim() && !/^\d{6}$/.test(values.pincode.trim())) {
-      add('pincode', 'PIN code must contain 6 digits.');
-    }
-    if (values.contactNumber.trim() && !/^\d{10}$/.test(values.contactNumber.trim())) {
-      add('contactNumber', 'Contact number must contain 10 digits.');
-    }
-    if (values.emailId.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.emailId.trim())) {
-      add('emailId', 'Enter a valid email address.');
-    }
-  }
-
-  if (stepIndex === 2) {
-    if (values.accounts.length === 0) add('accounts', 'Add at least one bank account before continuing.');
-    values.accounts.forEach((account, index) => {
-      Object.assign(errors, validateAccount(account, `account-${index}-`));
-    });
-  }
-
-  if (stepIndex === 3) {
-    validAmount('singlePartyLimit', 'Single party limit');
-    validAmount('groupExposureLimit', 'Group exposure limit');
-    validAmount('penaltyCharge', 'Penalty charge');
-    for (const field of ['sanctionMargin', 'penaltyRate']) {
-      const value = String(values[field] || '').trim();
-      if (value && (!/^\d+(\.\d{1,2})?$/.test(value) || Number(value) > 100)) {
-        add(field, `${field === 'sanctionMargin' ? 'Sanction margin' : 'Penalty rate'} must be between 0 and 100.`);
-      }
-    }
-  }
-  return errors;
 }
 
 function TextField({ label, field, value, onChange, error, hint, required = false, type = 'text', className = '', ...props }) {
@@ -381,22 +298,32 @@ export default function BankMaster() {
     return () => controller.abort();
   }, []);
 
-  function updateField(field, value) {
+  function updateField(field, rawValue) {
+    const { value, error } = sanitizeBankMasterField(field, rawValue);
     setForm((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: '' }));
+    setErrors((current) => ({ ...current, [field]: error }));
     setNotice('');
     setSaveError('');
   }
 
-  function updateAccountDraft(field, value) {
-    setAccountDraft((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, accountDraft: '', [`account-draft-${field}`]: '' }));
+  function updateAccountDraft(field, rawValue) {
+    const { value, error } = sanitizeBankAccountField(field, rawValue, accountDraft);
+    const nextDraft = { ...accountDraft, [field]: value };
+    setAccountDraft(nextDraft);
+    setErrors((current) => {
+      const nextErrors = { ...current, accountDraft: '', [`account-draft-${field}`]: error };
+      if ((field === 'bankName' || field === 'accountType') && nextDraft.accountNumber.trim()) {
+        const accountNumberError = validateBankAccount(nextDraft)['account-draft-accountNumber'] || '';
+        nextErrors['account-draft-accountNumber'] = accountNumberError;
+      }
+      return nextErrors;
+    });
     setNotice('');
     setSaveError('');
   }
 
   function addAccount() {
-    const accountErrors = validateAccount(accountDraft);
+    const accountErrors = validateBankAccount(accountDraft);
     setErrors(accountErrors);
     const firstInvalidField = Object.keys(accountErrors)[0];
     if (firstInvalidField) {
@@ -459,21 +386,28 @@ export default function BankMaster() {
   }
 
   function validateCurrentStep() {
-    if (activeStep === 2 && (editingAccountIndex !== null || Object.values(accountDraft).some((value) => String(value).trim()))) {
-      setErrors({ accountDraft: 'Add or update this account, or cancel the edit before continuing.' });
-      return false;
+    if (activeStep === 2) {
+      const navigation = validateAccountDetailsNavigation({ form, accountDraft, accountEntryOpen, editingAccountIndex });
+      if (!navigation.valid) {
+        if (navigation.editIndex !== null) {
+          editAccount(navigation.editIndex, accountErrorsForDraft(navigation.errors, navigation.editIndex));
+          if (navigation.focusField) {
+            window.setTimeout(() => document.getElementById(`bank-master-${navigation.focusField}`)?.focus(), 0);
+          }
+          return false;
+        }
+        setErrors(navigation.errors);
+        if (navigation.focusField) {
+          document.getElementById(`bank-master-${navigation.focusField}`)?.focus();
+        }
+        return false;
+      }
+      return true;
     }
-    const nextErrors = validateStep(activeStep, form);
+    const nextErrors = validateBankMasterStep(activeStep, form);
     setErrors(nextErrors);
     const firstInvalidField = Object.keys(nextErrors)[0];
     if (firstInvalidField) {
-      const invalidAccount = firstInvalidField.match(/^account-(\d+)-(.+)$/);
-      if (invalidAccount) {
-        const index = Number(invalidAccount[1]);
-        editAccount(index, accountErrorsForDraft(nextErrors, index));
-        window.setTimeout(() => document.getElementById(`bank-master-account-draft-${invalidAccount[2]}`)?.focus(), 0);
-        return false;
-      }
       const input = document.getElementById(`bank-master-${firstInvalidField}`);
       input?.focus();
       return false;
@@ -507,13 +441,20 @@ export default function BankMaster() {
 
   async function submitForm(event) {
     event.preventDefault();
-    const allErrors = steps.reduce((collected, _step, index) => ({ ...collected, ...validateStep(index, form) }), {});
+    const hasActiveAccountDraft = accountEntryOpen
+      || editingAccountIndex !== null
+      || Object.values(accountDraft).some((value) => String(value ?? '').trim());
+    const allErrors = steps.reduce((collected, _step, index) => ({ ...collected, ...validateBankMasterStep(index, form) }), {});
+    if (hasActiveAccountDraft) {
+      const draftNavigation = validateAccountDetailsNavigation({ form, accountDraft, accountEntryOpen, editingAccountIndex });
+      Object.assign(allErrors, draftNavigation.errors);
+    }
     setErrors(allErrors);
     const firstInvalidField = Object.keys(allErrors)[0];
     if (firstInvalidField) {
       const addressFields = ['addressType', 'pincode', 'address', 'addressLine2', 'landmark', 'city', 'state', 'contactNumber', 'emailId'];
-      const limitFields = ['singlePartyLimit', 'groupExposureLimit', 'sanctionMargin', 'penaltyCharge', 'penaltyRate'];
-      const stepIndex = firstInvalidField.startsWith('account-')
+      const limitFields = ['approvalAuthority', 'singlePartyLimit', 'groupExposureLimit', 'sanctionMargin', 'penaltyCharge', 'penaltyRate'];
+      const stepIndex = firstInvalidField.startsWith('account-') || firstInvalidField === 'accountDraft'
         ? 2
         : firstInvalidField === 'accounts'
           ? 2
@@ -610,13 +551,16 @@ export default function BankMaster() {
                           value={form[field]}
                           maxLength={maxLength}
                           required={['bankCode', 'bankName', 'bankType', 'branchCount'].includes(field)}
-                          type={field === 'branchCount' ? 'number' : 'text'}
-                          min={field === 'branchCount' ? '1' : undefined}
-                          max={field === 'branchCount' ? '100000' : undefined}
-                          step={field === 'branchCount' ? '1' : undefined}
+                          type="text"
                           inputMode={field === 'branchCount' ? 'numeric' : undefined}
                           error={errors[field]}
-                          onChange={(event) => updateField(field, field === 'bankName' ? event.target.value.toUpperCase() : event.target.value)}
+                          onKeyDown={field === 'branchCount' ? (event) => {
+                            if (['e', 'E', '+', '-', '.'].includes(event.key)) {
+                              event.preventDefault();
+                              setErrors((current) => ({ ...current, branchCount: 'Enter positive whole numbers only (no negatives, decimals, or special characters).' }));
+                            }
+                          } : undefined}
+                          onChange={(event) => updateField(field, event.target.value)}
                         />
                       ))}
                     </div>
@@ -680,7 +624,7 @@ export default function BankMaster() {
                         maxLength={6}
                         inputMode="numeric"
                         error={errors.pincode}
-                        onChange={(event) => updateField('pincode', event.target.value.replace(/\D/g, ''))}
+                        onChange={(event) => updateField('pincode', event.target.value)}
                       />
                       <TextField
                         label="Contact"
@@ -690,7 +634,7 @@ export default function BankMaster() {
                         type="tel"
                         inputMode="numeric"
                         error={errors.contactNumber}
-                        onChange={(event) => updateField('contactNumber', event.target.value.replace(/\D/g, ''))}
+                        onChange={(event) => updateField('contactNumber', event.target.value)}
                       />
                       <TextField
                         label="Email ID"
@@ -740,7 +684,7 @@ export default function BankMaster() {
                             />
                             {[
                               ['bankName', 'Bank Name', 120],
-                              ['accountNumber', 'Account Number', 34],
+                              ['accountNumber', 'Account Number', getAccountNumberRule(accountDraft.bankName, accountDraft.accountType).max],
                               ['micrCode', 'MICR Code', 9],
                               ['ifscCode', 'IFSC Code', 11]
                             ].map(([field, label, maxLength]) => {
@@ -754,14 +698,20 @@ export default function BankMaster() {
                                   maxLength={maxLength}
                                   required
                                   inputMode={field === 'micrCode' || field === 'accountNumber' ? 'numeric' : undefined}
-                                  autoCapitalize={field === 'ifscCode' || field === 'micrCode' ? 'characters' : undefined}
+                                  autoCapitalize={field === 'ifscCode' ? 'characters' : undefined}
                                   error={errors[errorKey]}
-                                  onChange={(event) => updateAccountDraft(
-                                    field,
-                                    ['bankName', 'ifscCode', 'micrCode'].includes(field)
-                                      ? event.target.value.toUpperCase()
-                                      : event.target.value
-                                  )}
+                                  onKeyDown={(field === 'accountNumber' || field === 'micrCode') ? (event) => {
+                                    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !/\d/.test(event.key)) {
+                                      event.preventDefault();
+                                      setErrors((current) => ({
+                                        ...current,
+                                        [errorKey]: field === 'accountNumber'
+                                          ? 'Account number must contain numeric digits only.'
+                                          : 'MICR code must contain numeric digits only.'
+                                      }));
+                                    }
+                                  } : undefined}
+                                  onChange={(event) => updateAccountDraft(field, event.target.value)}
                                 />
                               );
                             })}
@@ -820,11 +770,11 @@ export default function BankMaster() {
                         error={errors.approvalAuthority}
                         onChange={(event) => updateField('approvalAuthority', event.target.value)}
                       />
-                      <TextField label="Single Party Limit" field="singlePartyLimit" value={form.singlePartyLimit} onChange={(event) => updateField('singlePartyLimit', event.target.value)} error={errors.singlePartyLimit} type="number" min="0" step="0.01" inputMode="decimal" />
-                      <TextField label="Group Exposure Limit" field="groupExposureLimit" value={form.groupExposureLimit} onChange={(event) => updateField('groupExposureLimit', event.target.value)} error={errors.groupExposureLimit} type="number" min="0" step="0.01" inputMode="decimal" />
-                      <TextField label="Sanction Margin %" field="sanctionMargin" value={form.sanctionMargin} onChange={(event) => updateField('sanctionMargin', event.target.value)} error={errors.sanctionMargin} type="number" min="0" max="100" step="0.01" inputMode="decimal" />
-                      <TextField label="Penalty Charge" field="penaltyCharge" value={form.penaltyCharge} onChange={(event) => updateField('penaltyCharge', event.target.value)} error={errors.penaltyCharge} type="number" min="0" step="0.01" inputMode="decimal" />
-                      <TextField label="Penalty Rate %" field="penaltyRate" value={form.penaltyRate} onChange={(event) => updateField('penaltyRate', event.target.value)} error={errors.penaltyRate} type="number" min="0" max="100" step="0.01" inputMode="decimal" />
+                      <TextField label="Single Party Limit" field="singlePartyLimit" value={form.singlePartyLimit} onKeyDown={(event) => ['e', 'E', '+', '-'].includes(event.key) && event.preventDefault()} onChange={(event) => updateField('singlePartyLimit', event.target.value)} error={errors.singlePartyLimit} type="number" min="0" step="0.01" inputMode="decimal" />
+                      <TextField label="Group Exposure Limit" field="groupExposureLimit" value={form.groupExposureLimit} onKeyDown={(event) => ['e', 'E', '+', '-'].includes(event.key) && event.preventDefault()} onChange={(event) => updateField('groupExposureLimit', event.target.value)} error={errors.groupExposureLimit} type="number" min="0" step="0.01" inputMode="decimal" />
+                      <TextField label="Sanction Margin %" field="sanctionMargin" value={form.sanctionMargin} onKeyDown={(event) => ['e', 'E', '+', '-'].includes(event.key) && event.preventDefault()} onChange={(event) => updateField('sanctionMargin', event.target.value)} error={errors.sanctionMargin} type="number" min="0" max="100" step="0.01" inputMode="decimal" />
+                      <TextField label="Penalty Charge" field="penaltyCharge" value={form.penaltyCharge} onKeyDown={(event) => ['e', 'E', '+', '-'].includes(event.key) && event.preventDefault()} onChange={(event) => updateField('penaltyCharge', event.target.value)} error={errors.penaltyCharge} type="number" min="0" step="0.01" inputMode="decimal" />
+                      <TextField label="Penalty Rate %" field="penaltyRate" value={form.penaltyRate} onKeyDown={(event) => ['e', 'E', '+', '-'].includes(event.key) && event.preventDefault()} onChange={(event) => updateField('penaltyRate', event.target.value)} error={errors.penaltyRate} type="number" min="0" max="100" step="0.01" inputMode="decimal" />
                     </div>
                   )}
 

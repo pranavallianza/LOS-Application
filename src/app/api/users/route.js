@@ -1,8 +1,8 @@
 import path from 'node:path';
 import nextEnv from '@next/env';
 
-function getUsersApiUrl(request, create = false) {
-  nextEnv.loadEnvConfig(path.join(process.cwd(), 'src'), undefined, undefined, true);
+function getUsersApiUrl(request) {
+  nextEnv.loadEnvConfig(process.cwd(), undefined, undefined, true);
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
 
   if (!apiBaseUrl) {
@@ -11,10 +11,7 @@ function getUsersApiUrl(request, create = false) {
 
   const baseUrl = apiBaseUrl.replace(/\/+$/, '');
   const query = new URL(request.url).search;
-  if (create) return `${baseUrl}/api/users${query}`;
-
-  const versionedBaseUrl = /\/api\/v\d+$/i.test(baseUrl) ? baseUrl : `${baseUrl}/api/v1`;
-  return `${versionedBaseUrl}/administration/users${query}`;
+  return `${baseUrl}/api/users${query}`;
 }
 
 async function proxyUsersRequest(request, method) {

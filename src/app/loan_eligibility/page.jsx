@@ -36,6 +36,7 @@ import {
 import { confirmAction } from '../../lib/confirm';
 
 const MAX_FINANCIAL_ROWS = 10;
+const LOAN_AMOUNT_STEP = 1000;
 const LEADS_PER_PAGE = 10;
 const LOAN_PRODUCTS = [
   'Personal loan',
@@ -50,7 +51,7 @@ export function isSecuredProduct(productName) {
   return /home|vehicle|gold|secured/i.test(productName);
 }
 
-const makeRow = (id, type = 'Income') => ({
+const makeRow = (id, type = '') => ({
   id,
   type,
   source: '',
@@ -67,7 +68,7 @@ const initialForm = () => ({
   tenureMonths: '',
   cibilScore: '',
   existingMonthlyDebt: '0',
-  rows: [makeRow(1, 'Income')]
+  rows: [makeRow(1)]
 });
 
 const numberValue = value => {
@@ -202,38 +203,126 @@ function calculateAssessment(form) {
     cibilScore,
     cibilStatus: cibilScore === null
       ? 'Enter details'
+      : cibilScore === 0
+      ? 'Refer for review'
       : cibilScore >= POLICY.cibilFloor ? 'Within limit' : 'Outside limit'
   };
 }
 
-function validateAssessmentForm(form) {
+const REQUIRED_FIELDS = [
+  ['leadId', 'Lead ID', 'Lead ID is required.'],
+  ['applicantName', 'Applicant name', 'The selected lead has no applicant name. Add it in Lead Management.'],
+  ['productName', 'Loan product', 'Loan product name could not be resolved from the selected lead.'],
+  ['requestedAmount', 'Loan amount', 'Loan amount is required.'],
+  ['annualInterestRate', 'Interest rate', 'Interest rate is required.'],
+  ['tenureMonths', 'Tenure', 'Tenure is required.'],
+  ['cibilScore', 'CIBIL score', 'CIBIL score is required.']
+];
+
+const isBlank = value => !String(value ?? '').trim();
+const isRowComplete = row => !isBlank(row.type) && !isBlank(row.source) && !isBlank(row.amount);
+
+/** Labels of the required details that are still empty; the check can start once there are none. */
+function missingDetails(form, hasLead) {
+  // The name and product come with the lead, so without one only the lead is asked for.
+  const leadFields = ['leadId', 'applicantName', 'productName'];
+  const missing = REQUIRED_FIELDS
+    .filter(([field]) => isBlank(form[field]) && (hasLead || !leadFields.includes(field)))
+    .map(([, label]) => label);
+  if (!hasLead) missing.unshift('Lead ID (choose a verified lead from the search)');
+  if (!form.rows.length || !form.rows.every(isRowComplete)) missing.push('Income and expenses');
+  return missing;
+}
+
+/** Problems with the values entered so far, by field. Empty fields are left to the required checks. */
+function findValueErrors(form) {
   const errors = {};
-  const requiredFields = [
-    ['leadId', 'Lead ID is required.'],
-    ['applicantName', 'Applicant name is required.'],
-    ['productName', 'Loan product name could not be resolved from the selected lead.'],
-    ['requestedAmount', 'Loan amount is required.'],
-    ['annualInterestRate', 'Interest rate is required.'],
-    ['tenureMonths', 'Tenure is required.'],
-    ['cibilScore', 'CIBIL score is required.']
-  ];
+  const check = (field, isValid, message) => {
+    if (isBlank(form[field])) return;
+    const value = Number(form[field]);
+    if (!Number.isFinite(value) || !isValid(value)) errors[field] = message(value);
+  };
 
-  requiredFields.forEach(([field, message]) => {
-    if (!String(form[field] ?? '').trim()) errors[field] = message;
-  });
-
-  const rows = Array.isArray(form.rows) ? form.rows : [];
-  if (!rows.some(row => row.type === 'Income')) {
-    errors.income = 'Add at least one income entry.';
-  }
-  rows.forEach(row => {
-    if (!String(row.type ?? '').trim()) errors[`row-${row.id}-type`] = 'Entry type is required.';
-    if (!String(row.source ?? '').trim()) errors[`row-${row.id}-source`] = 'Source is required.';
-    if (!String(row.amount ?? '').trim()) errors[`row-${row.id}-amount`] = 'Amount is required.';
+  check(
+    'requestedAmount',
+    value => value >= LOAN_AMOUNT_STEP && value % LOAN_AMOUNT_STEP === 0,
+    value => value < LOAN_AMOUNT_STEP
+      ? 'Loan amount must be at least ₹1,000.'
+      : 'Loan amount must be in multiples of ₹1,000.'
+  );
+  check('annualInterestRate', value => value >= 0 && value <= 100, () => 'Interest rate must be between 0 and 100.');
+  check(
+    'tenureMonths',
+    value => Number.isInteger(value) && value >= 1 && value <= 480,
+    () => 'Tenure must be a whole number from 1 to 480 months.'
+  );
+  check('securityValue', value => value >= 0, () => 'Security value cannot be negative.');
+  check('existingMonthlyDebt', value => value >= 0, () => 'Existing monthly debt cannot be negative.');
+  check(
+    'cibilScore',
+    value => value === 0 || (Number.isInteger(value) && value >= 300 && value <= 900),
+    () => 'CIBIL score must be between 300 and 900, or 0 if there is no credit history.'
+  );
+  form.rows.forEach(row => {
+    if (!isBlank(row.amount) && !(Number(row.amount) >= 0)) {
+      errors[`row-${row.id}-amount`] = 'Amount cannot be negative.';
+    }
   });
 
   return errors;
 }
+
+function validateAssessmentForm(form) {
+  const errors = findValueErrors(form);
+
+  REQUIRED_FIELDS.forEach(([field, , message]) => {
+    if (isBlank(form[field])) errors[field] = message;
+  });
+
+  const rows = Array.isArray(form.rows) ? form.rows : [];
+  rows.forEach(row => {
+    if (isBlank(row.type)) errors[`row-${row.id}-type`] = 'Select a type.';
+    if (isBlank(row.source)) errors[`row-${row.id}-source`] = 'Source is required.';
+    if (isBlank(row.amount)) errors[`row-${row.id}-amount`] = 'Amount is required.';
+  });
+
+  if (!rows.some(row => row.type === 'Income')) {
+    errors.income = 'Add at least one income entry.';
+  } else if (rows.every(row => isRowComplete(row) && !errors[`row-${row.id}-amount`])) {
+    const totalOf = type => rows.reduce(
+      (total, row) => total + (row.type === type ? Number(row.amount) : 0),
+      0
+    );
+    if (totalOf('Income') <= 0) {
+      errors.income = 'Total income must be more than zero.';
+    } else if (totalOf('Expense') >= totalOf('Income')) {
+      errors.rows = 'Total expenses must be less than total income.';
+    }
+  }
+
+  return errors;
+}
+
+/** The service names table rows by position (rows[0].amount); the page names them by row id. */
+function toPageErrors(validationErrors, rows) {
+  return Object.fromEntries(Object.entries(validationErrors).map(([field, message]) => {
+    const match = /^rows\[(\d+)\]\.(type|source|amount)$/.exec(field);
+    const row = match ? rows[Number(match[1])] : null;
+    return [
+      row ? `row-${row.id}-${match[2]}` : field,
+      typeof message === 'string' ? message : JSON.stringify(message)
+    ];
+  }));
+}
+
+const FIELDS_WITH_INLINE_ERRORS = new Set([
+  ...REQUIRED_FIELDS.map(([field]) => field),
+  'securityValue',
+  'existingMonthlyDebt',
+  'income',
+  'rows'
+]);
+const hasInlineError = field => FIELDS_WITH_INLINE_ERRORS.has(field) || /^row-\d+-(type|source|amount)$/.test(field);
 
 function combineAssessment(backendAssessment, localAssessment, form) {
   const eligibleAmount = Number.isFinite(backendAssessment.eligibleAmount)
@@ -959,6 +1048,13 @@ export default function LoanEligibilityPage() {
     setErrors(current => current.productName ? { ...current, productName: '' } : current);
   }, [activeSelectedLead, loanProductNamesLoaded, loanProducts, loanProductsLoaded]);
   const securedProduct = isSecuredProduct(form.productName);
+  // The amount can be changed here, so say what the lead asked for when it is no longer the same.
+  const leadAmount = activeSelectedLead
+    ? numberValue(String(leadValue(activeSelectedLead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount')).replace(/,/g, ''))
+    : null;
+  const leadAmountNote = leadAmount !== null && leadAmount !== numberValue(form.requestedAmount)
+    ? `Lead asked for ₹${leadAmount.toLocaleString('en-IN')}. `
+    : '';
   // The lead's Loan Product Type code is the loan product code in Product Management, so the
   // rate is looked up only while the product shown is still the lead's own.
   const rateProductCode = activeSelectedLead && form.productName && form.productName === getLeadProduct(activeSelectedLead, loanProducts)
@@ -967,7 +1063,8 @@ export default function LoanEligibilityPage() {
   const applicableRate = useApplicableInterestRate({
     productCode: rateProductCode,
     amount: form.requestedAmount,
-    tenureMonths: form.tenureMonths
+    tenureMonths: form.tenureMonths,
+    lookupKey: activeSelectedLead ? getLeadId(activeSelectedLead) : ''
   });
   const rateFromMaster = applicableRate.status === 'found';
 
@@ -1057,6 +1154,10 @@ export default function LoanEligibilityPage() {
       return;
     }
 
+    // Nothing entered for a previously selected lead may be used for another one.
+    const isAnotherLead = Boolean(selectedLead) && getLeadId(selectedLead) !== leadId;
+    const startFrom = current => (isAnotherLead ? initialForm() : current);
+
     setLeadVerificationWarning(null);
     setVerifiedLeadId(leadId);
     setSelectedLead(lead);
@@ -1064,7 +1165,8 @@ export default function LoanEligibilityPage() {
     const productName = getLeadProduct(lead, loanProducts);
     const nextValues = {
       leadId,
-      ...(applicantName ? { applicantName } : {}),
+      // Always the selected lead's own name: the field is read-only on this page.
+      applicantName,
       ...(productName ? { productName } : {})
     };
     const leadLoanAmount = leadValue(lead, 'loanAmount', 'loan_amount', 'requestedAmount', 'requested_amount', 'amount');
@@ -1117,36 +1219,36 @@ export default function LoanEligibilityPage() {
       if (value !== '') nextValues[field] = String(value).replace(/,/g, '').trim();
     });
 
-    setForm(current => {
-      let rows = current.rows;
+    setForm(previous => {
+      const current = startFrom(previous);
+      // The lead's income is filled in again below.
+      let rows = current.rows.filter(row => !row.fromLead);
+      if (!rows.length) rows = [makeRow(1)];
+      // An edited row is still the lead's income, even with another source name (isLeadIncome).
       if (importedIncome && !rows.some(row =>
         row.type === 'Income' &&
-        row.source.trim().toLowerCase() === importedIncome.source.toLowerCase()
+        (row.isLeadIncome || row.source.trim().toLowerCase() === importedIncome.source.toLowerCase())
       )) {
         const emptyIncomeRow = rows.find(row =>
-          row.type === 'Income' && !row.source.trim() && !row.amount.trim()
+          row.type !== 'Expense' && !row.source.trim() && !row.amount.trim()
         );
         if (emptyIncomeRow) {
           rows = rows.map(row => row.id === emptyIncomeRow.id
-            ? { ...row, ...importedIncome }
+            ? { ...row, type: 'Income', ...importedIncome, fromLead: true, isLeadIncome: true }
             : row);
         } else if (rows.length < MAX_FINANCIAL_ROWS) {
           rows = [...rows, {
-            ...makeRow(Math.max(0, ...rows.map(row => row.id)) + 1),
-            ...importedIncome
+            ...makeRow(Math.max(0, ...rows.map(row => row.id)) + 1, 'Income'),
+            ...importedIncome,
+            fromLead: true,
+            isLeadIncome: true
           }];
         }
       }
       return { ...current, ...nextValues, rows };
     });
-    setErrors(current => Object.fromEntries(
-      Object.entries(current).map(([field, message]) => [
-        field,
-        Object.prototype.hasOwnProperty.call(nextValues, field) || /^row-\d+-(source|amount|type)$/.test(field) || field === 'income'
-          ? ''
-          : message
-      ])
-    ));
+    // Show at once if a value taken from the lead is not allowed here.
+    setErrors(findValueErrors({ ...startFrom(form), ...nextValues }));
     setAssessment(null);
     setLocalEstimate(null);
     setLeadStatusMessage('');
@@ -1156,17 +1258,19 @@ export default function LoanEligibilityPage() {
   }
 
   function update(field, value) {
+    // Changing the ID of a selected lead starts over, as its values belong to that lead only.
+    const leavesLead = field === 'leadId' && Boolean(selectedLead);
     if (field === 'leadId') {
       setVerifiedLeadId('');
       setSelectedLead(null);
     }
     setForm(current => ({
-      ...current,
+      ...(leavesLead ? initialForm() : current),
       [field]: value,
-      ...(field === 'leadId' ? { productName: '' } : {})
+      ...(field === 'leadId' ? { productName: '', applicantName: '' } : {})
     }));
     setErrors(current => ({
-      ...current,
+      ...(leavesLead ? {} : current),
       [field]: '',
       ...(field === 'productName' ? { securityValue: '' } : {})
     }));
@@ -1177,10 +1281,16 @@ export default function LoanEligibilityPage() {
     setApiValidationErrors([]);
   }
 
+  /** Checks one value when the user leaves it, so half-typed numbers are not flagged. */
+  function checkValue(errorKey) {
+    const message = findValueErrors(form)[errorKey];
+    if (message) setErrors(current => ({ ...current, [errorKey]: message }));
+  }
+
   function updateRow(id, field, value) {
     setForm(current => ({
       ...current,
-      rows: current.rows.map(row => row.id === id ? { ...row, [field]: value } : row)
+      rows: current.rows.map(row => row.id === id ? { ...row, [field]: value, fromLead: false } : row)
     }));
     setErrors(current => {
       const sourceErrors = field === 'source' || field === 'type'
@@ -1192,6 +1302,7 @@ export default function LoanEligibilityPage() {
         [`row-${id}-source`]: '',
         [`row-${id}-amount`]: '',
         [`row-${id}-type`]: '',
+        rows: '',
         income: ''
       };
     });
@@ -1259,8 +1370,8 @@ export default function LoanEligibilityPage() {
     ) {
       setLeadVerificationWarning({
         leadId: form.leadId.trim(),
-        status: '',
-        selectionRequired: true
+        status: activeSelectedLead ? getLeadStatus(activeSelectedLead, leadStatusOptions) : '',
+        selectionRequired: !activeSelectedLead
       });
       return;
     }
@@ -1347,16 +1458,17 @@ export default function LoanEligibilityPage() {
         setLeadStatusMessage('Eligibility is pending or requires review; the lead status was not changed.');
       }
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : 'Unable to assess eligibility.';
-      setFormError(
-        `No backend eligibility decision was returned. ${errorMessage} The case remains pending; displayed figures are frontend estimates only.`
-      );
-      const validationErrors = error?.validationErrors || {};
+      const errorMessage = error instanceof Error ? error.message : 'Please try again.';
+      const validationErrors = toPageErrors(error?.validationErrors || {}, form.rows);
+      const wasRejected = Object.keys(validationErrors).length > 0;
+      setFormError(wasRejected ? errorMessage : `Eligibility could not be checked. ${errorMessage}`);
       setErrors(validationErrors);
-      setApiValidationErrors(Object.entries(validationErrors).map(([field, message]) => ({
-        field,
-        message: typeof message === 'string' ? message : JSON.stringify(message)
-      })));
+      setApiValidationErrors(
+        Object.entries(validationErrors)
+          .filter(([field]) => !hasInlineError(field))
+          .map(([field, message]) => ({ field, message }))
+      );
+      if (wasRejected) setLocalEstimate(null);
       setAssessment(null);
     } finally {
       setSaving(false);
@@ -1454,9 +1566,10 @@ export default function LoanEligibilityPage() {
 
   const totals = form.rows.reduce((result, row) => {
     const amount = numberValue(row.amount) || 0;
-    result[row.type] += amount;
+    if (row.type) result[row.type] += amount;
     return result;
   }, { Income: 0, Expense: 0 });
+  const missing = missingDetails(form, Boolean(activeSelectedLead));
   const displayedLeads = normalizedLeadSearch
     ? leads
     : leads.filter(lead => isVerifiedLead(lead, leadStatusOptions));
@@ -1524,10 +1637,11 @@ export default function LoanEligibilityPage() {
                     <Field
                       label="Name of the applicant *"
                       value={form.applicantName}
-                      onChange={value => update('applicantName', value)}
                       error={errors.applicantName}
                       required
-                      autoComplete="name"
+                      readOnly
+                      placeholder={activeSelectedLead ? 'Name unavailable' : 'Select a verified lead'}
+                      helpText="Taken from the selected lead."
                     />
                   </div>
                 </section>
@@ -1565,14 +1679,17 @@ export default function LoanEligibilityPage() {
                       label="Loan Amount (₹) *"
                       value={form.requestedAmount}
                       onChange={value => update('requestedAmount', value)}
+                      onBlur={() => checkValue('requestedAmount')}
                       error={errors.requestedAmount}
                       inputMode="decimal"
                       required
+                      helpText={`${leadAmountNote}Minimum ₹1,000, in multiples of ₹1,000.`}
                     />
                     <Field
                       label="Interest Rate (%) *"
                       value={form.annualInterestRate}
                       onChange={value => update('annualInterestRate', value)}
+                      onBlur={() => checkValue('annualInterestRate')}
                       error={errors.annualInterestRate}
                       inputMode="decimal"
                       required
@@ -1583,6 +1700,7 @@ export default function LoanEligibilityPage() {
                       label="Tenure (months) *"
                       value={form.tenureMonths}
                       onChange={value => update('tenureMonths', value)}
+                      onBlur={() => checkValue('tenureMonths')}
                       error={errors.tenureMonths}
                       inputMode="numeric"
                       required
@@ -1591,6 +1709,7 @@ export default function LoanEligibilityPage() {
                       label="Security Value (₹)"
                       value={form.securityValue}
                       onChange={value => update('securityValue', value)}
+                      onBlur={() => checkValue('securityValue')}
                       error={errors.securityValue}
                       inputMode="decimal"
                       helpText="Enter the offered security value to calculate LTV."
@@ -1599,6 +1718,7 @@ export default function LoanEligibilityPage() {
                       label="Existing Monthly Debt (₹)"
                       value={form.existingMonthlyDebt}
                       onChange={value => update('existingMonthlyDebt', value)}
+                      onBlur={() => checkValue('existingMonthlyDebt')}
                       error={errors.existingMonthlyDebt}
                       inputMode="decimal"
                       helpText="Current monthly EMIs on other loans."
@@ -1622,7 +1742,7 @@ export default function LoanEligibilityPage() {
                     </button>
                   </div>
                   <p className="table-help">
-                    Add up to {MAX_FINANCIAL_ROWS} income or expense entries. Complete the required source and amount fields.
+                    For each entry, select the type, then enter its source and monthly amount. At least one income entry is required.
                     <span className="row-count">
                       {form.rows.length >= MAX_FINANCIAL_ROWS
                         ? `Maximum ${MAX_FINANCIAL_ROWS} reached`
@@ -1633,10 +1753,10 @@ export default function LoanEligibilityPage() {
                     <table className="eligibility-table income-table">
                       <thead>
                         <tr>
-                          <th>Type</th>
-                          <th>Income / Expense Source</th>
-                          <th>Income Amount (₹)</th>
-                          <th>Expense Amount (₹)</th>
+                          <th>Type *</th>
+                          <th>Income / Expense Source *</th>
+                          <th>Income Amount (₹) *</th>
+                          <th>Expense Amount (₹) *</th>
                           <th aria-label="Actions" />
                         </tr>
                       </thead>
@@ -1650,19 +1770,26 @@ export default function LoanEligibilityPage() {
                                 onChange={event => updateRow(row.id, 'type', event.target.value)}
                                 required
                                 aria-invalid={Boolean(errors[`row-${row.id}-type`])}
+                                aria-describedby={errors[`row-${row.id}-type`] ? `row-${row.id}-type-error` : undefined}
                               >
-                                <option>Income</option>
-                                <option>Expense</option>
+                                <option value="" disabled>Select type</option>
+                                <option value="Income">Income</option>
+                                <option value="Expense">Expense</option>
                               </select>
+                              {errors[`row-${row.id}-type`] && (
+                                <small className="table-field-error" id={`row-${row.id}-type-error`}>
+                                  {errors[`row-${row.id}-type`]}
+                                </small>
+                              )}
                             </td>
                             <td>
                               <input
                                 id={`row-${row.id}-source`}
-                                aria-label={`${row.type} source for row ${row.id}`}
+                                aria-label={`${row.type || 'Income or expense'} source for row ${row.id}`}
                                 value={row.source}
                                 onChange={event => updateRow(row.id, 'source', event.target.value)}
                                 required
-                                placeholder={row.type === 'Income' ? 'e.g. Salary' : 'e.g. Rent'}
+                                placeholder={row.type === 'Income' ? 'e.g. Salary' : row.type === 'Expense' ? 'e.g. Rent' : 'e.g. Salary or Rent'}
                                 aria-invalid={Boolean(errors[`row-${row.id}-source`])}
                                 aria-describedby={errors[`row-${row.id}-source`] ? `row-${row.id}-source-error` : undefined}
                               />
@@ -1671,8 +1798,12 @@ export default function LoanEligibilityPage() {
                                   {errors[`row-${row.id}-source`]}
                                 </small>
                               )}
+                              {row.fromLead && <small className="row-origin">Filled in from the lead</small>}
                             </td>
-                            <td>
+                            {!row.type && (
+                              <td className="amount-hint" colSpan="2">Select a type to enter the amount</td>
+                            )}
+                            {row.type && <td>
                               {row.type === 'Income' && (
                                 <>
                                   <input
@@ -1680,9 +1811,11 @@ export default function LoanEligibilityPage() {
                                     aria-label={`Income amount for row ${row.id}`}
                                     value={row.amount}
                                     onChange={event => updateRow(row.id, 'amount', event.target.value)}
+                                    onBlur={() => checkValue(`row-${row.id}-amount`)}
                                     type="number"
                                     inputMode="decimal"
                                     step="any"
+                                    min="0"
                                     required
                                     aria-invalid={Boolean(errors[`row-${row.id}-amount`])}
                                     aria-describedby={errors[`row-${row.id}-amount`] ? `row-${row.id}-amount-error` : undefined}
@@ -1694,8 +1827,8 @@ export default function LoanEligibilityPage() {
                                   )}
                                 </>
                               )}
-                            </td>
-                            <td>
+                            </td>}
+                            {row.type && <td>
                               {row.type === 'Expense' && (
                                 <>
                                   <input
@@ -1703,9 +1836,11 @@ export default function LoanEligibilityPage() {
                                     aria-label={`Expense amount for row ${row.id}`}
                                     value={row.amount}
                                     onChange={event => updateRow(row.id, 'amount', event.target.value)}
+                                    onBlur={() => checkValue(`row-${row.id}-amount`)}
                                     type="number"
                                     inputMode="decimal"
                                     step="any"
+                                    min="0"
                                     required
                                     aria-invalid={Boolean(errors[`row-${row.id}-amount`])}
                                     aria-describedby={errors[`row-${row.id}-amount`] ? `row-${row.id}-amount-error` : undefined}
@@ -1717,7 +1852,7 @@ export default function LoanEligibilityPage() {
                                   )}
                                 </>
                               )}
-                            </td>
+                            </td>}
                             <td>
                               <button
                                 className="row-remove"
@@ -1739,7 +1874,8 @@ export default function LoanEligibilityPage() {
                       </tbody>
                     </table>
                   </div>
-                  {errors.income && <small className="field-error">{errors.income}</small>}
+                  {errors.income && <small className="field-error" role="alert">{errors.income}</small>}
+                  {errors.rows && <small className="field-error" role="alert">{errors.rows}</small>}
                 </section>
               </div>
 
@@ -1749,7 +1885,7 @@ export default function LoanEligibilityPage() {
                   <ResultField
                     icon={CircleCheck}
                     label={displayedCalculation?.eligibleAmountSource === 'frontend' || (!assessment && localEstimate)
-                      ? 'Frontend estimate'
+                      ? 'Estimated eligible amount'
                       : 'Indicative eligible amount'}
                     value={displayedCalculation
                       ? Number.isFinite(displayedCalculation.eligibleAmount) ? money(displayedCalculation.eligibleAmount) : 'Not provided'
@@ -1760,7 +1896,7 @@ export default function LoanEligibilityPage() {
                   <ResultField
                     icon={Tag}
                     label={displayedCalculation?.eligibleEmiSource === 'frontend' || (!assessment && localEstimate)
-                      ? 'Frontend EMI'
+                      ? 'Estimated EMI'
                       : 'EMI'}
                     value={displayedCalculation
                       ? Number.isFinite(displayedCalculation.eligibleEmi) ? money(displayedCalculation.eligibleEmi) : 'Not provided'
@@ -1773,18 +1909,18 @@ export default function LoanEligibilityPage() {
                       || assessment.eligibleEmiSource === 'frontend'
                       || assessment.foirSource === 'frontend'
                       || assessment.dtiSource === 'frontend'
-                      || assessment.ltvSource === 'frontend'
-                      ? 'Backend decision received; missing values are shown as frontend formula estimates.'
-                      : 'Assessment and validation response received from the backend.'
+                      || (assessment.ltvSource === 'frontend' && Number.isFinite(assessment.ltv))
+                      ? 'Decision received. Some of the figures below are estimates.'
+                      : 'Assessment complete.'
                     : localEstimate
                       ? saving
-                        ? 'Frontend estimate shown while the backend assessment runs.'
-                        : 'Backend assessment unavailable; values below are frontend estimates only.'
+                        ? 'Checking eligibility. The figures below are estimates until it finishes.'
+                        : 'The eligibility check did not finish. The figures below are estimates only.'
                       : 'Results are pending assessment.'}
                 </p>
                 {localEstimate && (
                   <p className="assessment-estimate-note">
-                    Frontend formula values are indicative only; backend decisions and current institutional policy remain authoritative.
+                    Estimates are for guidance only. The final decision follows the eligibility check and the bank&apos;s policy.
                   </p>
                 )}
 
@@ -1820,32 +1956,59 @@ export default function LoanEligibilityPage() {
                 </div>
                 <div className="cibil-score-entry">
                   <label className="eligibility-field" htmlFor="eligibility-cibil-score">
-                    <span>CIBIL score</span>
+                    <span>CIBIL score *</span>
                     <input
                       id="eligibility-cibil-score"
                       className="score-input"
                       aria-label="CIBIL score"
                       value={form.cibilScore}
                       onChange={event => update('cibilScore', event.target.value)}
+                      onBlur={() => checkValue('cibilScore')}
                       type="number"
                       inputMode="numeric"
                       step="any"
+                      min="0"
+                      max="900"
                       required
                       aria-invalid={Boolean(errors.cibilScore)}
-                      aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : undefined}
+                      aria-describedby={errors.cibilScore ? 'eligibility-cibil-score-error' : 'eligibility-cibil-score-help'}
                     />
                   </label>
                   <ShieldCheck className="cibil-score-icon" size={20} aria-hidden="true" />
                   {displayedCalculation ? <span className="cibil-score-status">{displayedCalculation.cibilStatus || '—'}</span> : null}
                 </div>
-                {errors.cibilScore && (
+                {errors.cibilScore ? (
                   <small className="field-error" id="eligibility-cibil-score-error">
                     {errors.cibilScore}
                   </small>
+                ) : (
+                  <small className="field-help" id="eligibility-cibil-score-help">
+                    300 to 900. Enter 0 if there is no credit history (goes to manual review).
+                  </small>
+                )}
+
+                {formError && <p className="form-error" role="alert">{formError}</p>}
+                {apiValidationErrors.length > 0 && (
+                  <ul className="form-error-list" role="alert">
+                    {apiValidationErrors.map(({ field, message }) => (
+                      <li key={`${field}-${message}`}>{message}</li>
+                    ))}
+                  </ul>
                 )}
 
                 <div className="eligibility-actions">
-                  <button className="primary-button" type="submit" disabled={saving} data-no-confirm="">
+                  {missing.length > 0 && (
+                    <p className="missing-details" id="eligibility-missing-details">
+                      To check eligibility, complete: {missing.join(', ')}.
+                    </p>
+                  )}
+                  <button
+                    className="primary-button"
+                    type="submit"
+                    disabled={saving || missing.length > 0}
+                    aria-describedby={missing.length > 0 ? 'eligibility-missing-details' : undefined}
+                    data-no-confirm=""
+                  >
                     {saving ? 'Checking eligibility…' : <><Search size={17} aria-hidden="true" /> Check eligibility <ArrowRight size={17} aria-hidden="true" /></>}
                   </button>
                   <button className="secondary-button" type="button" onClick={reset}>
@@ -1874,7 +2037,7 @@ export default function LoanEligibilityPage() {
                 )}
                 {assessment.validationMessages.length > 0 && (
                   <div>
-                    <strong>Backend validation</strong>
+                    <strong>Points to check</strong>
                     <ul>{assessment.validationMessages.map((message, index) => <li key={`${index}-${message}`}>{message}</li>)}</ul>
                   </div>
                 )}
@@ -1909,15 +2072,6 @@ export default function LoanEligibilityPage() {
                 totals={totals}
                 statusOptions={leadStatusOptions}
               />
-            )}
-
-            {formError && <p className="form-error" role="alert">{formError}</p>}
-            {apiValidationErrors.length > 0 && (
-              <ul className="form-error-list" role="alert">
-                {apiValidationErrors.map(({ field, message }) => (
-                  <li key={`${field}-${message}`}>{field !== 'general' ? `${field}: ` : ''}{message}</li>
-                ))}
-              </ul>
             )}
 
           </fieldset>
@@ -2085,14 +2239,23 @@ export default function LoanEligibilityPage() {
                               </span>
                             </td>
                             <td data-label="Action">
-                              <button
-                                className="lead-picker-select"
-                                type="button"
-                                onClick={() => selectLead(lead)}
-                                disabled={!leadId}
-                              >
-                                Select
-                              </button>
+                              {isVerified ? (
+                                <button
+                                  className="lead-picker-select"
+                                  type="button"
+                                  onClick={() => selectLead(lead)}
+                                  disabled={!leadId}
+                                >
+                                  Select
+                                </button>
+                              ) : (
+                                <span
+                                  className="lead-picker-unavailable"
+                                  title="Only leads with the Verified status can be checked for loan eligibility."
+                                >
+                                  Not available
+                                </span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -2130,60 +2293,61 @@ export default function LoanEligibilityPage() {
                   </button>
                 </nav>
               )}
-              {leadVerificationWarning && (
-                <div
-                  className="lead-verification-overlay"
-                  role="presentation"
-                  onMouseDown={event => {
-                    if (event.target === event.currentTarget) setLeadVerificationWarning(null);
+            </section>
+          </div>
+        )}
+
+        {leadVerificationWarning && (
+          <div
+            className="lead-verification-overlay"
+            role="presentation"
+            onMouseDown={event => {
+              if (event.target === event.currentTarget) setLeadVerificationWarning(null);
+            }}
+          >
+            <section
+              className="lead-verification-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="lead-verification-title"
+              aria-describedby="lead-verification-description"
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  event.stopPropagation();
+                  setLeadVerificationWarning(null);
+                }
+              }}
+            >
+              <div className="lead-verification-icon" aria-hidden="true">
+                <AlertTriangle size={21} />
+              </div>
+              <h2 id="lead-verification-title">Lead verification required</h2>
+              <p id="lead-verification-description">
+                {leadVerificationWarning.selectionRequired
+                  ? 'Select a verified lead from the search list before checking loan eligibility.'
+                  : `Lead ${leadVerificationWarning.leadId || ''} is currently ${leadVerificationWarning.status || 'not verified'}. Only leads with the Verified status can be checked for loan eligibility.`}
+              </p>
+              <div className="lead-verification-actions">
+                <button
+                  className="lead-verification-close"
+                  type="button"
+                  autoFocus
+                  onClick={() => (leadPickerOpen ? setLeadVerificationWarning(null) : openLeadPicker())}
+                >
+                  {leadPickerOpen ? 'Back to leads' : 'Select a lead'}
+                </button>
+                <button
+                  className="lead-verification-go"
+                  type="button"
+                  onClick={() => {
+                    setLeadVerificationWarning(null);
+                    setLeadPickerOpen(false);
+                    router.push('/lead_management');
                   }}
                 >
-                  <section
-                    className="lead-verification-dialog"
-                    role="alertdialog"
-                    aria-modal="true"
-                    aria-labelledby="lead-verification-title"
-                    aria-describedby="lead-verification-description"
-                    onKeyDown={event => {
-                      if (event.key === 'Escape') {
-                        event.stopPropagation();
-                        setLeadVerificationWarning(null);
-                      }
-                    }}
-                  >
-                    <div className="lead-verification-icon" aria-hidden="true">
-                      <AlertTriangle size={21} />
-                    </div>
-                    <h2 id="lead-verification-title">Lead verification required</h2>
-                    <p id="lead-verification-description">
-                      {leadVerificationWarning.selectionRequired
-                        ? 'Select a VERIFIED lead from the search list before checking loan eligibility.'
-                        : `Lead ${leadVerificationWarning.leadId || ''} is currently ${leadVerificationWarning.status || 'not verified'}. Verify this lead in Lead Management before checking loan eligibility.`}
-                    </p>
-                    <div className="lead-verification-actions">
-                      <button
-                        className="lead-verification-close"
-                        type="button"
-                        autoFocus
-                        onClick={() => setLeadVerificationWarning(null)}
-                      >
-                        Back to leads
-                      </button>
-                      <button
-                        className="lead-verification-go"
-                        type="button"
-                        onClick={() => {
-                          setLeadVerificationWarning(null);
-                          setLeadPickerOpen(false);
-                          router.push('/lead_management');
-                        }}
-                      >
-                        Go to Lead Management
-                      </button>
-                    </div>
-                  </section>
-                </div>
-              )}
+                  Go to Lead Management
+                </button>
+              </div>
             </section>
           </div>
         )}
@@ -2196,11 +2360,13 @@ function Field({
   label,
   value,
   onChange,
+  onBlur,
   error,
   inputMode,
   required = false,
   autoComplete = 'off',
   helpText,
+  placeholder,
   readOnly = false
 }) {
   const id = `eligibility-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -2215,7 +2381,9 @@ function Field({
       <input
         id={id}
         value={value}
-        onChange={event => onChange(event.target.value)}
+        onChange={event => onChange?.(event.target.value)}
+        onBlur={onBlur}
+        placeholder={placeholder}
         type={inputMode ? 'number' : 'text'}
         inputMode={inputMode || 'text'}
         step={inputMode ? 'any' : undefined}
@@ -2295,6 +2463,7 @@ const styles = `
 .lead-picker-select{min-height:30px;padding:0 11px;border:1px solid #456789;border-radius:5px;background:#456789;color:#fff;font-size:11px;font-weight:700;cursor:pointer}
 .lead-picker-select:hover{background:#345574}
 .lead-picker-select:disabled{opacity:.5;cursor:not-allowed}
+.lead-picker-unavailable{color:#64748b;font-size:11px;font-weight:600;white-space:nowrap}
 .lead-picker-empty{height:90px!important;text-align:center!important;color:#718284!important}
 .lead-picker-error{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 18px 10px;padding:9px 11px;border:1px solid #e7cccc;border-radius:5px;background:#fff7f7;color:#a43838;font-size:12px}
 .lead-picker-retry,.lead-picker-pagination button{min-height:30px;padding:0 10px;border:1px solid #cbd4df;border-radius:5px;background:#fff;color:#3d5067;font-size:11px;cursor:pointer}
@@ -2488,7 +2657,11 @@ const styles = `
 .panel-heading .section-title{margin:0}
 .add-row{min-height:34px;padding:4px 11px;border-color:#d8e1ff;border-radius:999px;background:#f0f3ff;color:#475caa;font-size:11px;font-weight:750}
 .add-row:hover{border-color:#b9c9f8;background:#e6ecff}
-.table-help{position:absolute!important;width:1px!important;height:1px!important;margin:-1px!important;padding:0!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.table-help{margin:4px 0 6px;color:#475569;font-size:12px}
+.row-count{color:#475569;font-size:12px}
+.row-origin{display:block;margin-top:2px;color:#2c6c56;font-size:11px;text-align:left}
+.eligibility-table td.amount-hint{color:#475569;font-size:12px}
+.missing-details{margin:0 0 4px;color:#475569;font-size:12px;line-height:1.4}
 .table-scroll{border-radius:10px}
 .income-table{min-width:0}
 .eligibility-table{font-size:11px}
@@ -2559,8 +2732,8 @@ const styles = `
 .eligibility-brand-icon{width:42px;height:42px;flex-basis:42px;border-radius:12px}
 .eligibility-brand-divider{height:32px;background:#d7deea}
 .eligibility-title{font-size:21px;font-weight:700;letter-spacing:-.02em;color:#22324a}
-.eligibility-heading-copy p{font-size:11px;font-weight:400;color:#64748b}
-.eligibility-status{padding:7px 11px;font-size:10px;font-weight:650}
+.eligibility-heading-copy p{font-size:12px;font-weight:400;color:#475569}
+.eligibility-status{padding:7px 11px;font-size:12px;font-weight:650}
 .eligibility-layout{gap:10px}
 .eligibility-main{gap:10px}
 .form-panel,.assessment-panel{padding:11px;border-color:#e8edf3;border-radius:11px;background:#fff;box-shadow:0 2px 8px rgba(31,49,71,.035)}
@@ -2569,14 +2742,18 @@ const styles = `
 .applicant-title,.loan-title,.income-title{background:#f2f6fb!important}
 .applicant-title .section-title-icon,.loan-title .section-title-icon,.income-title .section-title-icon{background:#e8eff8;color:#60758f}
 .eligibility-fields{gap:10px 12px}
-.eligibility-field{gap:4px;color:#526174;font-size:10px;font-weight:550;line-height:1.3}
+.eligibility-field{gap:4px;color:#334155;font-size:12px;font-weight:550;line-height:1.3}
+.field-help{color:#475569;font-size:11px}
+.field-error,.table-field-error{font-size:11px}
 .eligibility-field input,.eligibility-field select,.result-field input{height:34px;padding:0 9px;border-color:#dce4ec;border-radius:6px;background:#fff;color:#26364b;font-size:12px}
 .eligibility-field input[readonly]{background:#f8fafc;color:#344256}
 .panel-heading{margin-bottom:2px}
 .add-row{min-height:30px}
 .eligibility-table th,.eligibility-table td{height:36px;padding:3px 5px}
-.income-table td input,.income-table td select{height:31px;border-color:#dce4ec;border-radius:6px;background:#fff;font-size:10px}
-.income-table .total-row td{height:32px;background:#f2f6fb;color:#40536d;font-size:11px}
+.income-table td input,.income-table td select{height:31px;border-color:#dce4ec;border-radius:6px;background:#fff;font-size:12px}
+.income-table td select{padding-right:26px;appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23334155' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center}
+.income-table .total-row td{height:32px;background:#f2f6fb;color:#334155;font-size:12px}
+.eligibility-table thead th{color:#334155;font-size:12px;text-transform:none;letter-spacing:normal}
 .assessment-panel{border-color:#e8edf3;background:#fff}
 .eligibility-results{gap:7px;margin-bottom:7px}
 .result-field{padding:8px 5px;border-color:#edf1f5;border-radius:9px;background:#f8fafc}
@@ -2584,21 +2761,24 @@ const styles = `
 .eligibility-results .result-field:first-child .result-field-icon{width:32px;height:32px;padding:7px;background:#e8f4ef;color:#43836a}
 .eligibility-results .result-field:first-child span{font-size:11px}
 .eligibility-results .result-field:first-child output{font-size:24px}
-.assessment-state,.assessment-estimate-note{font-size:9px}
+.assessment-state,.assessment-estimate-note{color:#475569;font-size:12px}
+.result-field:not(:first-child) span{color:#475569;font-size:11px}
 .ratio-table th,.ratio-table td{height:36px}
-.ratio-table th[scope=row]{font-size:11px}
-.ratio-value,.ratio-status{min-height:24px;padding:0 9px;font-size:9px}
+.ratio-table th[scope=row]{font-size:12px;text-transform:none;letter-spacing:normal}
+.ratio-description{margin-top:2px;color:#475569;font-size:11px;line-height:1.35}
+.ratio-value,.ratio-status{min-height:24px;padding:0 9px;font-size:11px}
 .cibil-score-entry{gap:6px;margin-top:6px}
 .cibil-score-entry .eligibility-field input{height:34px}
 .cibil-score-icon{width:34px;height:34px;padding:7px}
-.cibil-score-status{padding-bottom:10px;font-size:9px}
+.cibil-score-status{padding-bottom:10px;color:#334155;font-size:11px}
 .eligibility-actions{padding-top:8px}
 .primary-button{min-height:42px;border-radius:9px;font-size:12px}
-.secondary-button{min-height:30px;font-size:11px}
+.primary-button:disabled{opacity:.55;cursor:not-allowed}
+.secondary-button{min-height:30px;font-size:12px}
 @media(max-width:1100px){.eligibility-layout{grid-template-columns:minmax(0,2fr) minmax(310px,1fr)}}
 @media(max-width:920px){.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{position:static;height:auto}.eligibility-page{max-width:none}}
-@media(max-width:760px){.los-page-wrap:has(> .eligibility-page){padding:10px 10px 14px}.eligibility-page{min-height:0;padding:10px}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{height:auto}.eligibility-brand{gap:9px}.eligibility-brand-icon{width:38px;height:38px;flex-basis:38px}.eligibility-title{font-size:19px}.eligibility-status{max-width:44%;padding:6px 9px;font-size:9px}.form-panel,.assessment-panel{padding:10px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.income-table{min-width:620px}.table-scroll{overflow-x:auto}}
-@media(max-width:480px){.eligibility-heading{align-items:flex-start;flex-wrap:wrap}.eligibility-status{max-width:none}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.eligibility-results{grid-template-columns:repeat(3,minmax(0,1fr))}.assessment-panel{padding:10px}.ratio-description{font-size:8px}}
+@media(max-width:760px){.los-page-wrap:has(> .eligibility-page){padding:10px 10px 14px}.eligibility-page{min-height:0;padding:10px}.eligibility-layout{grid-template-columns:minmax(0,1fr)}.assessment-panel{height:auto}.eligibility-brand{gap:9px}.eligibility-brand-icon{width:38px;height:38px;flex-basis:38px}.eligibility-title{font-size:19px}.eligibility-status{max-width:44%;padding:6px 9px;font-size:11px}.form-panel,.assessment-panel{padding:10px}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.income-table{min-width:620px}.table-scroll{overflow-x:auto}}
+@media(max-width:480px){.eligibility-heading{align-items:flex-start;flex-wrap:wrap}.eligibility-status{max-width:none}.eligibility-fields,.applicant-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.eligibility-results{grid-template-columns:repeat(3,minmax(0,1fr))}.assessment-panel{padding:10px}}
 @media(max-width:360px){.eligibility-fields,.applicant-fields{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:560px){.customer-email-action{align-items:stretch;flex-direction:column}.customer-email-preview-button{align-self:flex-start}.customer-email-overlay{padding:10px}.customer-email-dialog{max-height:92dvh}.customer-email-header,.customer-email-fields{padding-right:14px;padding-left:14px}.customer-email-integration-note,.customer-email-send-notice{margin-right:14px;margin-left:14px}.customer-email-footer{padding-right:14px;padding-left:14px}}
 .los-page-wrap:has(> .eligibility-page){width:100%;max-width:none;overflow-x:hidden}

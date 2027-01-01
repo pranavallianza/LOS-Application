@@ -32,11 +32,11 @@ function getResponseError(payload, fallback) {
   return error;
 }
 
-function addRequestContext(error, endpoint, status) {
+/** Keeps the endpoint and status for developers, out of the message the user reads. */
+function logRequestFailure(error, endpoint, status) {
   const statusText = Number.isInteger(status) ? ` (HTTP ${status})` : '';
-  const requestError = new Error(`${endpoint}${statusText}: ${error.message}`);
-  requestError.validationErrors = error.validationErrors || {};
-  return requestError;
+  console.warn(`${endpoint}${statusText}: ${error.message}`);
+  return error;
 }
 
 function getAssessmentRequestError(error, fallback) {
@@ -155,7 +155,7 @@ export async function assessLoanEligibility(assessment) {
       headers: authHeaders()
     });
   } catch (error) {
-    throw addRequestContext(
+    throw logRequestFailure(
       getAssessmentRequestError(error, 'Unable to assess loan eligibility.'),
       submitEndpoint,
       error?.response?.status
@@ -164,7 +164,7 @@ export async function assessLoanEligibility(assessment) {
 
   const postResult = postResponse.data;
   if (postResult?.success === false) {
-    throw addRequestContext(
+    throw logRequestFailure(
       getResponseError(postResult, 'Unable to assess loan eligibility.'),
       submitEndpoint,
       postResponse.status
@@ -188,7 +188,7 @@ export async function assessLoanEligibility(assessment) {
       { headers: authHeaders() }
     );
   } catch (error) {
-    throw addRequestContext(
+    throw logRequestFailure(
       getAssessmentRequestError(error, 'Unable to retrieve the assessment result.'),
       'GET /api/loan-eligibility/{assessmentId}',
       error?.response?.status
@@ -196,7 +196,7 @@ export async function assessLoanEligibility(assessment) {
   }
 
   if (getResponse.data?.success === false) {
-    throw addRequestContext(
+    throw logRequestFailure(
       getResponseError(
         getResponse.data,
         'Unable to retrieve the assessment result.'

@@ -10,8 +10,9 @@ const IDLE = { status: 'idle' };
  * Returns { status: 'idle' | 'loading' | 'found' | 'none', rate, penalRate, adhocRate,
  * effectiveDate, tierSrNo, message }. 'none' means no approved rate sheet covers the loan
  * (or the lookup failed); message says why, and the rate is then entered by hand.
+ * A change of lookupKey (such as the lead ID) repeats the lookup even if the loan is the same.
  */
-export function useApplicableInterestRate({ productCode, amount, tenureMonths, enabled = true }) {
+export function useApplicableInterestRate({ productCode, amount, tenureMonths, enabled = true, lookupKey = '' }) {
   const [result, setResult] = useState(IDLE);
   const code = String(productCode ?? '').trim();
   const amountValue = Number(String(amount ?? '').replace(/,/g, ''));
@@ -51,7 +52,7 @@ export function useApplicableInterestRate({ productCode, amount, tenureMonths, e
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [ready, code, amountValue, months]);
+  }, [ready, code, amountValue, months, lookupKey]);
 
   return result;
 }
