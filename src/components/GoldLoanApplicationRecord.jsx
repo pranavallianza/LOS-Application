@@ -7,15 +7,47 @@ import AppShell from './AppShell';
 import Card from './Card';
 import PageHeader from './PageHeader';
 import {
+  GoldLoanApplicationView,
   LoanApplicationFormPage,
+  getStatusLabel,
   isGoldLoanApplication,
   normalizeGoldLoanApplication,
 } from './GoldLoanApplication';
-import GoldLoanApplicationView from './GoldLoanApplicationView';
 import {
   getGoldLoanApplication,
   updateGoldLoanApplication,
 } from '../services/gold_loan_application';
+
+function getApplicationRecord(result) {
+  const responseData = result?.data ?? result;
+  return responseData?.goldLoanApplication
+    ?? responseData?.goldApplication
+    ?? responseData?.application
+    ?? responseData;
+}
+
+function normalizeRequestedApplication(result, requestedId) {
+  const record = getApplicationRecord(result);
+  const recordId = record?.id ?? record?.applicationId ?? record?.goldApplicationId;
+  const loanType = record?.product ?? record?.loanType;
+
+  if (
+    recordId === undefined
+    || recordId === null
+    || String(recordId).trim() !== String(requestedId ?? '').trim()
+  ) {
+    throw new Error('The returned application ID does not match the requested ID.');
+  }
+  if (!String(loanType ?? '').trim()) {
+    throw new Error('The returned application has no loan type.');
+  }
+
+  const normalized = normalizeGoldLoanApplication(result);
+  if (!isGoldLoanApplication(normalized)) {
+    throw new Error('The returned record is not a Gold Loan application.');
+  }
+  return normalized;
+}
 
 export default function GoldLoanApplicationRecord({ id, mode }) {
   const router = useRouter();
@@ -31,35 +63,10 @@ export default function GoldLoanApplicationRecord({ id, mode }) {
     setLoadError('');
 
     getGoldLoanApplication(id, controller.signal)
-      .then((result) => {
-        const responseData = result?.data ?? result;
-        const record = responseData?.goldLoanApplication
-          ?? responseData?.goldApplication
-          ?? responseData?.application
-          ?? responseData;
-        if (
-          !record
-          || (
-            !record.goldLoanForm
-            && record.id === undefined
-            && record.applicationId === undefined
-            && record.goldApplicationId === undefined
-          )
-        ) {
-          throw new Error('The gold loan application service returned an unsupported application record.');
-        }
-
-        const normalized = normalizeGoldLoanApplication(result, id);
-        if (!isGoldLoanApplication(normalized)) throw new Error('The returned record is not a Gold Loan application.');
-        setApplication(normalized);
-      })
+      .then((result) => setApplication(normalizeRequestedApplication(result, id)))
       .catch((error) => {
-        if (error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return;
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : 'The Gold Loan application could not be loaded.',
-        );
+        if (controller.signal.aborted || error?.name === 'AbortError' || error?.code === 'ERR_CANCELED') return;
+        setLoadError('Unable to load this Gold Loan application. Please try again.');
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoaded(true);
@@ -72,16 +79,25 @@ export default function GoldLoanApplicationRecord({ id, mode }) {
 
   const saveApplication = async (updatedApplication) => {
     const result = await updateGoldLoanApplication(id, updatedApplication);
-    const responseData = result?.data ?? result;
-    const responseRecord = responseData?.goldLoanApplication
-      ?? responseData?.goldApplication
-      ?? responseData?.application
-      ?? responseData;
-    const savedApplication = responseRecord?.goldLoanForm
-      ? normalizeGoldLoanApplication(responseRecord, id)
-      : updatedApplication;
+    if (result?.success === false || result?.data?.success === false) {
+      throw new Error('The Gold Loan application update was unsuccessful.');
+    }
 
-    setApplication((current) => ({ ...current, ...savedApplication }));
+    const refreshedResult = await getGoldLoanApplication(id);
+    const refreshedResponseData = refreshedResult?.data ?? refreshedResult;
+    const refreshedRecord = getApplicationRecord(refreshedResult);
+    const savedForm = refreshedRecord?.goldLoanForm ?? refreshedResponseData?.goldLoanForm;
+    if (!savedForm || typeof savedForm !== 'object' || Array.isArray(savedForm)) {
+      throw new Error('The saved application response did not include saved form values.');
+    }
+    const savedApplication = normalizeRequestedApplication(refreshedResult, id);
+
+    setApplication((current) => (
+      String(current?.id ?? '').trim() === String(savedApplication.id ?? '').trim()
+        ? savedApplication
+        : current
+    ));
+    return savedApplication;
   };
 
   if (!loaded) {
@@ -122,7 +138,10 @@ export default function GoldLoanApplicationRecord({ id, mode }) {
     );
   }
 
-  if (mode === 'view') {
+  if (
+    mode !== 'edit'
+    || ['Approved', 'Disbursed', 'Rejected'].includes(getStatusLabel(application.status))
+  ) {
     return (
       <GoldLoanApplicationView
         key={id}

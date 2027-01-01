@@ -125,19 +125,30 @@ export async function getLookupTypes(signal) {
     throw new Error("The lookup service returned an unsupported lookup list.");
   }
 
-  return result.data.map((lookup) => ({
-    id: lookup.id ?? lookup.code,
-    code: String(lookup.code ?? ""),
-    name: String(lookup.name ?? ""),
-    description: String(lookup.description ?? ""),
-    status: toDisplayStatus(lookup.status, lookup.isActive),
-    isFixed: Boolean(lookup.isFixed ?? lookup.is_fixed),
-    subLookups: Array.isArray(lookup.subLookups ?? lookup.sub_lookups)
-      ? (lookup.subLookups ?? lookup.sub_lookups).map((option, index) =>
-        normalizeSubLookup(option, index, lookup.code ?? ""),
-      )
-      : [],
-  }));
+  return result.data.map((lookup) => {
+    const code = lookup.code ?? lookup.lookupCode ?? lookup.lookup_code ?? "";
+    const id = lookup.id ?? lookup.lookupId ?? lookup.lookup_id ?? code;
+    return {
+      id,
+      code: String(code),
+      name: String(
+        lookup.name ?? lookup.lookupName ?? lookup.lookup_name ?? "",
+      ),
+      description: String(
+        lookup.description ??
+          lookup.lookupDescription ??
+          lookup.lookup_description ??
+          "",
+      ),
+      status: toDisplayStatus(lookup.status, lookup.isActive ?? lookup.is_active),
+      isFixed: Boolean(lookup.isFixed ?? lookup.is_fixed),
+      subLookups: Array.isArray(lookup.subLookups ?? lookup.sub_lookups)
+        ? (lookup.subLookups ?? lookup.sub_lookups).map((option, index) =>
+            normalizeSubLookup(option, index, code),
+          )
+        : [],
+    };
+  });
 }
 
 export async function getLookupOptions(lookupTypeCode, signal) {

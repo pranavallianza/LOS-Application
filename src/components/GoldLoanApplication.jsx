@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from '../lib/navigation';
-import { Banknote, BarChart3, CheckCircle2, FilePlus2, ArrowLeft, ArrowRight, Check, ClipboardList, Landmark, Plus, ShieldCheck, Trash2, Eye, Pencil, UserRound, UsersRound, WalletCards, X } from 'lucide-react';
+import { Banknote, BarChart3, CheckCircle2, FilePlus2, ArrowLeft, ArrowRight, Check, ClipboardList, Landmark, Paperclip, Plus, ShieldCheck, Trash2, Eye, Pencil, UserRound, UsersRound, WalletCards, X } from 'lucide-react';
 import AppShell from './AppShell';
 import Card from './Card';
 import PageHeader from './PageHeader';
 import LeadDatePicker from './LeadDatePicker';
 import { getLoanProducts } from '../services/loanProducts';
-import { getLookupTypes } from '../services/lookups';
+import { getLookupOptions, getLookupTypes } from '../services/lookups';
 import { getBankBranches } from '../services/bank_branch';
+import { getUserProfile } from '../services/user_profile';
 import { confirmAction } from '../lib/confirm';
 
 const currencyFormatter = new Intl.NumberFormat('en-IN', {
@@ -18,13 +19,44 @@ const currencyFormatter = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 });
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-function withCurrentLookupValue(options, currentValue) {
-  const value = String(currentValue ?? '');
-  return value && !options.some((option) => option.value === value)
-    ? [{ value, label: value }, ...options]
-    : options;
-}
+const getLoginBranchValues = (profile) => {
+  const user = profile?.user ?? profile?.profile ?? profile;
+  const loginBranch = user?.login_branch ?? user?.loginBranch;
+  const branch = user?.branch;
+  return [
+    typeof loginBranch === 'string' || typeof loginBranch === 'number' ? loginBranch : '',
+    loginBranch?.branchCode,
+    loginBranch?.branch_code,
+    loginBranch?.code,
+    loginBranch?.id,
+    loginBranch?.branchName,
+    loginBranch?.branch_name,
+    loginBranch?.name,
+    user?.login_branch_id,
+    user?.loginBranchId,
+    user?.login_branch_code,
+    user?.loginBranchCode,
+    user?.login_branch_name,
+    user?.loginBranchName,
+    typeof branch === 'string' || typeof branch === 'number' ? branch : '',
+    branch?.branchCode,
+    branch?.branch_code,
+    branch?.code,
+    branch?.id,
+    branch?.branchName,
+    branch?.branch_name,
+    branch?.name,
+    user?.branch_id,
+    user?.branchId,
+    user?.branch_code,
+    user?.branchCode,
+    user?.branch_name,
+    user?.branchName,
+  ].filter((value) => (
+    (typeof value === 'string' || typeof value === 'number')
+    && String(value).trim()
+  )).map((value) => String(value).trim());
+};
 
 export const GOLD_LOAN_STORAGE_KEY = 'los.goldLoanApplications';
 
@@ -40,31 +72,64 @@ function calculateDaysPastDue(lastTransactionDate, todayDate) {
   return Math.max(0, Math.floor((todayTime - lastTransactionTime) / 86400000));
 }
 
+function normalizeYesNoValue(value) {
+  const normalized = String(value ?? '').trim().toUpperCase();
+  if (normalized === 'Y' || normalized === 'YES') return 'Yes';
+  if (normalized === 'N' || normalized === 'NO') return 'No';
+  return value;
+}
+
 const GOLD_FORM_LOOKUPS = {
-  title: { label: 'Title', aliases: ['title', 'salutation'], optional: true },
-  modeOfOperation: { label: 'Mode of Operation', aliases: ['modeofoperation'], optional: true },
-  relation: { label: 'Nominee Relation', aliases: ['relation', 'relationship'], optional: true },
-  freezeType: { label: 'Freeze Type', aliases: ['freezetype'], optional: true },
-  statementFrequency: { label: 'Statement Frequency', aliases: ['statementfrequency'], optional: true },
-  baseCurrency: { label: 'Base Currency', aliases: ['basecurrency', 'currency'], optional: true },
-  assetClassification: { label: 'Asset Classification', aliases: ['assetclassification'], optional: true },
-  instalmentCycle: { label: 'Instalment Cycle', aliases: ['instalmentcycle', 'installmentcycle'], optional: true },
-  termCode: { label: 'Term Code', aliases: ['termcode'], optional: true },
-  borrowerCategory: { label: 'Borrower Category', aliases: ['borrowercategory'], optional: true },
-  weakerCategory: { label: 'Weaker Category', aliases: ['weakercategory'], optional: true },
-  priorityCategory: { label: 'Priority Category', aliases: ['prioritycategory'], optional: true },
-  prioritySubCategory: { label: 'Priority Sub-Category', aliases: ['prioritysubcategory'], optional: true },
-  typeOfAdvance: { label: 'Type of Advance', aliases: ['typeofadvance'], optional: true },
-  natureOfAdvance: { label: 'Nature of Advance', aliases: ['natureofadvance'], optional: true },
-  industryType: { label: 'Industry Type', aliases: ['industrytype'], optional: true },
-  industrySubType: { label: 'Industry Sub-Type', aliases: ['industrysubtype'], optional: true },
-  npaFrequency: { label: 'NPA Frequency', aliases: ['npafrequency'], optional: true },
-  purity: { label: 'Assessed Purity Carat', aliases: ['assessedpuritycarat', 'puritycarat', 'purity'], optional: true },
-  disbursementMode: { label: 'Mode of Disbursement', aliases: ['modeofdisbursement', 'disbursementmode', 'paymentmode'], optional: true },
+  title: { label: 'Title', aliases: ['title', 'nametitle', 'salutation'] },
+  modeOfOperation: { label: 'Mode of Operation', aliases: ['modeofoperation'] },
+  relation: { label: 'Nominee Relation', aliases: ['relation', 'relationship', 'partyrelation'] },
+  nameType: { label: 'Related-party name type', aliases: ['relatedpartytype', 'partytype', 'nametype'], optional: true },
+  freezeType: { label: 'Freeze Type', aliases: ['freezetype'] },
+  yesNo: { label: 'Yes/No', aliases: ['yesno', 'yesorno'] },
+  customerType: { label: 'Customer Type', aliases: ['customertype'] },
+  accountType: { label: 'Account Type', aliases: ['accounttype', 'typeofaccount', 'bankaccounttype'], useCodeValue: true },
+  accountStatus: { label: 'Account Status', aliases: ['accountstatus', 'bankaccountstatus'], useCodeValue: true },
+  customerSourced: { label: 'Customer Source', aliases: ['customersourced', 'customersource', 'sourcedby'] },
+  repaymentType: { label: 'Repayment Type', aliases: ['repaymenttype', 'repaymentmethod'] },
+  statementFrequency: { label: 'Statement Frequency', aliases: ['statementfrequency'] },
+  baseCurrency: { label: 'Base CCY', aliases: ['basecurrency', 'currency', 'currencycode'], useCodeValue: true },
+  assetClassification: { label: 'Asset Classification', aliases: ['assetclassification', 'assetclass'] },
+  instalmentCycle: { label: 'Instalment Cycle', aliases: ['instalmentcycle', 'installmentcycle', 'instalmentfrequency', 'installmentfrequency'] },
+  termCode: { label: 'Term Code', aliases: ['termcode', 'loantermcode'], useCodeValue: true },
+  borrowerCategory: { label: 'Borrower Category', aliases: ['borrowercategory', 'borrowercat'] },
+  weakerCategory: { label: 'Weaker Category', aliases: ['weakercategory', 'weakersectioncategory'] },
+  priorityCategory: { label: 'Priority Category', aliases: ['prioritycategory', 'prioritysectorcategory'] },
+  prioritySubCategory: { label: 'Priority Sub-Category', aliases: ['prioritysubcategory', 'prioritysectorsubcategory'] },
+  typeOfAdvance: { label: 'Type of Advance', aliases: ['typeofadvance', 'advancetype'] },
+  natureOfAdvance: { label: 'Nature of Advance', aliases: ['natureofadvance', 'advancenature'] },
+  industryType: { label: 'Industry Type', aliases: ['industrytype', 'industry'] },
+  industrySubType: { label: 'Industry Sub-Type', aliases: ['industrysubtype', 'industrysubtypecode', 'subindustrytype'] },
+  npaFrequency: { label: 'NPA Frequency', aliases: ['npafrequency'] },
+  purity: { label: 'Assessed Purity Carat', aliases: ['assessedpuritycarat', 'puritycarat', 'purity'] },
+  disbursementMode: { label: 'Mode of Disbursement', aliases: ['modeofdisbursement', 'disbursementmode', 'paymentmode'] },
 };
 
 function hasLookupValue(lookupOptions, field, value) {
-  return lookupOptions[field]?.some((option) => option.value === value) ?? false;
+  const text = String(value ?? '');
+  return lookupOptions[field]?.some((option) => (
+    [option.value, option.code, option.name, option.label, option.id].some((candidate) => (
+      candidate !== undefined && String(candidate) === text
+    ))
+  )) ?? false;
+}
+
+function freezeTypeRequiresReason(value, lookupOptions) {
+  const text = String(value ?? '').trim();
+  if (!text) return false;
+  const option = lookupOptions.freezeType?.find((candidate) => (
+    [candidate.value, candidate.code, candidate.name].some((valueCandidate) => (
+      valueCandidate !== undefined && String(valueCandidate) === text
+    ))
+  ));
+  const normalized = `${text} ${option?.name ?? ''} ${option?.label ?? ''} ${option?.code ?? ''}`
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+  return normalized.includes('freeze') && !normalized.includes('nofreeze');
 }
 
 function calculateTotalInterestRate(interestRate, offsetRate) {
@@ -132,12 +197,42 @@ function createNominee(id) {
 }
 
 function getLimitTotal(inventoryItems) {
-  const total = inventoryItems.reduce((sum, item) => {
+  const limits = inventoryItems.map((item) => {
     const text = String(item.limit ?? '').trim();
     const value = Number(text);
-    return text && Number.isFinite(value) && value > 0 ? sum + value : sum;
-  }, 0);
-  return total > 0 ? String(Math.round(total * 100) / 100) : '';
+    return text && Number.isFinite(value) && value >= 0 ? value : null;
+  }).filter((value) => value !== null);
+  if (!limits.length) return '';
+  const total = limits.reduce((sum, value) => sum + value, 0);
+  return (Math.round((total + Number.EPSILON) * 100) / 100).toFixed(2);
+}
+
+function calculateInventoryItemValues(item, marginPercent) {
+  const netWeight = Number(item.netWeight);
+  const rate = Number(item.rate);
+  if (
+    !String(item.netWeight ?? '').trim()
+    || !String(item.rate ?? '').trim()
+    || !Number.isFinite(netWeight)
+    || !Number.isFinite(rate)
+    || netWeight <= 0
+    || rate <= 0
+  ) {
+    return { ...item, amount: '', limit: '' };
+  }
+
+  const amount = Math.round((netWeight * rate + Number.EPSILON) * 100) / 100;
+  const marginText = String(marginPercent ?? '').trim();
+  const margin = Number(marginText);
+  const limit = marginText && Number.isFinite(margin) && margin >= 0 && margin <= 100
+    ? Math.round((amount * (1 - margin / 100) + Number.EPSILON) * 100) / 100
+    : null;
+
+  return {
+    ...item,
+    amount: amount.toFixed(2),
+    limit: limit === null ? '' : limit.toFixed(2),
+  };
 }
 
 export function isGoldLoanApplication(application) {
@@ -324,7 +419,36 @@ export function createApplicationForm(application) {
   if (!isValidDate(mergedForm.sanctionedDate) || mergedForm.sanctionedDate < mergedForm.effectiveDate) {
     mergedForm.sanctionedDate = mergedForm.effectiveDate;
   }
-  mergedForm.repaymentType = getGoldLoanRepaymentType(mergedForm);
+  for (const field of [
+    'collectCharges',
+    'allowSweep',
+    'hniIndicator',
+    'emiFixed',
+    'emi',
+    'bulletPayment',
+    'moratorium',
+    'rescheduled',
+  ]) {
+    mergedForm[field] = normalizeYesNoValue(mergedForm[field]);
+  }
+  mergedForm.charges = {
+    ...mergedForm.charges,
+    valuationFeesYn: normalizeYesNoValue(mergedForm.charges.valuationFeesYn),
+    documentationFeesYn: normalizeYesNoValue(mergedForm.charges.documentationFeesYn),
+    foreclosureChargesYn: normalizeYesNoValue(mergedForm.charges.foreclosureChargesYn),
+    processingFeesYn: normalizeYesNoValue(mergedForm.charges.processingFeesYn),
+    stampingFeesYn: normalizeYesNoValue(mergedForm.charges.stampingFeesYn),
+  };
+  mergedForm.basicDetails = {
+    ...mergedForm.basicDetails,
+    weakerSection: normalizeYesNoValue(mergedForm.basicDetails.weakerSection),
+    womenCategory: normalizeYesNoValue(mergedForm.basicDetails.womenCategory),
+    prioritySector: normalizeYesNoValue(mergedForm.basicDetails.prioritySector),
+    secured: normalizeYesNoValue(mergedForm.basicDetails.secured),
+  };
+  if (!String(mergedForm.repaymentType ?? '').trim()) {
+    mergedForm.repaymentType = getGoldLoanRepaymentType(mergedForm);
+  }
   if (!isValidDate(mergedForm.expiryDate)) {
     mergedForm.expiryDate = calculateGoldLoanExpiryDate(mergedForm);
   }
@@ -485,14 +609,12 @@ const VALIDATION_STEP_BY_FORM_STEP = [0, null, 1, 2, 4, 3, 6];
 const borrowerNamePattern = /^[\p{L}\p{M}]+(?:[ '-][\p{L}\p{M}]+)*$/u;
 const nameInputPattern = /^[\p{L}\p{M} '-]*$/u;
 const codeInputPattern = /^[A-Za-z0-9_-]*$/;
+const panInputPrefixPattern = /^(?:[A-Z]{0,5}|[A-Z]{5}\d{0,4}|[A-Z]{5}\d{4}[A-Z]?)$/;
 const nameError = 'Use letters only. Spaces, apostrophes, and hyphens are allowed.';
 const MIN_TEXT_LENGTH = 3;
 const MAX_TEXT_LENGTH = 125;
 const MAX_NAME_LENGTH = 50;
 const MAX_DESCRIPTION_LENGTH = 50;
-const MIN_BANK_ACCOUNT_LENGTH = 9;
-const MAX_BANK_ACCOUNT_LENGTH = 18;
-
 const createInitialForm = () => ({
   loanAccountNumber: '',
   effectiveDate: getCurrentDateString(),
@@ -697,8 +819,8 @@ function validateName(key, value, label, errors, required = true, maxLength = MA
     if (required) errors[key] = `${label} is required.`;
     return;
   }
-  if (text.length < MIN_TEXT_LENGTH || text.length > maxLength) {
-    errors[key] = `${label} must be between ${MIN_TEXT_LENGTH} and ${maxLength} characters.`;
+  if (text.length > maxLength) {
+    errors[key] = `${label} must be ${maxLength} characters or fewer.`;
     return;
   }
   if (!borrowerNamePattern.test(text)) {
@@ -714,7 +836,11 @@ function validateDate(key, value, label, errors, required = false) {
   }
 }
 
-function validateNumber(key, value, label, errors, { required = false, positive = false } = {}) {
+function validateNumber(key, value, label, errors, {
+  required = false,
+  positive = false,
+  maxDecimalPlaces = 2,
+} = {}) {
   if (!String(value ?? '').trim()) {
     if (required) errors[key] = `${label} is required.`;
     return;
@@ -726,6 +852,11 @@ function validateNumber(key, value, label, errors, { required = false, positive 
     || number < 0
     || (positive && number === 0)) {
     errors[key] = `${label} must be a ${positive ? 'positive' : 'non-negative'} number.`;
+    return;
+  }
+  const decimalPart = text.split('.')[1] ?? '';
+  if (decimalPart.length > maxDecimalPlaces) {
+    errors[key] = `${label} can have at most ${maxDecimalPlaces} decimal places.`;
   }
 }
 
@@ -735,8 +866,8 @@ function validateCode(key, value, label, errors, required = false) {
     if (required) errors[key] = `${label} is required.`;
     return;
   }
-  if (text.length < MIN_TEXT_LENGTH || text.length > 30 || !/^[A-Za-z0-9_-]+$/.test(text)) {
-    errors[key] = `${label} must be 3–30 characters and contain only letters, numbers, hyphens, or underscores.`;
+  if (text.length > 30 || !/^[A-Za-z0-9_-]+$/.test(text)) {
+    errors[key] = `${label} must be 1–30 characters and contain only letters, numbers, hyphens, or underscores.`;
   }
 }
 
@@ -746,8 +877,8 @@ function validateIdentifier(key, value, label, errors, required = true) {
     if (required) errors[key] = `${label} is required.`;
     return;
   }
-  if (text.length < MIN_TEXT_LENGTH || text.length > MAX_TEXT_LENGTH) {
-    errors[key] = `${label} must be between ${MIN_TEXT_LENGTH} and ${MAX_TEXT_LENGTH} characters.`;
+  if (text.length > MAX_TEXT_LENGTH) {
+    errors[key] = `${label} must be ${MAX_TEXT_LENGTH} characters or fewer.`;
     return;
   }
   if (!/^[A-Za-z0-9_-]+$/.test(text)) {
@@ -782,9 +913,12 @@ function validateInventoryItem(item, index, lookupOptions) {
   const prefix = `security.inventoryItems.${index}.`;
   validateIdentifier(`${prefix}itemId`, item.itemId, 'Inventory item ID', errors);
   validateTextLength(`${prefix}ornamentDescription`, item.ornamentDescription, 'Ornament description', errors, true, MIN_TEXT_LENGTH, MAX_DESCRIPTION_LENGTH);
-  validateNumber(`${prefix}grossWeight`, item.grossWeight, 'Gross weight', errors, { required: true, positive: true });
-  validateNumber(`${prefix}netWeight`, item.netWeight, 'Net weight', errors, { required: true, positive: true });
+  validateNumber(`${prefix}grossWeight`, item.grossWeight, 'Gross weight', errors, { required: true, positive: true, maxDecimalPlaces: 3 });
+  validateNumber(`${prefix}netWeight`, item.netWeight, 'Net weight', errors, { required: true, positive: true, maxDecimalPlaces: 3 });
   validateDate(`${prefix}appraisalDate`, item.appraisalDate, 'Appraisal date', errors, true);
+  if (isValidDate(item.appraisalDate) && item.appraisalDate > getCurrentDateString()) {
+    errors[`${prefix}appraisalDate`] = 'Appraisal date cannot be in the future.';
+  }
   validateLookupField(`${prefix}purity`, item.purity, 'Purity', lookupOptions, 'purity', errors);
   validateNumber(`${prefix}rate`, item.rate, 'Rate', errors, { required: true, positive: true });
   validateNumber(`${prefix}amount`, item.amount, 'Amount', errors, { positive: true });
@@ -812,7 +946,7 @@ function validateSecurity(values, lookupOptions) {
   const key = (field) => `security.${field}`;
 
   validateCode(key('valuerCode'), security.valuerCode, 'Valuer code', errors, true);
-  validateTextLength(key('valuerDescription'), security.valuerDescription, 'Valuer description', errors);
+  validateName(key('valuerDescription'), security.valuerDescription, 'Valuer name', errors, true, MAX_NAME_LENGTH);
   validatePercentage(key('marginPercent'), security.marginPercent, 'Margin', errors, true);
   validateNumber(key('limitAvailable'), security.limitAvailable, 'Limit available for sanction', errors, { positive: true });
 
@@ -828,24 +962,31 @@ function validateSecurity(values, lookupOptions) {
   security.inventoryItems.forEach((item, index) => {
     Object.assign(errors, validateInventoryItem(item, index, lookupOptions));
   });
+  const seenItemIds = new Set();
+  security.inventoryItems.forEach((item, index) => {
+    const itemId = String(item.itemId ?? '').trim().toLowerCase();
+    if (!itemId) return;
+    const itemIdKey = `security.inventoryItems.${index}.itemId`;
+    if (seenItemIds.has(itemId)) {
+      errors[itemIdKey] = 'Inventory item ID must be unique.';
+    }
+    seenItemIds.add(itemId);
+  });
   return errors;
 }
 
-function validateYesNo(key, value, label, errors, required = true) {
-  const text = String(value ?? '').trim();
-  if (!text) {
-    if (required) errors[key] = `${label} is required.`;
-  } else if (!['Yes', 'No'].includes(text)) {
-    errors[key] = `Select Yes or No for ${label.toLowerCase()}.`;
-  }
+function validateYesNo(key, value, label, errors, lookupOptions, required = true) {
+  validateLookupField(key, value, label, lookupOptions, 'yesNo', errors, required);
 }
 
 function validateLookupField(key, value, label, lookupOptions, field, errors, required = true) {
   const text = String(value ?? '').trim();
   if (!text) {
     if (required) errors[key] = `${label} is required.`;
-  } else if (lookupOptions[field]?.length && !hasLookupValue(lookupOptions, field, text)) {
-    errors[key] = `Select a valid ${label.toLowerCase()}.`;
+  } else if (!lookupOptions[field]?.length) {
+    errors[key] = `${label} options are unavailable from the backend.`;
+  } else if (!hasLookupValue(lookupOptions, field, text)) {
+    errors[key] = `Select a valid ${label.toLowerCase()} from the backend options.`;
   }
 }
 
@@ -857,11 +998,11 @@ function validateNominees(values, lookupOptions) {
 
   if (!populated.length) {
     errors.nominees = 'Add at least one nominee.';
-    return errors;
   }
 
-  let totalShare = 0;
-  populated.forEach((nominee) => {
+  let totalShareHundredths = 0;
+  let allPopulatedSharesValid = populated.length > 0;
+  nominees.forEach((nominee) => {
     const prefix = `nominees.${nominee.id}.`;
     validateName(`${prefix}fullName`, nominee.fullName, 'Nominee name', errors, true, MAX_NAME_LENGTH);
     validateLookupField(`${prefix}relation`, nominee.relation, 'Nominee relation', lookupOptions, 'relation', errors);
@@ -881,36 +1022,28 @@ function validateNominees(values, lookupOptions) {
         errors[`${prefix}guardian`] = 'Guardian name is required for a minor nominee.';
       }
     }
-    validateTextLength(`${prefix}guardian`, nominee.guardian, 'Guardian name', errors, false, 1, MAX_NAME_LENGTH);
+    validateName(`${prefix}guardian`, nominee.guardian, 'Guardian name', errors, false, MAX_NAME_LENGTH);
     validateTextLength(`${prefix}place`, nominee.place, 'Place', errors, false, 1, MAX_TEXT_LENGTH);
     validateTextLength(`${prefix}documents`, nominee.documents, 'Documents', errors, false, 1, MAX_TEXT_LENGTH);
-    if (!/^[6-9]\d{9}$/.test(String(nominee.mobile ?? '').trim())) {
+    const mobile = String(nominee.mobile ?? '').trim();
+    if (!mobile) {
+      errors[`${prefix}mobile`] = 'Mobile number is required.';
+    } else if (!/^[6-9]\d{9}$/.test(mobile)) {
       errors[`${prefix}mobile`] = 'Enter a valid 10-digit Indian mobile number.';
     }
     validatePercentage(`${prefix}sharePct`, nominee.sharePct, 'Share', errors, true);
     if (String(nominee.sharePct ?? '').trim() && Number.isFinite(Number(nominee.sharePct))) {
-      totalShare += Number(nominee.sharePct);
+      totalShareHundredths += Math.round(Number(nominee.sharePct) * 100);
+    }
+    if (populated.includes(nominee) && errors[`${prefix}sharePct`]) {
+      allPopulatedSharesValid = false;
     }
   });
-  if (totalShare > 100) {
+  if (allPopulatedSharesValid && totalShareHundredths !== 10000) {
     const lastNominee = populated[populated.length - 1];
-    errors[`nominees.${lastNominee.id}.sharePct`] = 'Total nominee shares cannot exceed 100%.';
+    errors[`nominees.${lastNominee.id}.sharePct`] = 'Total nominee shares must equal 100%.';
   }
   return errors;
-}
-
-function getBankAccountNumberError(value) {
-  const accountNumber = String(value ?? '');
-  if (!accountNumber) return 'Account number is required.';
-  if (/\p{L}/u.test(accountNumber)) return 'Only numeric values are allowed.';
-  if (!/^\d+$/.test(accountNumber)) return 'Special characters are not allowed.';
-  if (accountNumber.length < MIN_BANK_ACCOUNT_LENGTH) {
-    return 'Account number must contain at least 9 digits.';
-  }
-  if (accountNumber.length > MAX_BANK_ACCOUNT_LENGTH) {
-    return 'Account number cannot exceed 18 digits.';
-  }
-  return '';
 }
 
 function validateStep(stepIndex, values, lookupOptions = {}) {
@@ -920,27 +1053,42 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
     validateIdentifier('loanAccountNumber', values.loanAccountNumber, 'Loan account number', errors, false);
     validateDate('effectiveDate', values.effectiveDate, 'Effective date', errors, true);
     validateIdentifier('customerId', values.customerId, 'Customer number', errors);
-    validateTextLength('branch', values.branch, 'Branch', errors, true, 1, 50);
+    validateLookupField('branch', values.branch, 'Branch', lookupOptions, 'branch', errors);
     validateLookupField('title', values.title, 'Title', lookupOptions, 'title', errors);
     validateName('firstName', values.firstName, 'First name', errors, true, MAX_NAME_LENGTH);
     validateName('middleName', values.middleName, 'Middle name', errors, false, MAX_NAME_LENGTH);
     validateName('lastName', values.lastName, 'Last name', errors, true, MAX_NAME_LENGTH);
-    if (values.loanAccountNumber) validateIdentifier('loanAccountNumber', values.loanAccountNumber, 'Account number', errors);
-    validateCode('productCode', values.productCode, 'Product code', errors, true);
-    validateTextLength('productName', values.productName, 'Product description', errors, true, MIN_TEXT_LENGTH, MAX_DESCRIPTION_LENGTH);
+    validateLookupField('customerType', values.customerType, 'Customer type', lookupOptions, 'customerType', errors, false);
+    validateLookupField('accountType', values.accountType, 'Account type', lookupOptions, 'accountType', errors, false);
+    validateLookupField('accountStatus', values.accountStatus, 'Account status', lookupOptions, 'accountStatus', errors, false);
+    if (String(values.loanAccountNumber ?? '').trim()) validateIdentifier('loanAccountNumber', values.loanAccountNumber, 'Account number', errors);
+    validateLookupField('productCode', values.productCode, 'Product code', lookupOptions, 'productCode', errors);
+    const apiProduct = lookupOptions.productCode?.find((option) => (
+      [option.value, option.code, option.id].some((candidate) => (
+        candidate !== undefined && String(candidate) === String(values.productCode ?? '')
+      ))
+    ));
+    if (apiProduct && String(apiProduct.name ?? '').trim() === String(values.productName ?? '').trim()) {
+      if (!String(values.productName ?? '').trim()) errors.productName = 'Product description is required.';
+    } else {
+      validateTextLength('productName', values.productName, 'Product description', errors, true, MIN_TEXT_LENGTH, MAX_DESCRIPTION_LENGTH);
+    }
     validateLookupField('modeOfOperation', values.modeOfOperation, 'Mode of operation', lookupOptions, 'modeOfOperation', errors);
     validateLookupField('aliasPrefix', values.aliasPrefix, 'Alias title', lookupOptions, 'title', errors, false);
-    validateTextLength('aliasName', values.aliasName, 'Alias name', errors, false, 1, MAX_NAME_LENGTH);
+    validateName('aliasName', values.aliasName, 'Alias name', errors, false, MAX_NAME_LENGTH);
     validateLookupField('freezeType', values.freezeType, 'Freeze type', lookupOptions, 'freezeType', errors, false);
-    validateTextLength('freezeReason', values.freezeReason, 'Freeze reason', errors, false, 1, MAX_TEXT_LENGTH);
-    if (values.freezeType && /freeze/i.test(values.freezeType) && !String(values.freezeReason ?? '').trim()) {
-      errors.freezeReason = 'Freeze reason is required when the account is frozen.';
+    if (freezeTypeRequiresReason(values.freezeType, lookupOptions)) {
+      validateTextLength('freezeReason', values.freezeReason, 'Freeze reason', errors, true, 1, MAX_TEXT_LENGTH);
+    } else if (String(values.freezeReason ?? '').trim()) {
+      validateTextLength('freezeReason', values.freezeReason, 'Freeze reason', errors, false, 1, MAX_TEXT_LENGTH);
     }
     const pan = String(values.panNumber ?? '').trim().toUpperCase();
-    if (pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) errors.panNumber = 'Enter a valid PAN number.';
-    validateYesNo('collectCharges', values.collectCharges, 'Collect charges', errors);
+    if (pan && !/^[A-Z]{5}\d{4}[A-Z]$/.test(pan)) {
+      errors.panNumber = 'Enter PAN as 5 letters, 4 digits, and 1 letter (for example, ABCDE1234F).';
+    }
+    validateYesNo('collectCharges', values.collectCharges, 'Collect charges', errors, lookupOptions);
     validateLookupField('statementFrequency', values.statementFrequency, 'Statement frequency', lookupOptions, 'statementFrequency', errors);
-    validateYesNo('allowSweep', values.allowSweep, 'Allow sweep', errors);
+    validateYesNo('allowSweep', values.allowSweep, 'Allow sweep', errors, lookupOptions);
     validateLookupField('baseCurrency', values.baseCurrency, 'Base currency', lookupOptions, 'baseCurrency', errors);
     validateDate('nextPrintingDate', values.nextPrintingDate, 'Next printing date', errors);
     validateDate('lastTransactionDate', values.lastTransactionDate, 'Last transaction date', errors);
@@ -956,7 +1104,7 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
       validateCode('relationshipManagerCode', values.relationshipManagerCode, 'Relationship manager code', errors, true);
       validateName('relationshipManagerName', values.relationshipManagerName, 'Relationship manager name', errors, true, MAX_NAME_LENGTH);
     }
-    validateYesNo('hniIndicator', values.hniIndicator, 'HNI indicator', errors);
+    validateYesNo('hniIndicator', values.hniIndicator, 'HNI indicator', errors, lookupOptions);
   }
 
   if (stepIndex === 1) {
@@ -965,6 +1113,16 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
 
   if (stepIndex === 2) {
     validateNumber('sanctionLimit', values.sanctionLimit, 'Sanction limit', errors, { required: true, positive: true });
+    const availableLimit = String(values.security?.limitAvailable ?? '').trim();
+    if (
+      String(values.sanctionLimit ?? '').trim()
+      && availableLimit
+      && Number.isFinite(Number(values.sanctionLimit))
+      && Number.isFinite(Number(availableLimit))
+      && Number(values.sanctionLimit) > Number(availableLimit)
+    ) {
+      errors.sanctionLimit = 'Sanction limit cannot exceed the limit available for sanction.';
+    }
     validatePercentage('interestRate', values.interestRate, 'Interest rate', errors, true);
     validatePercentage('offsetRate', values.offsetRate, 'Offset rate', errors);
     validateNumber('totalInterestRate', values.totalInterestRate, 'Total interest rate', errors, { required: true });
@@ -979,12 +1137,21 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
     }
     validateWholeNumber('tenureMonths', values.tenureMonths, 'Tenure', errors, { required: true, min: 1, max: 600 });
     validateName('sanctionAuthority', values.sanctionAuthority, 'Sanction authority', errors, true, MAX_NAME_LENGTH);
-    validateYesNo('emiFixed', values.emiFixed, 'EMI date fixed', errors);
-    validateYesNo('emi', values.emi, 'EMI', errors);
-    validateYesNo('bulletPayment', values.bulletPayment, 'Bullet payment', errors);
-    validateYesNo('moratorium', values.moratorium, 'Moratorium', errors);
+    validateYesNo('emiFixed', values.emiFixed, 'EMI date fixed', errors, lookupOptions);
+    validateYesNo('emi', values.emi, 'EMI', errors, lookupOptions);
+    validateYesNo('bulletPayment', values.bulletPayment, 'Bullet payment', errors, lookupOptions);
+    validateYesNo('moratorium', values.moratorium, 'Moratorium', errors, lookupOptions);
     if (values.moratorium === 'Yes') {
       validateWholeNumber('moratoriumMonths', values.moratoriumMonths, 'Moratorium period', errors, { required: true, min: 1, max: 600 });
+      if (
+        String(values.moratoriumMonths ?? '').trim()
+        && String(values.tenureMonths ?? '').trim()
+        && Number.isInteger(Number(values.moratoriumMonths))
+        && Number.isInteger(Number(values.tenureMonths))
+        && Number(values.moratoriumMonths) >= Number(values.tenureMonths)
+      ) {
+        errors.moratoriumMonths = 'Moratorium period must be less than the tenure.';
+      }
     } else {
       validateWholeNumber('moratoriumMonths', values.moratoriumMonths, 'Moratorium period', errors, { min: 0, max: 600 });
     }
@@ -1000,13 +1167,9 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
     validateDate('expiryDate', values.expiryDate, 'Expiry date', errors, true);
     validateLookupField('assetClassification', values.assetClassification, 'Asset classification', lookupOptions, 'assetClassification', errors);
     validateLookupField('instalmentCycle', values.instalmentCycle, 'Instalment cycle', lookupOptions, 'instalmentCycle', errors);
-    validateYesNo('rescheduled', values.rescheduled, 'Rescheduled', errors);
-    if (!['Walkin', 'Lead by staff', 'Referred by Customer'].includes(values.customerSourced)) {
-      errors.customerSourced = 'Select how the customer was sourced.';
-    }
-    if (!['EMI', 'Bullet', 'Partial', 'Interest Payment'].includes(values.repaymentType)) {
-      errors.repaymentType = 'Select a repayment type.';
-    }
+    validateYesNo('rescheduled', values.rescheduled, 'Rescheduled', errors, lookupOptions);
+    validateLookupField('customerSourced', values.customerSourced, 'Customer source', lookupOptions, 'customerSourced', errors);
+    validateLookupField('repaymentType', values.repaymentType, 'Repayment type', lookupOptions, 'repaymentType', errors);
     if (isValidDate(values.sanctionedDate) && isValidDate(values.expiryDate)
       && values.expiryDate <= values.sanctionedDate) {
       errors.expiryDate = 'Expiry date must be after the sanctioned date.';
@@ -1033,6 +1196,10 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
     const charges = values.charges;
     validateIdentifier('charges.accountId', charges.accountId, 'Account ID', errors);
     validateNumber('charges.sanctionLimit', charges.sanctionLimit, 'Sanction limit', errors, { required: true, positive: true });
+    validateNumber('charges.processingFees', charges.processingFees, 'Processing fees', errors);
+    validatePercentage('charges.penalInterestPercent', charges.penalInterestPercent, 'Penal interest', errors);
+    validateWholeNumber('charges.tenureMonths', charges.tenureMonths, 'Charges tenure', errors, { min: 1, max: 600 });
+    validateNumber('charges.valuationCharges', charges.valuationCharges, 'Valuation charges', errors);
     for (const [field, label] of [
       ['valuationFeesYn', 'Valuation fees'],
       ['documentationFeesYn', 'Documentation fees'],
@@ -1040,7 +1207,7 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
       ['processingFeesYn', 'Processing fees'],
       ['stampingFeesYn', 'Stamping fees'],
     ]) {
-      validateYesNo(`charges.${field}`, charges[field], label, errors);
+      validateYesNo(`charges.${field}`, charges[field], label, errors, lookupOptions);
     }
   }
 
@@ -1061,7 +1228,7 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
       validateLookupField(`basicDetails.${field}`, basic[field], label, lookupOptions, lookupField, errors);
     }
     for (const field of ['weakerSection', 'womenCategory', 'prioritySector', 'secured']) {
-      validateYesNo(`basicDetails.${field}`, basic[field], field.replace(/([A-Z])/g, ' $1'), errors);
+      validateYesNo(`basicDetails.${field}`, basic[field], field.replace(/([A-Z])/g, ' $1'), errors, lookupOptions);
     }
     validateCode('basicDetails.purposeCode', basic.purposeCode, 'Purpose code', errors, true);
     validateCode('basicDetails.purposeSubCode', basic.purposeSubCode, 'Purpose sub-code', errors, true);
@@ -1097,9 +1264,19 @@ function validateStep(stepIndex, values, lookupOptions = {}) {
 function getStepErrors(stepIndex, values, lookupOptions = {}) {
   if (stepIndex === 1) return validateNominees(values, lookupOptions);
   const validationStep = VALIDATION_STEP_BY_FORM_STEP[stepIndex];
-  return validationStep === null || validationStep === undefined
-    ? {}
-    : validateStep(validationStep, values, lookupOptions);
+  if (validationStep === null || validationStep === undefined) return {};
+  return validateStep(validationStep, values, lookupOptions);
+}
+
+function focusFirstValidationError() {
+  if (typeof document === 'undefined') return;
+  window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
+      const invalidField = document.querySelector('#gold-loan-form-panel [aria-invalid="true"]');
+      invalidField?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      invalidField?.focus();
+    });
+  });
 }
 
 function LoanField({
@@ -1129,10 +1306,20 @@ function LoanField({
   disabled = false,
 }) {
   const [showTouchedRequiredError, setShowTouchedRequiredError] = useState(false);
-  const hasError = error || (
+  const displayedError = error || (
     showTouchedRequiredError && required && !String(value ?? '').trim()
+      ? `${label} is required.`
+      : ''
   );
-  const displayedError = hasError ? `Enter valid ${label}.` : '';
+  const currentValue = String(value ?? '');
+  const selectedOption = currentValue
+    ? options?.find((option) => (
+      [option.value, option.code, option.name, option.label, option.id].some((candidate) => (
+        candidate !== undefined && String(candidate) && String(candidate) === currentValue
+      ))
+    ))
+    : undefined;
+  const selectedValue = selectedOption?.value ?? value;
   const handleValueChange = (nextValue) => {
     setShowTouchedRequiredError(false);
     onChange(nextValue);
@@ -1235,9 +1422,9 @@ function LoanField({
       {options ? (
         <select
           id={id}
-          value={value}
+          value={selectedValue}
           onChange={(event) => handleValueChange(event.target.value)}
-          disabled={readOnly || disabled}
+          disabled={readOnly || disabled || options.length === 0}
           aria-invalid={Boolean(displayedError)}
           aria-describedby={displayedError ? `${id}-error` : undefined}
           required={required}
@@ -1294,6 +1481,7 @@ const goldLoanDetailLabels = {
   loanAccountNumber: 'Loan Account Number',
   effectiveDate: 'Effective Date',
   accountStatus: 'Account Status',
+  customerType: 'Customer Type',
   lastTransactionDate: 'Last Transaction Date',
   dpd: 'DPD (Days Past Due)',
   customerId: 'Customer ID',
@@ -1301,6 +1489,19 @@ const goldLoanDetailLabels = {
   firstName: 'First Name',
   middleName: 'Middle Name',
   lastName: 'Last Name',
+  aliasPrefix: 'Alias Title',
+  aliasName: 'Alias Name',
+  freezeType: 'Freeze Type',
+  freezeReason: 'Freeze Reason',
+  panNumber: 'PAN Number',
+  collectCharges: 'Collect Charges',
+  statementFrequency: 'Statement Frequency',
+  allowSweep: 'Allow Sweep',
+  baseCurrency: 'Base CCY',
+  nextPrintingDate: 'Next Printing Date',
+  relationshipManagerCode: 'Relationship Manager Code',
+  relationshipManagerName: 'Relationship Manager Name',
+  hniIndicator: 'HNI Indicator',
   productCode: 'Product Code',
   productName: 'Product Description',
   schemeCode: 'Scheme Code',
@@ -1309,17 +1510,34 @@ const goldLoanDetailLabels = {
   sanctionLimit: 'Sanction Limit',
   tenureMonths: 'Tenure',
   interestRate: 'Interest Rate',
+  offsetRate: 'Offset Rate',
+  totalInterestRate: 'Total Interest Rate',
+  cibilScore: 'CIBIL Score',
   sanctionAuthority: 'Sanction Authority',
   instalments: 'Number of Instalments',
   sanctionedDate: 'Sanctioned Date',
   emi: 'EMI',
+  emiFixed: 'EMI Date Fixed',
+  bulletPayment: 'Bullet Payment',
+  moratorium: 'Moratorium',
+  moratoriumMonths: 'Moratorium Period',
   instalmentAmount: 'Instalment Amount',
   expiryDate: 'Expiry Date',
+  instalmentEndDate: 'Instalment End Date',
+  assetClassification: 'Asset Classification',
+  instalmentCycle: 'Instalment Cycle',
+  rescheduled: 'Rescheduled',
   repaymentType: 'Repayment Type',
   customerSourced: 'Customer Sourced',
   repaymentStartDate: 'Repayment Start Date',
   interestPayment: 'Interest Payment',
   accountClosure: 'Account Closure',
+  accountId: 'Account ID',
+  valuationFeesYn: 'Valuation Fees',
+  documentationFeesYn: 'Documentation Fees',
+  foreclosureChargesYn: 'Foreclosure Charges',
+  processingFeesYn: 'Processing Fees',
+  stampingFeesYn: 'Stamping Fees',
   securityId: 'Security ID',
   securityType: 'Security Type',
   valuerCode: 'Valuer Code',
@@ -1343,6 +1561,21 @@ const goldLoanDetailLabels = {
   womenSector: 'Women Sector',
   termCode: 'Term Code',
   subSectorCode: 'Sub-Sector Code',
+  borrowerCategory: 'Borrower Category',
+  weakerSection: 'Weaker Section',
+  weakerCategory: 'Weaker Category',
+  womenCategory: 'Women Category',
+  prioritySector: 'Priority Sector',
+  priorityCategory: 'Priority Category',
+  prioritySubCategory: 'Priority Sub-Category',
+  purposeCode: 'Purpose Code',
+  purposeSubCode: 'Purpose Sub-Code',
+  typeOfAdvance: 'Type of Advance',
+  natureOfAdvance: 'Nature of Advance',
+  industryType: 'Industry Type',
+  npaFrequency: 'NPA Frequency',
+  industrySubType: 'Industry Sub-Type',
+  secured: 'Secured',
   accountNumber: 'Account Number',
   accountType: 'Type of Account',
   bankName: 'Bank Name',
@@ -1371,7 +1604,7 @@ function formatGoldLoanDetail(field, value) {
   ) {
     return formatAmount(value);
   }
-  if (['interestRate', 'marginPercent', 'penalInterestPercent'].includes(field)) {
+  if (['interestRate', 'offsetRate', 'totalInterestRate', 'marginPercent', 'penalInterestPercent'].includes(field)) {
     return `${value}%`;
   }
   if (['grossWeight', 'netWeight'].includes(field)) return `${value} g`;
@@ -1424,19 +1657,20 @@ export function GoldLoanApplicationView({
   const populatedParties = form.relatedParties.filter((party) => (
     Object.entries(party).some(([field, value]) => field !== 'id' && hasDetailValue(value))
   ));
+  const populatedNominees = form.nominees.filter((nominee) => (
+    Object.entries(nominee).some(([field, value]) => field !== 'id' && hasDetailValue(value))
+  ));
   const populatedInventory = form.security.inventoryItems.filter((item) => (
     Object.entries(item).some(([field, value]) => field !== 'id' && hasDetailValue(value))
   ));
   const applicationInfo = getGoldLoanDetailEntries({
     loanAccountNumber: form.loanAccountNumber,
     effectiveDate: form.effectiveDate,
-    accountStatus: form.accountStatus,
     lastTransactionDate: form.lastTransactionDate,
     dpd: calculateDaysPastDue(form.lastTransactionDate, getCurrentDateString()),
   }, [
     ['loanAccountNumber'],
     ['effectiveDate'],
-    ['accountStatus'],
     ['lastTransactionDate'],
     ['dpd'],
   ]);
@@ -1480,6 +1714,24 @@ export function GoldLoanApplicationView({
     ['firstName'],
     ['middleName'],
     ['lastName'],
+    ['panNumber'],
+  ]);
+  const accountDetails = getGoldLoanDetailEntries(form, [
+    ['customerType'],
+    ['accountType', 'Account Type'],
+    ['accountStatus'],
+    ['aliasPrefix'],
+    ['aliasName'],
+    ['freezeType'],
+    ['freezeReason'],
+    ['collectCharges'],
+    ['statementFrequency'],
+    ['allowSweep'],
+    ['baseCurrency'],
+    ['nextPrintingDate'],
+    ['relationshipManagerCode'],
+    ['relationshipManagerName'],
+    ['hniIndicator'],
   ]);
   const productDetails = getGoldLoanDetailEntries(form, [
     ['productCode'],
@@ -1500,24 +1752,41 @@ export function GoldLoanApplicationView({
     ['sanctionLimit'],
     ['tenureMonths'],
     ['interestRate'],
+    ['offsetRate'],
+    ['totalInterestRate'],
+    ['cibilScore'],
     ['sanctionAuthority'],
     ['instalments'],
     ['sanctionedDate'],
     ['emi'],
+    ['emiFixed'],
+    ['bulletPayment'],
+    ['moratorium'],
+    ['moratoriumMonths'],
     ['instalmentAmount'],
     ['expiryDate'],
+    ['instalmentEndDate'],
     ['repaymentType'],
     ['customerSourced'],
     ['repaymentStartDate'],
     ['interestPayment'],
     ['accountClosure'],
+    ['assetClassification'],
+    ['instalmentCycle'],
+    ['rescheduled'],
   ]);
   const chargeDetails = getGoldLoanDetailEntries(form.charges, [
+    ['accountId'],
     ['sanctionLimit'],
     ['tenureMonths', 'Tenure'],
     ['processingFees'],
     ['valuationCharges'],
     ['penalInterestPercent'],
+    ['valuationFeesYn'],
+    ['documentationFeesYn'],
+    ['foreclosureChargesYn'],
+    ['processingFeesYn'],
+    ['stampingFeesYn'],
   ]);
   const basicDetails = getGoldLoanDetailEntries(form.basicDetails, [
     ['purposeLoan'],
@@ -1525,6 +1794,21 @@ export function GoldLoanApplicationView({
     ['womenSector'],
     ['termCode'],
     ['subSectorCode'],
+    ['borrowerCategory'],
+    ['weakerSection'],
+    ['weakerCategory'],
+    ['womenCategory'],
+    ['prioritySector'],
+    ['priorityCategory'],
+    ['prioritySubCategory'],
+    ['purposeCode'],
+    ['purposeSubCode'],
+    ['typeOfAdvance'],
+    ['natureOfAdvance'],
+    ['industryType'],
+    ['npaFrequency'],
+    ['industrySubType'],
+    ['secured'],
   ]);
   const bankDetails = getGoldLoanDetailEntries(form.disbursement, [
     ['accountNumber'],
@@ -1539,6 +1823,7 @@ export function GoldLoanApplicationView({
   const tabs = [
     { id: 'overview', label: 'Overview' },
     { id: 'borrower', label: 'Borrower Details' },
+    { id: 'nomination', label: 'Nomination Details' },
     { id: 'security', label: 'Security Details' },
     { id: 'loan', label: 'Loan Details' },
     { id: 'charges', label: 'Charges & Fees' },
@@ -1649,7 +1934,49 @@ export function GoldLoanApplicationView({
               <>
                 <GoldLoanDetailSection title="Application Information" entries={applicationInformation} />
                 <GoldLoanDetailSection title="Borrower Details" entries={borrowerDetails} />
+                <GoldLoanDetailSection title="Account Information" entries={accountDetails} />
               </>
+            )}
+            {activeTab === 'nomination' && (
+              <GoldLoanDetailSection title="Nomination Details" entries={[]}>
+                {populatedNominees.length > 0 && (
+                  <div className="gold-view-table-wrap">
+                    <table className="gold-view-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Full Name</th>
+                          <th scope="col">Relation</th>
+                          <th scope="col">Date of Birth</th>
+                          <th scope="col">Guardian</th>
+                          <th scope="col">Place</th>
+                          <th scope="col">Documents</th>
+                          <th scope="col">Uploaded Document</th>
+                          <th scope="col">Mobile</th>
+                          <th scope="col">Share (%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {populatedNominees.map((nominee, index) => (
+                          <tr key={nominee.id || `nominee-${index}`}>
+                            <td>{displayGoldLoanValue(nominee.fullName)}</td>
+                            <td>{displayGoldLoanValue(nominee.relation)}</td>
+                            <td>{hasDetailValue(nominee.dob) ? formatApplicationDate(nominee.dob) : 'Not Provided'}</td>
+                            <td>{displayGoldLoanValue(nominee.guardian)}</td>
+                            <td>{displayGoldLoanValue(nominee.place)}</td>
+                            <td>{displayGoldLoanValue(nominee.documents)}</td>
+                            <td>{displayGoldLoanValue(nominee.uploadFileName)}</td>
+                            <td>{displayGoldLoanValue(nominee.mobile)}</td>
+                            <td>{hasDetailValue(nominee.sharePct) ? `${nominee.sharePct}%` : 'Not Provided'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                {populatedNominees.length === 0 && (
+                  <p className="gold-view-empty">No nominee details have been provided.</p>
+                )}
+              </GoldLoanDetailSection>
             )}
             {activeTab === 'security' && (
               <GoldLoanDetailSection title="Security Details" entries={securityDetails}>
@@ -2023,17 +2350,21 @@ export function LoanApplicationFormPage({
   const [currentStep, setCurrentStep] = useState(0);
   const [validationErrors, setValidationErrors] = useState({});
   const [hasAttemptedSubmit, setHasAttemptedSubmit] = useState(false);
-  const [touchedDisbursementFields, setTouchedDisbursementFields] = useState(() => new Set());
   const [products, setProducts] = useState([]);
   const [productsError, setProductsError] = useState('');
+  const [productsLoading, setProductsLoading] = useState(true);
   const [branchOptions, setBranchOptions] = useState([]);
   const [branchError, setBranchError] = useState('');
+  const [loginBranchValues, setLoginBranchValues] = useState([]);
+  const [loginBranchError, setLoginBranchError] = useState('');
+  const [branchesLoading, setBranchesLoading] = useState(true);
   const [lookupOptions, setLookupOptions] = useState({});
   const [lookupsLoading, setLookupsLoading] = useState(true);
   const [lookupError, setLookupError] = useState('');
   const [partyToDelete, setPartyToDelete] = useState(null);
   const [showFrontendSuccess, setShowFrontendSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submissionLock = useRef(false);
   const [isConfirmingNext, setIsConfirmingNext] = useState(false);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -2051,29 +2382,70 @@ export function LoanApplicationFormPage({
   }, 0));
   const cancelDeleteButtonRef = useRef(null);
   const confirmDeleteButtonRef = useRef(null);
-  const successNavigationTimeout = useRef(null);
-  const getGoldLookupOptions = (field, currentValue) => (
-    withCurrentLookupValue(lookupOptions[field] || [], currentValue)
-  );
-  const isGoldLookupDisabled = (field) => lookupsLoading || !lookupOptions[field]?.length;
-  const getLookupOptionsOrText = (field, currentValue) => (
-    lookupOptions[field]?.length ? getGoldLookupOptions(field, currentValue) : undefined
-  );
-  const getBranchOptions = (currentValue) => (
-    branchOptions.length ? withCurrentLookupValue(branchOptions, currentValue) : undefined
-  );
+  const successOkButtonRef = useRef(null);
+  const getLookupOptionsOrText = (field) => lookupOptions[field] || [];
+  const getBranchOptions = () => branchOptions;
   const productCodeOptions = products
     .filter((product) => product.code)
     .map((product) => ({
       value: String(product.code),
       label: `${product.code} - ${product.name}`,
+      code: String(product.code),
+      id: String(product.id ?? ''),
+      name: String(product.name ?? ''),
     }));
+  const formDataLoading = lookupsLoading || branchesLoading || productsLoading;
 
-  useEffect(() => () => {
-    if (successNavigationTimeout.current) {
-      window.clearTimeout(successNavigationTimeout.current);
+  useEffect(() => {
+    if (showFrontendSuccess) successOkButtonRef.current?.focus();
+  }, [showFrontendSuccess]);
+
+  useEffect(() => {
+    if (isEditMode) return undefined;
+
+    let isCurrent = true;
+    getUserProfile()
+      .then((profile) => {
+        if (!isCurrent) return;
+        const values = getLoginBranchValues(profile);
+        if (!values.length) {
+          setLoginBranchError('Your user profile does not include a login branch.');
+          return;
+        }
+        setLoginBranchValues(values);
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        const message = error instanceof Error ? error.message : 'Unable to load your login branch.';
+        setLoginBranchError(`Unable to load your login branch: ${message}`);
+      });
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [isEditMode]);
+
+  useEffect(() => {
+    if (isEditMode || !loginBranchValues.length || branchesLoading || !branchOptions.length) return;
+
+    const normalizeBranch = (value) => String(value ?? '').trim().toLowerCase();
+    const matchingBranch = branchOptions.find((option) => (
+      [option.value, option.code, option.id, option.name]
+        .some((value) => loginBranchValues.some(
+          (loginValue) => normalizeBranch(loginValue) === normalizeBranch(value),
+        ))
+    ));
+
+    if (!matchingBranch) {
+      setLoginBranchError(`Your login branch (${loginBranchValues[0]}) is not in the active branch list.`);
+      return;
     }
-  }, []);
+
+    setLoginBranchError('');
+    setForm((currentForm) => String(currentForm.branch ?? '').trim()
+      ? currentForm
+      : { ...currentForm, branch: matchingBranch.value });
+  }, [isEditMode, loginBranchValues, branchesLoading, branchOptions]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -2084,17 +2456,50 @@ export function LoanApplicationFormPage({
         const authData = JSON.parse(window.localStorage.getItem('authData') || '{}');
         accessToken = authData.accessToken;
       } catch {
-        setProductsError('Product suggestions could not be loaded. You can enter product details manually.');
+        setProductsError('Loan product options could not be loaded.');
+        setProductsLoading(false);
         return;
       }
 
       try {
         const result = await getLoanProducts(controller.signal, accessToken);
-        if (!controller.signal.aborted) setProducts(Array.isArray(result) ? result : []);
+        if (!controller.signal.aborted) {
+          const productRows = Array.isArray(result) ? result : [];
+          const options = productRows
+            .filter((product) => product.code)
+            .map((product) => ({
+              value: String(product.code),
+              label: `${product.code} - ${product.name}`,
+              code: String(product.code),
+              id: String(product.id ?? ''),
+              name: String(product.name ?? ''),
+            }));
+          setProducts(productRows);
+          setLookupOptions((current) => ({ ...current, productCode: options }));
+          setForm((currentForm) => {
+            const currentCode = String(currentForm.productCode ?? '').trim();
+            const currentName = String(currentForm.productName ?? '').trim().toLowerCase();
+            const matchingProduct = productRows.find((product) => (
+              [product.code, product.id].some((candidate) => (
+                candidate !== undefined && String(candidate).trim() === currentCode
+              ))
+              || String(product.name ?? '').trim().toLowerCase() === currentName
+            ));
+            if (!matchingProduct?.code) return currentForm;
+            return {
+              ...currentForm,
+              productCode: String(matchingProduct.code),
+              productName: String(matchingProduct.name),
+            };
+          });
+          if (!options.length) setProductsError('No active loan products are available.');
+        }
       } catch {
         if (!controller.signal.aborted) {
-          setProductsError('Product suggestions could not be loaded. You can enter product details manually.');
+          setProductsError('Loan product options could not be loaded.');
         }
+      } finally {
+        if (!controller.signal.aborted) setProductsLoading(false);
       }
     }
 
@@ -2107,19 +2512,45 @@ export function LoanApplicationFormPage({
     getBankBranches(controller.signal)
       .then((branches) => {
         if (controller.signal.aborted) return;
-        setBranchOptions(branches
-          .filter((branch) => branch?.branchCode)
+        const activeBranches = branches.filter((branch) => {
+          const status = String(branch?.status ?? '').trim().toUpperCase();
+          return branch?.branchCode
+            && branch.active !== false
+            && branch.isActive !== false
+            && (!status || status === 'ACTIVE');
+        });
+        const options = activeBranches
           .map((branch) => ({
             value: String(branch.branchCode),
             label: branch.branchName
-              ? `${branch.branchName} (${branch.branchCode})`
+              ? String(branch.branchName)
               : String(branch.branchCode),
-          })));
+            code: String(branch.branchCode),
+            id: String(branch.id ?? ''),
+            name: String(branch.branchName ?? ''),
+          }));
+        setBranchOptions(options);
+        setLookupOptions((current) => ({ ...current, branch: options }));
+        setForm((currentForm) => {
+          const currentBranch = String(currentForm.branch ?? '').trim();
+          const matchingBranch = activeBranches.find((branch) => (
+            String(branch.branchCode ?? '').trim() === currentBranch
+            || String(branch.branchName ?? '').trim() === currentBranch
+          ));
+          const branchCode = String(matchingBranch?.branchCode ?? '').trim();
+          return branchCode && branchCode !== currentBranch
+            ? { ...currentForm, branch: branchCode }
+            : currentForm;
+        });
+        if (!options.length) setBranchError('No active branches are available.');
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
           setBranchError(error instanceof Error ? error.message : 'Branch options could not be loaded.');
         }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setBranchesLoading(false);
       });
     return () => controller.abort();
   }, []);
@@ -2130,22 +2561,53 @@ export function LoanApplicationFormPage({
     async function loadGoldLoanLookups() {
       try {
         const lookupTypes = (await getLookupTypes(controller.signal))
-          .filter((lookup) => lookup.status === 'Active');
+          .filter((lookup) => String(lookup.status ?? '').trim().toUpperCase() === 'ACTIVE');
         const optionsByField = {};
         const unavailable = [];
+        const lookupByField = Object.fromEntries(
+          Object.entries(GOLD_FORM_LOOKUPS).map(([field, definition]) => {
+            const lookup = definition.aliases
+              .map((alias) => lookupTypes.find((item) => (
+                [item.code, item.name, item.description]
+                  .some((value) => normalizeLookupName(value) === alias)
+              )))
+              .find(Boolean);
+            return [field, lookup];
+          }),
+        );
+        const lookupCodesToFetch = [...new Set(
+          Object.values(lookupByField)
+            .filter((lookup) => lookup
+              && !(Array.isArray(lookup.subLookups) && lookup.subLookups.length)
+              && String(lookup.code ?? '').trim())
+            .map((lookup) => String(lookup.code).trim()),
+        )];
+        const fetchedLookupOptions = new Map(
+          await Promise.all(lookupCodesToFetch.map(async (code) => {
+            try {
+              return [code, await getLookupOptions(code, controller.signal)];
+            } catch (error) {
+              return [code, { error: error instanceof Error ? error.message : 'Lookup options could not be loaded.' }];
+            }
+          })),
+        );
 
         Object.entries(GOLD_FORM_LOOKUPS).forEach(([field, definition]) => {
-          const lookup = lookupTypes.find((item) => (
-            [item.code, item.name, item.description]
-              .some((value) => definition.aliases.includes(normalizeLookupName(value)))
-          ));
+          const lookup = lookupByField[field];
           if (!lookup) {
             optionsByField[field] = [];
             if (!definition.optional) unavailable.push(definition.label);
             return;
           }
 
-          const subLookups = Array.isArray(lookup.subLookups) ? lookup.subLookups : [];
+          const lookupCode = String(lookup.code ?? '').trim();
+          const fetchedOptions = fetchedLookupOptions.get(lookupCode);
+          const subLookups = Array.isArray(lookup.subLookups) && lookup.subLookups.length
+            ? lookup.subLookups
+            : Array.isArray(fetchedOptions) ? fetchedOptions : [];
+          if (!Array.isArray(fetchedOptions) && fetchedOptions?.error && !definition.optional) {
+            unavailable.push(`${definition.label}: ${fetchedOptions.error}`);
+          }
           optionsByField[field] = subLookups
             .filter((option) => {
               const status = String(option.status ?? '').toUpperCase();
@@ -2158,9 +2620,19 @@ export function LoanApplicationFormPage({
                 || option.subLookupDescription
                 || option.sub_lookup_description
                 || '';
+              const normalizedYesNo = [name, description, code]
+                .map(normalizeYesNoValue)
+                .find((candidate) => candidate === 'Yes' || candidate === 'No');
               return {
-                value: definition.useCodeValue && code ? code : name || code || description,
-                label: description || name || code,
+                value: field === 'yesNo'
+                  ? normalizedYesNo || normalizeYesNoValue(name || code || description)
+                  : definition.useCodeValue && code ? code : name || code || description,
+                label: field === 'yesNo'
+                  ? normalizedYesNo || description || name || code
+                  : description || name || code,
+                code: String(code),
+                name: String(name),
+                id: option.id ?? option.subLookupId ?? option.sub_lookup_id,
               };
             })
             .filter((option) => option.value && option.label);
@@ -2168,9 +2640,99 @@ export function LoanApplicationFormPage({
         });
 
         if (!controller.signal.aborted) {
-          setLookupOptions(optionsByField);
+          setLookupOptions((current) => ({ ...current, ...optionsByField }));
+          setForm((currentForm) => {
+            const canonicalValue = (field, value) => {
+              const normalizedValue = field === 'yesNo' ? normalizeYesNoValue(value) : value;
+              const candidates = [value, normalizedValue].filter((candidate) => (
+                candidate !== undefined && candidate !== null && String(candidate).trim()
+              ));
+              const matchingOption = optionsByField[field]?.find((option) => (
+                [option.value, option.code, option.name, option.label, option.id].some((optionValue) => (
+                  optionValue !== undefined
+                  && candidates.some((candidate) => String(optionValue) === String(candidate))
+                ))
+              ));
+              return matchingOption ? matchingOption.value : normalizedValue;
+            };
+            const canonicalizeFields = (source, fields) => {
+              const result = { ...source };
+              Object.entries(fields).forEach(([field, lookupField]) => {
+                result[field] = canonicalValue(lookupField, source[field]);
+              });
+              return result;
+            };
+
+            return {
+              ...canonicalizeFields(currentForm, {
+                title: 'title',
+                aliasPrefix: 'title',
+                customerType: 'customerType',
+                accountType: 'accountType',
+                accountStatus: 'accountStatus',
+                modeOfOperation: 'modeOfOperation',
+                freezeType: 'freezeType',
+                collectCharges: 'yesNo',
+                statementFrequency: 'statementFrequency',
+                allowSweep: 'yesNo',
+                baseCurrency: 'baseCurrency',
+                hniIndicator: 'yesNo',
+                customerSourced: 'customerSourced',
+                repaymentType: 'repaymentType',
+                emiFixed: 'yesNo',
+                emi: 'yesNo',
+                bulletPayment: 'yesNo',
+                moratorium: 'yesNo',
+                rescheduled: 'yesNo',
+                assetClassification: 'assetClassification',
+                instalmentCycle: 'instalmentCycle',
+              }),
+              nominees: currentForm.nominees.map((nominee) => ({
+                ...nominee,
+                relation: canonicalValue('relation', nominee.relation),
+              })),
+              relatedParties: currentForm.relatedParties.map((party) => ({
+                ...party,
+                nameType: canonicalValue('nameType', party.nameType),
+                salutation: canonicalValue('title', party.salutation),
+              })),
+              charges: canonicalizeFields(currentForm.charges, {
+                valuationFeesYn: 'yesNo',
+                documentationFeesYn: 'yesNo',
+                foreclosureChargesYn: 'yesNo',
+                processingFeesYn: 'yesNo',
+                stampingFeesYn: 'yesNo',
+              }),
+              basicDetails: canonicalizeFields(currentForm.basicDetails, {
+                termCode: 'termCode',
+                borrowerCategory: 'borrowerCategory',
+                weakerSection: 'yesNo',
+                weakerCategory: 'weakerCategory',
+                womenCategory: 'yesNo',
+                prioritySector: 'yesNo',
+                priorityCategory: 'priorityCategory',
+                prioritySubCategory: 'prioritySubCategory',
+                typeOfAdvance: 'typeOfAdvance',
+                natureOfAdvance: 'natureOfAdvance',
+                industryType: 'industryType',
+                npaFrequency: 'npaFrequency',
+                industrySubType: 'industrySubType',
+                secured: 'yesNo',
+              }),
+              security: {
+                ...currentForm.security,
+                inventoryItems: currentForm.security.inventoryItems.map((item) => ({
+                  ...item,
+                  purity: canonicalValue('purity', item.purity),
+                })),
+              },
+              disbursement: canonicalizeFields(currentForm.disbursement, {
+                mode: 'disbursementMode',
+              }),
+            };
+          });
           setLookupError(unavailable.length
-            ? `Lookup options are unavailable for: ${unavailable.join(', ')}.`
+            ? `Lookup options are unavailable for: ${[...new Set(unavailable)].join(', ')}.`
             : '');
         }
       } catch (error) {
@@ -2201,9 +2763,12 @@ export function LoanApplicationFormPage({
     setIsFormDirty(true);
     setShowFrontendSuccess(false);
     if (!fieldKeys.length) return;
-    const stepErrors = stepIndex === null || stepIndex === undefined
-      ? {}
-      : validateStep(stepIndex, nextForm, lookupOptions);
+    const validationSteps = (Array.isArray(stepIndex) ? stepIndex : [stepIndex])
+      .filter((index) => index !== null && index !== undefined);
+    const stepErrors = validationSteps.reduce(
+      (errors, index) => ({ ...errors, ...validateStep(index, nextForm, lookupOptions) }),
+      {},
+    );
     setValidationErrors((previousErrors) => {
       const nextErrors = { ...previousErrors };
       fieldKeys.forEach((key) => {
@@ -2218,13 +2783,60 @@ export function LoanApplicationFormPage({
     const nextForm = { ...form, [field]: value };
     const fieldKeys = [field];
 
+    if (field === 'title') {
+      nextForm.aliasPrefix = value;
+      fieldKeys.push('aliasPrefix');
+    }
+
+    if (field === 'title' || ['firstName', 'middleName', 'lastName'].includes(field)) {
+      const getFullName = (values) => {
+        const nameParts = [values.firstName, values.middleName, values.lastName]
+          .map((name) => String(name ?? '').trim())
+          .filter(Boolean);
+        if (!nameParts.length) return '';
+
+        const title = String(values.title ?? '').trim();
+        const titleOption = lookupOptions.title?.find((option) => (
+          [option.value, option.code, option.name, option.label, option.id]
+            .some((optionValue) => String(optionValue ?? '').trim() === title)
+        ));
+        return [titleOption?.name || titleOption?.label || title, ...nameParts]
+          .filter(Boolean)
+          .join(' ');
+      };
+      const previousFullName = getFullName(form);
+      const previousNameWithoutTitle = [form.firstName, form.middleName, form.lastName]
+        .map((name) => String(name ?? '').trim())
+        .filter(Boolean)
+        .join(' ');
+      const nextFullName = getFullName(nextForm);
+      const currentAliasName = String(form.aliasName ?? '').trim();
+
+      if ((!currentAliasName
+        || currentAliasName === previousFullName
+        || currentAliasName === previousNameWithoutTitle)
+        && nextFullName.length <= MAX_NAME_LENGTH) {
+        nextForm.aliasName = nextFullName;
+        fieldKeys.push('aliasName');
+      }
+    }
+
+    if (field === 'freezeType') {
+      fieldKeys.push('freezeReason');
+    }
+
     if (field === 'lastTransactionDate') {
       nextForm.dpd = calculateDaysPastDue(value, getCurrentDateString());
       fieldKeys.push('dpd');
     }
 
     if (field === 'effectiveDate') {
-      fieldKeys.push('lastTransactionDate');
+      fieldKeys.push(
+        'lastTransactionDate',
+        'sanctionedDate',
+        'repaymentStartDate',
+        'instalmentEndDate',
+      );
     }
 
     if (field === 'sanctionLimit') {
@@ -2235,7 +2847,7 @@ export function LoanApplicationFormPage({
     if (field === 'tenureMonths') {
       nextForm.charges = { ...form.charges, tenureMonths: value };
       nextForm.expiryDate = calculateGoldLoanExpiryDate(nextForm);
-      fieldKeys.push('charges.tenureMonths', 'expiryDate');
+      fieldKeys.push('charges.tenureMonths', 'expiryDate', 'instalmentEndDate');
     }
 
     if (field === 'interestRate' || field === 'offsetRate') {
@@ -2248,12 +2860,25 @@ export function LoanApplicationFormPage({
 
     if (field === 'sanctionedDate') {
       nextForm.expiryDate = calculateGoldLoanExpiryDate(nextForm);
-      fieldKeys.push('expiryDate');
+      fieldKeys.push('expiryDate', 'repaymentStartDate', 'instalmentEndDate');
     }
 
-    const validationStep = ['customerId', 'branch', 'effectiveDate'].includes(field)
-      ? 0
-      : VALIDATION_STEP_BY_FORM_STEP[currentStep];
+    if (field === 'emi') {
+      fieldKeys.push('instalmentAmount', 'repaymentStartDate', 'instalmentEndDate');
+    }
+
+    if (field === 'moratorium') {
+      fieldKeys.push('moratoriumMonths');
+    }
+
+    const validationSteps = new Set([
+      ['customerId', 'branch', 'effectiveDate'].includes(field)
+        ? 0
+        : VALIDATION_STEP_BY_FORM_STEP[currentStep],
+    ]);
+    if (field === 'effectiveDate') validationSteps.add(2);
+    if (field === 'sanctionLimit' || field === 'tenureMonths') validationSteps.add(3);
+    const validationStep = [...validationSteps];
     updateForm(nextForm, fieldKeys, validationStep);
   };
 
@@ -2331,11 +2956,12 @@ export function LoanApplicationFormPage({
   };
 
   const goToNextStep = async () => {
-    if (isConfirmingNext || currentStep >= steps.length - 1) return;
+    if (formDataLoading || isConfirmingNext || currentStep >= steps.length - 1) return;
 
     const stepErrors = getStepErrors(currentStep, form, lookupOptions);
     if (Object.keys(stepErrors).length > 0) {
       setValidationErrors(stepErrors);
+      focusFirstValidationError();
       return;
     }
 
@@ -2362,20 +2988,11 @@ export function LoanApplicationFormPage({
   };
 
   const handleCancel = () => handleReturnToDashboard();
-  const renderStepOk = () => (
-    !readOnly && currentStep < steps.length - 1 ? (
-      <div className="gold-section-ok-row gold-next-step-ok-row">
-        <button
-          className="loan-secondary-btn"
-          type="button"
-          onClick={goToNextStep}
-          disabled={isConfirmingNext}
-        >
-          {isConfirmingNext ? 'Confirming...' : 'OK'}
-        </button>
-      </div>
-    ) : null
-  );
+  const handleSuccessOk = () => {
+    setShowFrontendSuccess(false);
+    if (typeof onBack === 'function') onBack();
+    else router.push('/gold_loan_application');
+  };
 
   const renderSectionContext = (fields, className = '') => (
     <div className={`loan-form-grid gold-section-context ${className}`}>
@@ -2391,7 +3008,11 @@ export function LoanApplicationFormPage({
           type={field.type || 'text'}
           readOnly={field.readOnly ?? true}
           required={field.required || false}
-          placeholder={field.placeholder}
+          placeholder={field.placeholder || (
+            field.id === 'branch'
+              ? branchesLoading ? 'Loading branches...' : branchError ? 'Branches unavailable' : '-- Select --'
+              : undefined
+          )}
           maxLength={field.maxLength}
           strictCode={field.strictCode}
           onInvalidCodeInput={field.onInvalidCodeInput}
@@ -2412,7 +3033,8 @@ export function LoanApplicationFormPage({
   const handleSubmit = async (event) => {
     event.preventDefault();
     if (readOnly) return;
-    if (isSubmitting) return;
+    if (formDataLoading) return;
+    if (isSubmitting || submissionLock.current) return;
     setHasAttemptedSubmit(true);
 
     const allErrors = steps.reduce((errors, _, index) => (
@@ -2425,6 +3047,7 @@ export function LoanApplicationFormPage({
         Object.keys(getStepErrors(index, form, lookupOptions)).length > 0
       ));
       setCurrentStep(invalidStep >= 0 ? invalidStep : 0);
+      focusFirstValidationError();
       return;
     }
 
@@ -2434,6 +3057,7 @@ export function LoanApplicationFormPage({
         return;
       }
 
+      submissionLock.current = true;
       setIsSubmitting(true);
       setSaveError('');
       try {
@@ -2441,43 +3065,41 @@ export function LoanApplicationFormPage({
           .filter(Boolean)
           .join(' ')
           .trim();
-        await onSave({
+        const savedApplication = await onSave({
           ...application,
           ...(customerName ? { customer: customerName, customerName } : {}),
           ...(form.sanctionLimit ? { amount: String(form.sanctionLimit) } : {}),
           branch: form.branch,
           goldLoanForm: form,
         });
+        if (savedApplication) setForm(createApplicationForm(savedApplication));
         setIsFormDirty(false);
         setShowFrontendSuccess(true);
-      } catch (error) {
-        setSaveError(
-          `Changes could not be saved${error instanceof Error ? `: ${error.message}` : '.'}`,
-        );
+      } catch {
+        setSaveError('Changes could not be saved. Please try again.');
         setShowFrontendSuccess(false);
       } finally {
+        submissionLock.current = false;
         setIsSubmitting(false);
       }
       return;
     }
 
     if (typeof onCreate === 'function') {
+      submissionLock.current = true;
       setIsSubmitting(true);
       setSaveError('');
       try {
         await onCreate(form);
         setIsFormDirty(false);
         setShowFrontendSuccess(true);
-        successNavigationTimeout.current = window.setTimeout(
-          () => router.push('/gold_loan_application'),
-          1500,
-        );
       } catch (error) {
         setSaveError(
           `Application could not be saved${error instanceof Error ? `: ${error.message}` : '.'}`,
         );
         setShowFrontendSuccess(false);
       } finally {
+        submissionLock.current = false;
         setIsSubmitting(false);
       }
       return;
@@ -2510,9 +3132,6 @@ export function LoanApplicationFormPage({
   };
 
   const invalidCodeInput = (field) => {
-    if (field.startsWith('disbursement.')) {
-      setTouchedDisbursementFields((fields) => new Set([...fields, field.slice('disbursement.'.length)]));
-    }
     setValidationErrors((errors) => ({
       ...errors,
       [field]: 'Use letters, numbers, hyphens, and underscores only.',
@@ -2520,9 +3139,6 @@ export function LoanApplicationFormPage({
   };
 
   const invalidNumericInput = (field, attemptedValue) => {
-    if (field.startsWith('disbursement.')) {
-      setTouchedDisbursementFields((fields) => new Set([...fields, field.slice('disbursement.'.length)]));
-    }
     const message = /\p{L}/u.test(attemptedValue)
       ? 'Only numeric values are allowed.'
       : 'Special characters are not allowed.';
@@ -2532,18 +3148,7 @@ export function LoanApplicationFormPage({
     }));
   };
 
-  const invalidAccountNumberLengthInput = () => {
-    setTouchedDisbursementFields((fields) => new Set([...fields, 'accountNumber']));
-    setValidationErrors((errors) => ({
-      ...errors,
-      'disbursement.accountNumber': 'Account number cannot exceed 18 digits.',
-    }));
-  };
-
   const invalidLengthInput = (field, label, maxLength) => {
-    if (field.startsWith('disbursement.')) {
-      setTouchedDisbursementFields((fields) => new Set([...fields, field.slice('disbursement.'.length)]));
-    }
     setValidationErrors((errors) => ({
       ...errors,
       [field]: `${label} must be ${maxLength} characters or fewer.`,
@@ -2551,13 +3156,37 @@ export function LoanApplicationFormPage({
   };
 
   const updateSectionField = (section, field, value) => {
+    if (section === 'security' && field === 'marginPercent') {
+      const inventoryItems = form.security.inventoryItems.map((item) => (
+        calculateInventoryItemValues(item, value)
+      ));
+      const limitAvailable = getLimitTotal(inventoryItems);
+      const nextForm = {
+        ...form,
+        security: {
+          ...form.security,
+          marginPercent: value,
+          inventoryItems,
+          limitAvailable,
+        },
+      };
+      const fieldKeys = [
+        'security.marginPercent',
+        'security.limitAvailable',
+        'sanctionLimit',
+        ...inventoryItems.flatMap((_, index) => [
+          `security.inventoryItems.${index}.amount`,
+          `security.inventoryItems.${index}.limit`,
+        ]),
+      ];
+      updateForm(nextForm, fieldKeys, [1, 2]);
+      return;
+    }
+
     const nextForm = {
       ...form,
       [section]: { ...form[section], [field]: value },
     };
-    if (section === 'disbursement') {
-      setTouchedDisbursementFields((fields) => new Set([...fields, field]));
-    }
     updateForm(nextForm, [`${section}.${field}`]);
   };
 
@@ -2574,7 +3203,15 @@ export function LoanApplicationFormPage({
       ...Object.fromEntries(
         Object.entries(previousErrors).filter(([key]) => !key.startsWith('nominees')),
       ),
-      ...errors,
+      ...Object.fromEntries(
+        Object.entries(errors).filter(([key]) => (
+          hasAttemptedSubmit
+          || previousErrors[key]
+          || key === `nominees.${nomineeId}.${field}`
+          || (field === 'dob' && key === `nominees.${nomineeId}.guardian`)
+          || (field === 'sharePct' && key.endsWith('.sharePct'))
+        )),
+      ),
     }));
   };
 
@@ -2597,11 +3234,21 @@ export function LoanApplicationFormPage({
     setForm(nextForm);
     setIsFormDirty(true);
     setShowFrontendSuccess(false);
+    const remainingErrors = validateNominees(nextForm, lookupOptions);
     setValidationErrors((previousErrors) => ({
       ...Object.fromEntries(
-        Object.entries(previousErrors).filter(([key]) => !key.startsWith(`nominees.${nomineeId}.`)),
+        Object.entries(previousErrors).filter(([key]) => (
+          !key.startsWith(`nominees.${nomineeId}.`) && !key.startsWith('nominees')
+        )),
       ),
-      ...validateNominees(nextForm, lookupOptions),
+      ...Object.fromEntries(
+        Object.entries(remainingErrors).filter(([key]) => (
+          hasAttemptedSubmit
+          || Boolean(previousErrors[key])
+          || (key.endsWith('.sharePct')
+            && Object.keys(previousErrors).some((previousKey) => previousKey.endsWith('.sharePct')))
+        )),
+      ),
     }));
   };
 
@@ -2609,15 +3256,16 @@ export function LoanApplicationFormPage({
     validationErrors[`nominees.${nominee.id}.${field}`]
   );
 
-  const disbursementFieldError = (field) => (
-    hasAttemptedSubmit || touchedDisbursementFields.has(field)
-      ? validationErrors[`disbursement.${field}`]
-      : undefined
-  );
-
   const updateInventoryItem = (index, field, value) => {
     const inventoryItems = form.security.inventoryItems.map((item, itemIndex) => (
-      itemIndex === index ? { ...item, [field]: value } : item
+      itemIndex === index
+        ? ['netWeight', 'rate'].includes(field)
+          ? calculateInventoryItemValues(
+            { ...item, [field]: value },
+            form.security.marginPercent,
+          )
+          : { ...item, [field]: value }
+        : item
     ));
     const limitAvailable = getLimitTotal(inventoryItems);
     const nextForm = {
@@ -2630,16 +3278,34 @@ export function LoanApplicationFormPage({
     };
     const prefix = `security.inventoryItems.${index}.`;
     const fieldKeys = [`${prefix}${field}`];
-    if (limitAvailable || validationErrors['security.limitAvailable']) {
+    const recalculatesValues = field === 'netWeight' || field === 'rate';
+    if (recalculatesValues) {
+      fieldKeys.push(
+        `${prefix}amount`,
+        `${prefix}limit`,
+        'security.limitAvailable',
+        'sanctionLimit',
+      );
+    } else if (limitAvailable || validationErrors['security.limitAvailable']) {
       fieldKeys.push('security.limitAvailable');
-    }
-    if (field === 'amount' && String(form.security.inventoryItems[index].limit ?? '').trim()) {
-      fieldKeys.push(`${prefix}limit`);
     }
     if (field === 'grossWeight' && String(form.security.inventoryItems[index].netWeight ?? '').trim()) {
       fieldKeys.push(`${prefix}netWeight`);
     }
-    updateForm(nextForm, fieldKeys, 1);
+    if (field === 'itemId') {
+      inventoryItems.forEach((_, itemIndex) => {
+        fieldKeys.push(`security.inventoryItems.${itemIndex}.itemId`);
+      });
+    }
+    updateForm(nextForm, fieldKeys, recalculatesValues ? [1, 2] : 1);
+    if (field === 'appraisalDate' && isValidDate(value) && value <= getCurrentDateString()) {
+      const appraisalDateKey = `${prefix}appraisalDate`;
+      setValidationErrors((previousErrors) => {
+        const nextErrors = { ...previousErrors };
+        delete nextErrors[appraisalDateKey];
+        return nextErrors;
+      });
+    }
   };
 
   const addInventoryItem = () => {
@@ -2721,9 +3387,24 @@ export function LoanApplicationFormPage({
   };
 
   const navigateToStep = (targetStep) => {
-    setCurrentStep(targetStep);
-    if (readOnly || !hasAttemptedSubmit) setValidationErrors({});
-    else setValidationErrors(getStepErrors(targetStep, form, lookupOptions));
+    if (targetStep <= currentStep || readOnly) {
+      setCurrentStep(targetStep);
+      if (readOnly || !hasAttemptedSubmit) setValidationErrors({});
+      else setValidationErrors(getStepErrors(targetStep, form, lookupOptions));
+    } else {
+      for (let step = currentStep; step < targetStep; step += 1) {
+        const stepErrors = getStepErrors(step, form, lookupOptions);
+        if (Object.keys(stepErrors).length) {
+          setCurrentStep(step);
+          setValidationErrors(stepErrors);
+          focusFirstValidationError();
+          if (!readOnly) setShowFrontendSuccess(false);
+          return;
+        }
+      }
+      setCurrentStep(targetStep);
+      setValidationErrors({});
+    }
     if (!readOnly) setShowFrontendSuccess(false);
   };
 
@@ -2784,18 +3465,6 @@ export function LoanApplicationFormPage({
             </div>
 
             <div className={`loan-form-panel ${currentStep === 0 ? 'gold-account-info-panel' : ''} ${currentStep < steps.length - 1 ? 'gold-reference-step-panel' : ''}`} id="gold-loan-form-panel" role="tabpanel" aria-labelledby={`gold-loan-tab-${currentStep}`}>
-          {showFrontendSuccess && (
-            <div className="bank-master-success" role="status">
-              <Check size={17} aria-hidden="true" />
-              <span>
-                {isEditMode
-                  ? 'Changes saved in this browser.'
-                  : typeof onCreate === 'function'
-                    ? 'Gold Loan Application Submitted Successfully.'
-                    : 'Application submitted successfully.'}
-              </span>
-            </div>
-          )}
           {saveError && <div className="bank-master-alert" role="alert">{saveError}</div>}
           {lookupError && (
             <div className="bank-master-alert" role="alert">
@@ -2811,11 +3480,12 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   <div className="loan-form-grid gold-account-grid gold-account-primary-grid">
                     <LoanField id="customerId" label="Customer No" value={form.customerId} onChange={(value) => updateField('customerId', value)} error={validationErrors.customerId} maxLength={MAX_TEXT_LENGTH} strictCode onInvalidCodeInput={() => invalidCodeInput('customerId')} required />
-                    <LoanField id="branch" label="Branch" value={form.branch} onChange={(value) => updateField('branch', value)} options={getBranchOptions(form.branch)} error={validationErrors.branch} required />
+                    <LoanField id="branch" label="Branch" value={form.branch} onChange={(value) => updateField('branch', value)} options={getBranchOptions()} placeholder={branchesLoading ? 'Loading branches...' : branchError ? 'Branches unavailable' : '-- Select --'} error={validationErrors.branch} required />
                     <LoanField id="loanAccountNumber" label="Account No" value={form.loanAccountNumber} onChange={(value) => updateField('loanAccountNumber', value)} error={validationErrors.loanAccountNumber} maxLength={MAX_TEXT_LENGTH} strictCode onInvalidCodeInput={() => invalidCodeInput('loanAccountNumber')} placeholder="New account: leave blank" />
                     <LoanField id="effectiveDate" label="A/c Opening Date" type="date" value={form.effectiveDate} onChange={(value) => updateField('effectiveDate', value)} error={validationErrors.effectiveDate} required />
                   </div>
-                  {branchError && <p className="field-error" role="status">Branch list unavailable: {branchError}. Enter a branch code.</p>}
+                  {branchError && <p className="field-error" role="status">Branch options unavailable: {branchError}</p>}
+                  {loginBranchError && <p className="field-error" role="status">{loginBranchError}</p>}
 
                   <div className="loan-form-grid gold-account-grid gold-account-product-grid gold-form-row">
                     <div className="gold-account-product-pair">
@@ -2823,8 +3493,9 @@ export function LoanApplicationFormPage({
                         id="productCode"
                         label="Product Code"
                         value={form.productCode}
-                        onChange={productCodeOptions.length ? selectProductCode : (value) => updateField('productCode', value)}
-                        options={productCodeOptions.length ? withCurrentLookupValue(productCodeOptions, form.productCode) : undefined}
+                        onChange={selectProductCode}
+                        options={productCodeOptions}
+                        placeholder={productsLoading ? 'Loading products...' : productsError ? 'Products unavailable' : '-- Select --'}
                         error={validationErrors.productCode}
                         maxLength={30}
                         strictCode
@@ -2834,7 +3505,7 @@ export function LoanApplicationFormPage({
                       <LoanField id="productName" label="Product Name" value={form.productName} onChange={(value) => updateField('productName', value)} error={validationErrors.productName} maxLength={MAX_DESCRIPTION_LENGTH} readOnly={productCodeOptions.length > 0} placeholder="Product Name" required />
                     </div>
                   </div>
-                  {productsError && <p className="field-error" role="status">{productsError} Enter product details manually.</p>}
+                  {productsError && <p className="field-error" role="status">{productsError}</p>}
 
                   <div className="loan-form-grid gold-account-name-grid gold-form-row">
                     <LoanField id="title" label="A/c Name" value={form.title} onChange={(value) => updateField('title', value)} options={getLookupOptionsOrText('title', form.title)} error={validationErrors.title} required />
@@ -2847,28 +3518,39 @@ export function LoanApplicationFormPage({
                       <LoanField id="aliasPrefix" label="Alias Name" value={form.aliasPrefix} onChange={(value) => updateField('aliasPrefix', value)} options={getLookupOptionsOrText('title', form.aliasPrefix)} error={validationErrors.aliasPrefix} />
                       <LoanField id="aliasName" label="Alias Value" value={form.aliasName} onChange={(value) => updateField('aliasName', value)} error={validationErrors.aliasName} maxLength={MAX_NAME_LENGTH} placeholder="Alias Name" />
                     </div>
-                    <LoanField id="accountType" label="Account Type" value={form.accountType} onChange={() => {}} placeholder="Set by the system" readOnly />
+                    <LoanField id="accountType" label="Account Type" value={form.accountType} onChange={(value) => updateField('accountType', value)} options={getLookupOptionsOrText('accountType')} placeholder="-- Select --" />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-system-grid gold-form-row">
-                    <LoanField id="customerType" label="Customer Type" value={form.customerType} onChange={() => {}} placeholder="Set by the system" readOnly />
+                    <LoanField id="customerType" label="Customer Type" value={form.customerType} onChange={(value) => updateField('customerType', value)} options={getLookupOptionsOrText('customerType')} placeholder="-- Select --" />
                     <LoanField id="modeOfOperation" label="Mode of Operation" value={form.modeOfOperation} onChange={(value) => updateField('modeOfOperation', value)} options={getLookupOptionsOrText('modeOfOperation', form.modeOfOperation)} error={validationErrors.modeOfOperation} required />
-                    <LoanField id="accountStatus" label="Account Status" value={form.accountStatus} onChange={() => {}} placeholder="Set by the system" readOnly />
+                    <LoanField id="accountStatus" label="Account Status" value={form.accountStatus} onChange={(value) => updateField('accountStatus', value)} options={getLookupOptionsOrText('accountStatus')} placeholder="-- Select --" />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-freeze-grid gold-form-row">
                     <LoanField id="freezeType" label="Freeze Type" value={form.freezeType} onChange={(value) => updateField('freezeType', value)} options={getLookupOptionsOrText('freezeType', form.freezeType)} error={validationErrors.freezeType} />
-                    <LoanField id="freezeReason" label="Freeze Reason" value={form.freezeReason} onChange={(value) => updateField('freezeReason', value)} error={validationErrors.freezeReason} maxLength={MAX_TEXT_LENGTH} />
-                    <LoanField id="panNumber" label="PAN No" value={form.panNumber} onChange={(value) => updateField('panNumber', value.toUpperCase())} error={validationErrors.panNumber} maxLength={10} />
+                    <LoanField id="freezeReason" label="Freeze Reason" value={form.freezeReason} onChange={(value) => updateField('freezeReason', value)} error={validationErrors.freezeReason} maxLength={MAX_TEXT_LENGTH} required={freezeTypeRequiresReason(form.freezeType, lookupOptions)} />
+                    <LoanField
+                      id="panNumber"
+                      label="PAN No"
+                      value={form.panNumber}
+                      onChange={(value) => {
+                        const normalizedPan = value.toUpperCase();
+                        if (panInputPrefixPattern.test(normalizedPan)) updateField('panNumber', normalizedPan);
+                      }}
+                      error={validationErrors.panNumber}
+                      placeholder="ABCDE1234F"
+                      maxLength={10}
+                    />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-charges-grid gold-form-row">
-                    <LoanField id="collectCharges" label="Collect Charges" value={form.collectCharges} onChange={(value) => updateField('collectCharges', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.collectCharges} required />
-                    <LoanField id="statementFrequency" label="Statement Frequency" value={form.statementFrequency} onChange={(value) => updateField('statementFrequency', value)} options={getLookupOptionsOrText('statementFrequency', form.statementFrequency)} error={validationErrors.statementFrequency} required />
-                    <LoanField id="allowSweep" label="Allow Sweep" value={form.allowSweep} onChange={(value) => updateField('allowSweep', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.allowSweep} required />
+                    <LoanField id="collectCharges" label="Collect Charges" value={form.collectCharges} onChange={(value) => updateField('collectCharges', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.collectCharges} required />
+                    <LoanField id="statementFrequency" label="Statement Frequency" value={form.statementFrequency} onChange={(value) => updateField('statementFrequency', value)} options={getLookupOptionsOrText('statementFrequency')} error={validationErrors.statementFrequency} required />
+                    <LoanField id="allowSweep" label="Allow Sweep" value={form.allowSweep} onChange={(value) => updateField('allowSweep', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.allowSweep} required />
                     <LoanField id="nextPrintingDate" label="Next Printing Date" type="date" value={form.nextPrintingDate} onChange={(value) => updateField('nextPrintingDate', value)} error={validationErrors.nextPrintingDate} />
                   </div>
                   <div className="loan-form-grid gold-account-grid gold-account-dates-grid gold-form-row">
-                    <LoanField id="baseCurrency" label="Base CCY" value={form.baseCurrency} onChange={(value) => updateField('baseCurrency', value)} options={getLookupOptionsOrText('baseCurrency', form.baseCurrency)} error={validationErrors.baseCurrency} required />
+                    <LoanField id="baseCurrency" label="Base CCY" value={form.baseCurrency} onChange={(value) => updateField('baseCurrency', value)} options={getLookupOptionsOrText('baseCurrency')} error={validationErrors.baseCurrency} required />
                     <LoanField id="lastTransactionDate" label="Last Transaction Date" type="date" value={form.lastTransactionDate} onChange={(value) => updateField('lastTransactionDate', value)} error={validationErrors.lastTransactionDate} max={getCurrentDateString()} />
-                    <LoanField id="hniIndicator" label="HNI Indicator" value={form.hniIndicator} onChange={(value) => updateField('hniIndicator', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.hniIndicator} required />
+                    <LoanField id="hniIndicator" label="HNI Indicator" value={form.hniIndicator} onChange={(value) => updateField('hniIndicator', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.hniIndicator} required />
                   </div>
                   <div className="loan-form-grid gold-account-manager-grid gold-form-row">
                     <LoanField id="relationshipManagerCode" label="Relationship Manager" value={form.relationshipManagerCode} onChange={(value) => updateField('relationshipManagerCode', value)} error={validationErrors.relationshipManagerCode} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('relationshipManagerCode')} placeholder="Code" />
@@ -2883,7 +3565,7 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-no', label: 'Customer No', value: form.customerId, onChange: (value) => updateField('customerId', value), error: validationErrors.customerId, maxLength: MAX_TEXT_LENGTH, strictCode: true, onInvalidCodeInput: () => invalidCodeInput('customerId'), readOnly: false, required: true },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-form-context')}
@@ -2929,20 +3611,31 @@ export function LoanApplicationFormPage({
                           <tr key={nominee.id}>
                             <td>{index + 1}</td>
                             <td><LoanField id={`${nominee.id}-fullName`} label="Full Name" value={nominee.fullName} onChange={(value) => updateNominee(nominee.id, 'fullName', value)} error={nomineeFieldError(nominee, 'fullName')} maxLength={MAX_NAME_LENGTH} strictName onInvalidNameInput={() => invalidNameInput(`nominees.${nominee.id}.fullName`)} required /></td>
-                            <td><LoanField id={`${nominee.id}-relation`} label="Relation" value={nominee.relation} onChange={(value) => updateNominee(nominee.id, 'relation', value)} options={getLookupOptionsOrText('relation', nominee.relation)} error={nomineeFieldError(nominee, 'relation')} required /></td>
+                            <td><LoanField id={`${nominee.id}-relation`} label="Relation" value={nominee.relation} onChange={(value) => updateNominee(nominee.id, 'relation', value)} options={getLookupOptionsOrText('relation')} error={nomineeFieldError(nominee, 'relation')} required /></td>
                             <td><LoanField id={`${nominee.id}-dob`} label="Date of Birth" type="date" value={nominee.dob} onChange={(value) => updateNominee(nominee.id, 'dob', value)} error={nomineeFieldError(nominee, 'dob')} /></td>
                             <td><LoanField id={`${nominee.id}-guardian`} label="Guardian Name" value={nominee.guardian} onChange={(value) => updateNominee(nominee.id, 'guardian', value)} error={nomineeFieldError(nominee, 'guardian')} maxLength={MAX_NAME_LENGTH} /></td>
                             <td><LoanField id={`${nominee.id}-place`} label="Place" value={nominee.place} onChange={(value) => updateNominee(nominee.id, 'place', value)} error={nomineeFieldError(nominee, 'place')} maxLength={MAX_TEXT_LENGTH} /></td>
                             <td><LoanField id={`${nominee.id}-documents`} label="Documents" value={nominee.documents} onChange={(value) => updateNominee(nominee.id, 'documents', value)} error={nomineeFieldError(nominee, 'documents')} maxLength={MAX_TEXT_LENGTH} /></td>
                             <td>
                               <label className="gold-upload-field" htmlFor={`${nominee.id}-upload`}>
-                                <span className="sr-only">Upload nominee document</span>
-                                <span className="gold-upload-label">Upload document</span>
-                                <input id={`${nominee.id}-upload`} type="file" onChange={(event) => updateNominee(nominee.id, 'uploadFileName', event.target.files?.[0]?.name || '')} />
-                                {nominee.uploadFileName && <span className="gold-upload-name">{nominee.uploadFileName}</span>}
+                                <span className="gold-upload-trigger">
+                                  <Paperclip size={13} aria-hidden="true" />
+                                  <span>Attach</span>
+                                </span>
+                                <input
+                                  id={`${nominee.id}-upload`}
+                                  type="file"
+                                  aria-label="Upload nominee document"
+                                  onChange={(event) => updateNominee(nominee.id, 'uploadFileName', event.target.files?.[0]?.name || '')}
+                                />
+                                {nominee.uploadFileName && (
+                                  <span className="gold-upload-name" title={nominee.uploadFileName}>
+                                    {nominee.uploadFileName}
+                                  </span>
+                                )}
                               </label>
                             </td>
-                            <td><LoanField id={`${nominee.id}-mobile`} label="Mobile" type="tel" value={nominee.mobile} onChange={(value) => updateNominee(nominee.id, 'mobile', value.replace(/\D/g, '').slice(0, 10))} error={nomineeFieldError(nominee, 'mobile')} maxLength={10} required /></td>
+                            <td><LoanField id={`${nominee.id}-mobile`} label="Mobile" type="tel" value={nominee.mobile} onChange={(value) => updateNominee(nominee.id, 'mobile', value)} error={nomineeFieldError(nominee, 'mobile')} numericOnly onInvalidNumericInput={(value) => invalidNumericInput(`nominees.${nominee.id}.mobile`, value)} maxLength={10} onInvalidLengthInput={() => invalidLengthInput(`nominees.${nominee.id}.mobile`, 'Mobile number', 10)} required /></td>
                             <td><LoanField id={`${nominee.id}-sharePct`} label="Share (%)" type="number" min="0" max="100" step="0.01" value={nominee.sharePct} onChange={(value) => updateNominee(nominee.id, 'sharePct', value)} error={nomineeFieldError(nominee, 'sharePct')} required /></td>
                           </tr>
                         ))}
@@ -2950,7 +3643,6 @@ export function LoanApplicationFormPage({
                     </table>
                   </div>
                 </div>
-                {renderStepOk()}
               </div>
             )}
 
@@ -2959,7 +3651,7 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                   ], 'gold-form-context gold-name-context')}
                   <div className="loan-form-grid gold-limit-entry-grid gold-limit-entry-three-grid gold-form-row">
                     <LoanField id="sanctionLimit" label="Sanctioned Limit" type="number" min="0.01" step="any" value={form.sanctionLimit} onChange={(value) => updateField('sanctionLimit', value)} error={validationErrors.sanctionLimit} required />
@@ -2974,46 +3666,73 @@ export function LoanApplicationFormPage({
                     <LoanField id="totalInterestRate" label="Total Interest Rate (%)" type="number" value={form.totalInterestRate} error={validationErrors.totalInterestRate} readOnly required />
                   </div>
                   <div className="loan-form-grid gold-limit-entry-grid gold-limit-repayment-grid gold-form-row">
-                    <LoanField id="emiFixed" label="EMI Date Fixed" value={form.emiFixed} onChange={(value) => updateField('emiFixed', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.emiFixed} required />
-                    <LoanField id="emi" label="EMI (Y/N)" value={form.emi} onChange={(value) => updateField('emi', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.emi} required />
-                    <LoanField id="bulletPayment" label="Bullet Payment" value={form.bulletPayment} onChange={(value) => updateField('bulletPayment', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.bulletPayment} required />
+                    <LoanField id="emiFixed" label="EMI Date Fixed" value={form.emiFixed} onChange={(value) => updateField('emiFixed', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.emiFixed} required />
+                    <LoanField id="emi" label="EMI (Y/N)" value={form.emi} onChange={(value) => updateField('emi', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.emi} required />
+                    <LoanField id="bulletPayment" label="Bullet Payment" value={form.bulletPayment} onChange={(value) => updateField('bulletPayment', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.bulletPayment} required />
                     <LoanField id="instalmentAmount" label="Instalment Amount" type="number" min="0.01" step="any" value={form.instalmentAmount} onChange={(value) => updateField('instalmentAmount', value)} error={validationErrors.instalmentAmount} required={form.emi === 'Yes'} />
                     <LoanField id="tenureMonths" label="Tenure (months)" type="number" min="1" max="600" step="1" value={form.tenureMonths} onChange={(value) => updateField('tenureMonths', value)} error={validationErrors.tenureMonths} required />
-                    <LoanField id="moratorium" label="Moratorium (Y/N)" value={form.moratorium} onChange={(value) => updateField('moratorium', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.moratorium} required />
-                    <LoanField id="moratoriumMonths" label="Moratorium Period (months)" type="number" min="0" max="600" step="1" value={form.moratoriumMonths} onChange={(value) => updateField('moratoriumMonths', value)} error={validationErrors.moratoriumMonths} disabled={form.moratorium === 'No'} />
+                    <LoanField id="moratorium" label="Moratorium (Y/N)" value={form.moratorium} onChange={(value) => updateField('moratorium', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.moratorium} required />
+                    <LoanField id="moratoriumMonths" label="Moratorium Period (months)" type="number" min="0" max="600" step="1" value={form.moratoriumMonths} onChange={(value) => updateField('moratoriumMonths', value)} error={validationErrors.moratoriumMonths} required={form.moratorium === 'Yes'} disabled={form.moratorium === 'No'} />
                     <LoanField id="repaymentStartDate" label="Instalment Start Date" type="date" value={form.repaymentStartDate} onChange={(value) => updateField('repaymentStartDate', value)} error={validationErrors.repaymentStartDate} required={form.emi === 'Yes'} />
                     <LoanField id="instalmentEndDate" label="Instalment End Date" type="date" value={form.instalmentEndDate} onChange={(value) => updateField('instalmentEndDate', value)} error={validationErrors.instalmentEndDate} required={form.emi === 'Yes'} />
                     <LoanField id="expiryDate" label="Expiry Date" type="date" value={form.expiryDate} onChange={(value) => updateField('expiryDate', value)} error={validationErrors.expiryDate} required />
                   </div>
                   <div className="loan-form-grid gold-limit-entry-grid gold-limit-classification-grid gold-form-row">
-                    <LoanField id="assetClassification" label="Asset Classification" value={form.assetClassification} onChange={(value) => updateField('assetClassification', value)} options={getLookupOptionsOrText('assetClassification', form.assetClassification)} error={validationErrors.assetClassification} required />
-                    <LoanField id="instalmentCycle" label="Instalment Cycle" value={form.instalmentCycle} onChange={(value) => updateField('instalmentCycle', value)} options={getLookupOptionsOrText('instalmentCycle', form.instalmentCycle)} error={validationErrors.instalmentCycle} required />
-                    <LoanField id="rescheduled" label="Rescheduled (Y/N)" value={form.rescheduled} onChange={(value) => updateField('rescheduled', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors.rescheduled} required />
+                    <LoanField id="assetClassification" label="Asset Classification" value={form.assetClassification} onChange={(value) => updateField('assetClassification', value)} options={getLookupOptionsOrText('assetClassification')} error={validationErrors.assetClassification} required />
+                    <LoanField id="instalmentCycle" label="Instalment Cycle" value={form.instalmentCycle} onChange={(value) => updateField('instalmentCycle', value)} options={getLookupOptionsOrText('instalmentCycle')} error={validationErrors.instalmentCycle} required />
+                    <LoanField id="rescheduled" label="Rescheduled (Y/N)" value={form.rescheduled} onChange={(value) => updateField('rescheduled', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors.rescheduled} required />
                   </div>
                   <div className="loan-gold-radio-bar">
                     <fieldset className="loan-radio-group">
                       <legend>Customer Sourced</legend>
-                      {['Walkin', 'Lead by staff', 'Referred by Customer'].map((value) => (
-                        <label key={value}>
-                          <input type="radio" name="gold-customer-sourced" checked={form.customerSourced === value} onChange={() => updateField('customerSourced', value)} />
-                          {value}
+                      {getLookupOptionsOrText('customerSourced').map((option) => (
+                        <label key={option.value}>
+                          <input
+                            type="radio"
+                            name="gold-customer-sourced"
+                            checked={[option.value, option.code, option.name, option.label].some((candidate) => (
+                              candidate !== undefined
+                              && String(candidate) === String(form.customerSourced ?? '')
+                            ))}
+                            onChange={() => updateField('customerSourced', option.value)}
+                            aria-invalid={Boolean(validationErrors.customerSourced)}
+                          />
+                          {option.label}
                         </label>
                       ))}
+                      {!getLookupOptionsOrText('customerSourced').length && (
+                        <span className="field-error" role="status">
+                          {lookupsLoading ? 'Loading customer source options...' : 'No customer source options are available from the backend.'}
+                        </span>
+                      )}
                       {validationErrors.customerSourced && <span className="field-error" role="alert">{validationErrors.customerSourced}</span>}
                     </fieldset>
                     <fieldset className="loan-radio-group">
                       <legend>Repayment Type</legend>
-                      {['EMI', 'Bullet', 'Partial', 'Interest Payment'].map((value) => (
-                        <label key={value}>
-                          <input type="radio" name="gold-repayment-type" checked={form.repaymentType === value} onChange={() => updateField('repaymentType', value)} />
-                          {value}
+                      {getLookupOptionsOrText('repaymentType').map((option) => (
+                        <label key={option.value}>
+                          <input
+                            type="radio"
+                            name="gold-repayment-type"
+                            checked={[option.value, option.code, option.name, option.label].some((candidate) => (
+                              candidate !== undefined
+                              && String(candidate) === String(form.repaymentType ?? '')
+                            ))}
+                            onChange={() => updateField('repaymentType', option.value)}
+                            aria-invalid={Boolean(validationErrors.repaymentType)}
+                          />
+                          {option.label}
                         </label>
                       ))}
+                      {!getLookupOptionsOrText('repaymentType').length && (
+                        <span className="field-error" role="status">
+                          {lookupsLoading ? 'Loading repayment type options...' : 'No repayment type options are available from the backend.'}
+                        </span>
+                      )}
                       {validationErrors.repaymentType && <span className="field-error" role="alert">{validationErrors.repaymentType}</span>}
                     </fieldset>
                   </div>
                 </div>
-                {renderStepOk()}
               </div>
             )}
 
@@ -3030,7 +3749,7 @@ export function LoanApplicationFormPage({
                       required: true,
                       readOnly: false,
                     },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-amount', label: 'Sanction Amount', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-form-context gold-charge-context')}
@@ -3048,14 +3767,13 @@ export function LoanApplicationFormPage({
                         label={label}
                         value={form.charges[field]}
                         onChange={(value) => updateSectionField('charges', field, value)}
-                        options={['Yes', 'No'].map((value) => ({ value, label: value }))}
+                        options={getLookupOptionsOrText('yesNo')}
                         error={validationErrors[`charges.${field}`]}
                         required
                       />
                     ))}
                   </div>
                 </div>
-                {renderStepOk()}
               </div>
             )}
 
@@ -3064,17 +3782,17 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-limit', label: 'Sanctioned Limit', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-form-context gold-name-context')}
                   <div className="loan-form-grid gold-basic-maintenance-grid gold-basic-reference-grid gold-form-row">
                     <LoanField id="basic-termCode" label="Term Code" value={form.basicDetails.termCode} onChange={(value) => updateSectionField('basicDetails', 'termCode', value)} options={getLookupOptionsOrText('termCode', form.basicDetails.termCode)} error={validationErrors['basicDetails.termCode']} required />
                     <LoanField id="basic-borrowerCategory" label="Borrower Category" value={form.basicDetails.borrowerCategory} onChange={(value) => updateSectionField('basicDetails', 'borrowerCategory', value)} options={getLookupOptionsOrText('borrowerCategory', form.basicDetails.borrowerCategory)} error={validationErrors['basicDetails.borrowerCategory']} required />
-                    <LoanField id="basic-weakerSection" label="Weaker Section" value={form.basicDetails.weakerSection} onChange={(value) => updateSectionField('basicDetails', 'weakerSection', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.weakerSection']} required />
+                    <LoanField id="basic-weakerSection" label="Weaker Section" value={form.basicDetails.weakerSection} onChange={(value) => updateSectionField('basicDetails', 'weakerSection', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors['basicDetails.weakerSection']} required />
                     <LoanField id="basic-weakerCategory" label="Weaker Category" value={form.basicDetails.weakerCategory} onChange={(value) => updateSectionField('basicDetails', 'weakerCategory', value)} options={getLookupOptionsOrText('weakerCategory', form.basicDetails.weakerCategory)} error={validationErrors['basicDetails.weakerCategory']} required />
-                    <LoanField id="basic-womenCategory" label="Women Category" value={form.basicDetails.womenCategory} onChange={(value) => updateSectionField('basicDetails', 'womenCategory', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.womenCategory']} required />
-                    <LoanField id="basic-prioritySector" label="Priority Sector" value={form.basicDetails.prioritySector} onChange={(value) => updateSectionField('basicDetails', 'prioritySector', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.prioritySector']} required />
+                    <LoanField id="basic-womenCategory" label="Women Category" value={form.basicDetails.womenCategory} onChange={(value) => updateSectionField('basicDetails', 'womenCategory', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors['basicDetails.womenCategory']} required />
+                    <LoanField id="basic-prioritySector" label="Priority Sector" value={form.basicDetails.prioritySector} onChange={(value) => updateSectionField('basicDetails', 'prioritySector', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors['basicDetails.prioritySector']} required />
                     <LoanField id="basic-priorityCategory" label="Priority Category" value={form.basicDetails.priorityCategory} onChange={(value) => updateSectionField('basicDetails', 'priorityCategory', value)} options={getLookupOptionsOrText('priorityCategory', form.basicDetails.priorityCategory)} error={validationErrors['basicDetails.priorityCategory']} required />
                     <LoanField id="basic-prioritySubCategory" label="Priority Sub Category" value={form.basicDetails.prioritySubCategory} onChange={(value) => updateSectionField('basicDetails', 'prioritySubCategory', value)} options={getLookupOptionsOrText('prioritySubCategory', form.basicDetails.prioritySubCategory)} error={validationErrors['basicDetails.prioritySubCategory']} required />
                     <LoanField id="basic-purposeCode" label="Purpose Code" value={form.basicDetails.purposeCode} onChange={(value) => updateSectionField('basicDetails', 'purposeCode', value)} error={validationErrors['basicDetails.purposeCode']} maxLength={30} strictCode onInvalidCodeInput={() => invalidCodeInput('basicDetails.purposeCode')} required />
@@ -3084,10 +3802,9 @@ export function LoanApplicationFormPage({
                     <LoanField id="basic-industryType" label="Industry Type" value={form.basicDetails.industryType} onChange={(value) => updateSectionField('basicDetails', 'industryType', value)} options={getLookupOptionsOrText('industryType', form.basicDetails.industryType)} error={validationErrors['basicDetails.industryType']} required />
                     <LoanField id="basic-npaFrequency" label="NPA Frequency" value={form.basicDetails.npaFrequency} onChange={(value) => updateSectionField('basicDetails', 'npaFrequency', value)} options={getLookupOptionsOrText('npaFrequency', form.basicDetails.npaFrequency)} error={validationErrors['basicDetails.npaFrequency']} required />
                     <LoanField id="basic-industrySubType" label="Industry Sub-Type" value={form.basicDetails.industrySubType} onChange={(value) => updateSectionField('basicDetails', 'industrySubType', value)} options={getLookupOptionsOrText('industrySubType', form.basicDetails.industrySubType)} error={validationErrors['basicDetails.industrySubType']} required />
-                    <LoanField id="basic-secured" label="Secured" value={form.basicDetails.secured} onChange={(value) => updateSectionField('basicDetails', 'secured', value)} options={['Yes', 'No'].map((value) => ({ value, label: value }))} error={validationErrors['basicDetails.secured']} required />
+                    <LoanField id="basic-secured" label="Secured" value={form.basicDetails.secured} onChange={(value) => updateSectionField('basicDetails', 'secured', value)} options={getLookupOptionsOrText('yesNo')} error={validationErrors['basicDetails.secured']} required />
                   </div>
                 </div>
-                {renderStepOk()}
               </div>
             )}
 
@@ -3096,7 +3813,7 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'customer-no', label: 'Customer No', value: form.customerId, onChange: (value) => updateField('customerId', value), error: validationErrors.customerId, maxLength: MAX_TEXT_LENGTH, strictCode: true, onInvalidCodeInput: () => invalidCodeInput('customerId'), readOnly: false, required: true },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'customer-name', label: 'Name', value: [form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ') },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-form-context')}
@@ -3150,7 +3867,7 @@ export function LoanApplicationFormPage({
                               <td><LoanField id={`${item.id}-description`} label="Ornament Description" value={item.ornamentDescription} onChange={(value) => updateInventoryItem(index, 'ornamentDescription', value)} error={fieldError('ornamentDescription')} maxLength={MAX_DESCRIPTION_LENGTH} onInvalidLengthInput={() => invalidLengthInput(`security.inventoryItems.${index}.ornamentDescription`, 'Ornament description', MAX_DESCRIPTION_LENGTH)} required /></td>
                               <td><LoanField id={`${item.id}-grossWeight`} label="Gross Weight" type="number" min="0.01" step="any" value={item.grossWeight} onChange={(value) => updateInventoryItem(index, 'grossWeight', value)} error={fieldError('grossWeight')} required /></td>
                               <td><LoanField id={`${item.id}-netWeight`} label="Net Weight" type="number" min="0.01" step="any" value={item.netWeight} onChange={(value) => updateInventoryItem(index, 'netWeight', value)} error={fieldError('netWeight')} required /></td>
-                              <td><LoanField id={`${item.id}-appraisalDate`} label="Appraisal Date" type="date" value={item.appraisalDate} onChange={(value) => updateInventoryItem(index, 'appraisalDate', value)} error={fieldError('appraisalDate')} required /></td>
+                              <td><LoanField id={`${item.id}-appraisalDate`} label="Appraisal Date" type="date" value={item.appraisalDate} onChange={(value) => updateInventoryItem(index, 'appraisalDate', value)} error={fieldError('appraisalDate')} max={getCurrentDateString()} required /></td>
                               <td><LoanField id={`${item.id}-purity`} label="Purity" value={item.purity} onChange={(value) => updateInventoryItem(index, 'purity', value)} options={getLookupOptionsOrText('purity', item.purity)} error={fieldError('purity')} required /></td>
                               <td><LoanField id={`${item.id}-rate`} label="Rate" type="number" min="0.01" step="any" value={item.rate} onChange={(value) => updateInventoryItem(index, 'rate', value)} error={fieldError('rate')} required /></td>
                               <td><LoanField id={`${item.id}-amount`} label="Amount" value={item.amount} placeholder="Auto" readOnly /></td>
@@ -3172,7 +3889,6 @@ export function LoanApplicationFormPage({
                     <LoanField id="limitAvailable" label="Limit Available for Sanction" value={form.security.limitAvailable} placeholder="Auto" error={validationErrors['security.limitAvailable']} readOnly />
                   </div>
                 </div>
-                {renderStepOk()}
               </div>
             )}
 
@@ -3181,7 +3897,7 @@ export function LoanApplicationFormPage({
                 <div className="loan-form-section-inner gold-maintenance-fields">
                   {renderSectionContext([
                     { id: 'account-id', label: 'Account ID', value: form.loanAccountNumber || 'New account' },
-                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(form.branch), error: validationErrors.branch, readOnly: false, required: true },
+                    { id: 'branch', label: 'Branch', value: form.branch, onChange: (value) => updateField('branch', value), options: getBranchOptions(), error: validationErrors.branch, readOnly: false, required: true },
                     { id: 'sanction-amount', label: 'Sanction Amount', value: form.sanctionLimit },
                     { id: 'effective-date', label: 'Effective Date', value: form.effectiveDate, type: 'date', onChange: (value) => updateField('effectiveDate', value), error: validationErrors.effectiveDate, readOnly: false, required: true },
                   ], 'gold-form-context gold-disbursement-context')}
@@ -3202,46 +3918,34 @@ export function LoanApplicationFormPage({
 
             </fieldset>
             <div className="loan-step-actions">
-              {currentStep > 0 && (
-                <button
-                  className="loan-secondary-btn"
-                  type="button"
-                  onClick={goToPreviousStep}
-                >
-                  <ArrowLeft size={16} aria-hidden="true" />
-                  Previous
+              {!readOnly && currentStep > 0 && (
+                <button className="loan-secondary-btn" type="button" onClick={handleCancel}>
+                  Cancel
                 </button>
               )}
-              {currentStep < steps.length - 1 && readOnly && (
+              <button
+                className="loan-secondary-btn"
+                type="button"
+                onClick={currentStep > 0 ? goToPreviousStep : handleCancel}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+                Back
+              </button>
+              {currentStep < steps.length - 1 && (
                 <button
                   className="loan-primary-btn"
                   type="button"
                   onClick={goToNextStep}
-                  disabled={isConfirmingNext}
+                  disabled={formDataLoading || isConfirmingNext}
                 >
                   {isConfirmingNext ? 'Confirming...' : 'Next'}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               )}
               {!readOnly && currentStep === steps.length - 1 && (
-                <button className="loan-primary-btn" type="submit" disabled={isSubmitting}>
+                <button className="loan-primary-btn" type="submit" disabled={isSubmitting || formDataLoading}>
                   {isSubmitting ? 'Saving...' : isEditMode ? 'Save Changes' : 'Submit'}
                   <Check size={16} aria-hidden="true" />
-                </button>
-              )}
-              {!readOnly && (
-                <button className="loan-secondary-btn" type="button" onClick={handleCancel}>
-                  Cancel
-                </button>
-              )}
-              {!readOnly && currentStep === 0 && (
-                <button
-                  className="loan-primary-btn"
-                  type="button"
-                  onClick={goToNextStep}
-                  disabled={isConfirmingNext}
-                >
-                  {isConfirmingNext ? 'Confirming...' : 'OK'}
                 </button>
               )}
             </div>
@@ -3249,6 +3953,44 @@ export function LoanApplicationFormPage({
             </div>
           </div>
         </Card>
+
+        {showFrontendSuccess && (
+          <div className="loan-delete-overlay" role="presentation">
+            <section
+              className="loan-delete-dialog gold-save-success-dialog"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="gold-save-success-title"
+              aria-describedby="gold-save-success-message"
+              onKeyDown={(event) => {
+                if (event.key === 'Tab') {
+                  event.preventDefault();
+                  successOkButtonRef.current?.focus();
+                }
+              }}
+            >
+              <div className="gold-save-success-icon" aria-hidden="true">
+                <CheckCircle2 size={30} />
+              </div>
+              <h2 id="gold-save-success-title">
+                {isEditMode
+                  ? 'Gold Loan Application Updated Successfully'
+                  : 'Gold Loan Application Created Successfully'}
+              </h2>
+              <p id="gold-save-success-message">Select OK to return to the Gold Loan Dashboard.</p>
+              <div className="loan-delete-actions gold-save-success-actions">
+                <button
+                  ref={successOkButtonRef}
+                  className="gold-save-success-ok"
+                  type="button"
+                  onClick={handleSuccessOk}
+                >
+                  OK
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
 
         {partyToDelete && (
           <div className="loan-delete-overlay" role="presentation">
@@ -3285,6 +4027,38 @@ export function LoanApplicationFormPage({
           </div>
         )}
         <style jsx>{`
+          .gold-save-success-dialog {
+            text-align: center;
+          }
+
+          .gold-save-success-icon {
+            display: grid;
+            width: 52px;
+            height: 52px;
+            place-items: center;
+            margin: 0 auto 14px;
+            border-radius: 50%;
+            background: #e8f6ef;
+            color: #218557;
+          }
+
+          .gold-save-success-actions {
+            justify-content: center;
+          }
+
+          .gold-save-success-ok {
+            min-width: 92px;
+            min-height: 38px;
+            padding: 0 18px;
+            border: 1px solid #287b59;
+            border-radius: 7px;
+            background: #287b59;
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+          }
+
           .loan-form-readonly-fieldset {
             min-width: 0;
             margin: 0;
@@ -3548,19 +4322,56 @@ export function LoanApplicationFormPage({
           }
 
           :global(.loan-application-shell .gold-upload-field) {
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 5px;
             min-width: 0;
           }
 
-          :global(.loan-application-shell .gold-upload-label) {
-            color: #365c6c;
+          :global(.loan-application-shell .gold-upload-trigger) {
+            display: inline-flex;
+            flex: 0 0 auto;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            min-height: 27px;
+            padding: 0 7px;
+            border: 1px solid #9bb3c2;
+            border-radius: 4px;
+            background: #f7fbff;
+            color: #315f80;
             font-size: 10px;
             font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
           }
 
           :global(.loan-application-shell .gold-upload-field input) {
-            max-width: 100%;
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+            opacity: 0;
+          }
+
+          :global(.loan-application-shell .gold-upload-field:focus-within .gold-upload-trigger) {
+            outline: 2px solid #177e7a;
+            outline-offset: 2px;
+          }
+
+          :global(.loan-application-shell .gold-upload-name) {
             min-width: 0;
+            overflow: hidden;
+            color: #526977;
             font-size: 9px;
+            text-overflow: ellipsis;
+            white-space: nowrap;
           }
 
           :global(.loan-application-shell .gold-charges-list) {
@@ -4146,10 +4957,6 @@ export function LoanApplicationFormPage({
             font-size: 9px;
           }
 
-          :global(.loan-application-shell .gold-upload-label) {
-            display: none;
-          }
-
           :global(.loan-application-shell .gold-nominee-table),
           :global(.loan-application-shell .gold-inventory-table) {
             border: 1px solid #8198a7;
@@ -4199,7 +5006,7 @@ export function LoanApplicationFormPage({
           }
 
           :global(.loan-application-shell .loan-form-panel .loan-step-actions) {
-            justify-content: flex-start;
+            justify-content: flex-end;
             gap: 7px;
             margin-top: 8px;
             padding-top: 7px;
@@ -4207,7 +5014,7 @@ export function LoanApplicationFormPage({
           }
 
           :global(.loan-application-shell .loan-form-panel .loan-step-actions .loan-primary-btn) {
-            margin-left: auto;
+            margin-left: 0;
           }
 
           :global(.loan-application-shell .loan-primary-btn) {
@@ -4297,10 +5104,6 @@ export function LoanApplicationFormPage({
             }
 
             :global(.loan-application-shell .gold-nominee-table .loan-field > span:first-child) {
-              display: block;
-            }
-
-            :global(.loan-application-shell .gold-upload-label) {
               display: block;
             }
 
@@ -5743,7 +6546,7 @@ export function LoanApplicationFormPage({
           }
 
           :global(.loan-application-shell .gold-reference-step-panel .loan-step-actions) {
-            justify-content: flex-start;
+            justify-content: flex-end;
             border-top: 1px solid #b5c8d6;
             background: #fff;
           }
@@ -5967,23 +6770,6 @@ export function LoanApplicationFormPage({
             width: 100%;
           }
 
-          :global(.loan-application-shell .gold-next-step-section .gold-next-step-ok-row) {
-            justify-content: flex-start;
-            margin-top: auto;
-            padding: 8px 12px 12px;
-          }
-
-          :global(.loan-application-shell .gold-next-step-section .gold-next-step-ok-row button) {
-            min-width: 68px;
-            min-height: 26px;
-            padding: 0 12px;
-            border: 1px solid #b5c8d6;
-            border-radius: 3px;
-            background: #f7fbff;
-            color: #274f6b;
-            font-size: 10px;
-          }
-
           :global(.loan-application-shell .gold-account-info-panel .loan-step-actions) {
             justify-content: flex-end;
           }
@@ -6176,6 +6962,40 @@ export function LoanApplicationFormPage({
 
             :global(.loan-application-shell .gold-account-info-section .gold-account-freeze-grid > .loan-field:nth-child(3)) {
               grid-template-columns: minmax(100px, 35%) minmax(0, 136px);
+            }
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)) {
+            width: 280px;
+            grid-template-columns: 54px 226px;
+          }
+
+          :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2) select) {
+            width: 226px;
+            max-width: 226px;
+          }
+
+          @media (max-width: 1000px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)) {
+              width: auto;
+              grid-template-columns: minmax(78px, 86px) minmax(0, 220px);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2) select) {
+              width: 220px;
+              max-width: 100%;
+            }
+          }
+
+          @media (max-width: 720px) {
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2)) {
+              width: 100%;
+              grid-column: 1 / -1;
+              grid-template-columns: minmax(100px, 35%) minmax(0, 1fr);
+            }
+
+            :global(.loan-application-shell .gold-account-info-section .gold-account-primary-grid > .loan-field:nth-child(2) select) {
+              width: 100%;
             }
           }
         `}</style>
