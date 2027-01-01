@@ -20,7 +20,6 @@ import {
   readSavedGoldLoanApplications,
   getApplicationId,
   getCustomerName,
-  getCustomerCategory,
   getStatusLabel,
   formatAmount,
   formatApplicationDate,
@@ -42,7 +41,7 @@ import {
 } from '../../services/retail_loan_application';
 import { ensurePermission } from '../../lib/permissions';
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 5;
 const normalizeLookupName = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function getApplicationDateKey(value) {
@@ -106,6 +105,12 @@ export default function LoanDashboardPage() {
   const [routedApplicationError, setRoutedApplicationError] = useState('');
   const [apiApplicationIds, setApiApplicationIds] = useState(() => new Set());
   const applications = dashboardApplications;
+
+  useEffect(() => {
+    if (!applicationSaveNotice) return undefined;
+    const timeoutId = window.setTimeout(() => setApplicationSaveNotice(''), 3000);
+    return () => window.clearTimeout(timeoutId);
+  }, [applicationSaveNotice]);
 
   useEffect(() => {
     try {
@@ -295,7 +300,10 @@ export default function LoanDashboardPage() {
         sourceIndex: index,
         id: getApplicationId(application),
         customerName: getCustomerName(application),
-        category: getCustomerCategory(application, []),
+        customerId: application.customerId
+          || application.retailLoanForm?.customerId
+          || application.goldLoanForm?.customerId
+          || 'Not available',
         loanType: application.product || application.loanType || 'Not specified',
         applicationDateKey: getApplicationDateKey(
           application.applicationDate || application.createdAt || application.date,
@@ -328,9 +336,9 @@ export default function LoanDashboardPage() {
       .map(normalizeLookupName)
       .filter(Boolean);
 
-    return applicationRows.filter(({ application, id, customerName, category, loanType, applicationDateKey }) => {
+    return applicationRows.filter(({ application, id, customerName, customerId, loanType, applicationDateKey }) => {
       const searchMatches = !normalizedSearch
-        || [id, customerName, category, loanType].some((value) =>
+        || [id, customerName, customerId, loanType].some((value) =>
           String(value).toLowerCase().includes(normalizedSearch),
         );
       const recordStatusKeys = [
@@ -651,13 +659,33 @@ export default function LoanDashboardPage() {
                 <Search size={16} aria-hidden="true" />
                 <input
                   id="loan-application-search"
-                  type="search"
+                  type="text"
                   value={searchInput}
-                  onChange={(event) => setSearchInput(event.target.value)}
-                  placeholder="ID, customer, category, or loan type"
+                  onChange={(event) => setSearchInput(event.target.value.replace(/[^a-zA-Z0-9 ]/g, ''))}
+                  placeholder="ID, customer, customer ID, or loan type"
                   aria-label="Search loan applications"
                 />
-                <button type="submit" aria-label="Search applications" title="Search">
+                {searchInput && (
+                  <button
+                    className="loan-search-clear"
+                    type="button"
+                    aria-label="Clear search filter"
+                    title="Clear search"
+                    onClick={() => {
+                      setSearchInput('');
+                      setSearchTerm('');
+                      setCurrentPage(1);
+                    }}
+                  >
+                    <X size={15} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  className={searchInput.trim() ? 'loan-search-submit has-value' : 'loan-search-submit'}
+                  type="submit"
+                  aria-label="Search applications"
+                  title="Search"
+                >
                   <Search size={15} aria-hidden="true" />
                 </button>
               </div>
@@ -714,7 +742,7 @@ export default function LoanDashboardPage() {
           <Card className="loan-table-card">
             <div className="loan-table-summary">
               <strong>{filteredRows.length} {filteredRows.length === 1 ? 'application' : 'applications'}</strong>
-              <span>Search covers application ID, customer name, category, and loan type.</span>
+              <span>Search covers application ID, customer name, customer ID, and loan type.</span>
             </div>
 
           {applicationsError && applications.length > 0 && (
@@ -735,7 +763,7 @@ export default function LoanDashboardPage() {
                   : `Unable to load loan applications: ${applicationsError}`}
               </div>
             ) : (
-              <div className="loan-table-message">
+              <div className="loan-table-message loan-empty-message">
                 <FilePlus2 size={22} aria-hidden="true" />
                 <strong>
                   {applications.length === 0
@@ -745,7 +773,7 @@ export default function LoanDashboardPage() {
                 <span>
                   {applications.length === 0
                     ? 'Applications will appear here when they are available.'
-                    : 'Try another application ID, customer name, category, or loan type.'}
+                    : 'Try another application ID, customer name, customer ID, or loan type.'}
                 </span>
               </div>
             )
@@ -758,7 +786,7 @@ export default function LoanDashboardPage() {
                     <th scope="col">Sr. No.</th>
                     <th scope="col">Loan Application ID</th>
                     <th scope="col">Customer Name</th>
-                    <th scope="col">Customer Category</th>
+                    <th scope="col">Customer ID</th>
                     <th scope="col">Loan Type</th>
                     <th scope="col">Loan Amount</th>
                     <th scope="col">Application Date</th>
@@ -768,7 +796,7 @@ export default function LoanDashboardPage() {
                 </thead>
                 <tbody>
                   {pageRows.map(
-                    ({ application, sourceIndex, id, customerName, category, loanType }, index) => {
+                    ({ application, sourceIndex, id, customerName, customerId, loanType }, index) => {
                       const displayId = formatApplicationIdDisplay(id);
                       return (
                         <tr key={`${id}-${index}`}>
@@ -777,7 +805,7 @@ export default function LoanDashboardPage() {
                             <strong className="application-id">{displayId}</strong>
                           </td>
                           <td>{customerName}</td>
-                          <td>{category}</td>
+                          <td>{customerId}</td>
                           <td>{loanType}</td>
                           <td className="loan-amount">
                             {formatAmount(application.amount)}
@@ -824,6 +852,11 @@ export default function LoanDashboardPage() {
                       );
                     },
                   )}
+                  {Array.from({ length: PAGE_SIZE - pageRows.length }, (_, index) => (
+                    <tr className="loan-empty-row" key={`empty-row-${currentPage}-${index}`} aria-hidden="true">
+                      {Array.from({ length: 9 }, (_, cellIndex) => <td key={cellIndex} />)}
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -1642,6 +1675,19 @@ export default function LoanDashboardPage() {
           .loan-applications-table tbody tr:hover td { background: #dcebf6; }
           .application-id { color: #183b5d; }
           .loan-table-message { color: #526a80; }
+          .loan-empty-message {
+            display: flex;
+            min-height: 120px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 24px 16px;
+            text-align: center;
+          }
+          .loan-empty-message > :global(svg) { flex: 0 0 auto; }
+          .loan-empty-message strong { line-height: 1.5; }
+          .loan-empty-message span { line-height: 1.6; }
 
           @media (max-width: 640px) {
             :global(.loan-table-card) { padding: 0; }
@@ -1768,6 +1814,32 @@ export default function LoanDashboardPage() {
             color: #fff;
             background: #16877f;
             cursor: pointer;
+          }
+
+          .loan-search-control .loan-search-clear {
+            width: 30px;
+            flex: 0 0 30px;
+            padding: 0;
+            border: 0;
+            color: #627789;
+            background: transparent;
+          }
+
+          .loan-search-control .loan-search-clear:hover {
+            color: #0f2e50;
+            background: #e5edf4;
+            border-color: transparent;
+          }
+
+          .loan-search-control .loan-search-submit.has-value {
+            color: #ffffff;
+            background: #244B6E;
+            border-color: #244B6E;
+          }
+
+          .loan-search-control .loan-search-submit.has-value:hover {
+            background: #1d3d5a;
+            border-color: #1d3d5a;
           }
 
           .loan-search-control button:hover { background: #11736c; }
@@ -2097,7 +2169,7 @@ export default function LoanDashboardPage() {
             cursor: pointer;
           }
 
-          .loan-search-control button::after {
+          .loan-search-control .loan-search-submit::after {
             content: 'Search';
           }
 
@@ -2213,6 +2285,11 @@ export default function LoanDashboardPage() {
 
           .loan-applications-table tbody tr:last-child td {
             border-bottom: 0;
+          }
+
+          .loan-applications-table tbody .loan-empty-row td {
+            height: 42px;
+            background: #edf4f8;
           }
 
           .loan-applications-table .application-id {

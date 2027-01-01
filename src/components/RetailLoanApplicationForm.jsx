@@ -28,13 +28,8 @@ import { getLookupTypes } from '../services/lookups';
 import { getBankBranches } from '../services/bank_branch';
 import { getLoanProducts } from '../services/loanProducts';
 import { describeApplicableRate, useApplicableInterestRate } from '../hooks/useApplicableInterestRate';
-import { getSanctionedTerms } from '../services/sanction';
+import { getSanctionCase, getSanctionQueue } from '../services/sanction';
 import { useRouter } from '../lib/navigation';
-import {
-  getIndividualCustomer,
-  getIndividualCustomers,
-} from '../services/individual_customer_onboarding';
-import { getAllRetailLeads } from '../services/retail_lead_management';
 import { confirmAction } from '../lib/confirm';
 
 export const RETAIL_LOAN_STORAGE_KEY = 'los.retailLoanApplications';
@@ -70,30 +65,6 @@ function firstCustomerValue(...values) {
     && String(candidate).trim()
   ));
   return value === undefined ? '' : String(value).trim();
-}
-
-function getCustomerLeadIdentifier(customer) {
-  const customerForm = customer?.onboardingForm || customer?.formData || {};
-  const personal = customer?.personal || customerForm.personal || {};
-  return firstCustomerValue(
-    customer?.leadId,
-    customer?.lead_id,
-    customer?.lead?.leadId,
-    customer?.lead?.id,
-    personal.leadId,
-    personal.lead_id,
-    customerForm.leadId,
-    customerForm.lead_id,
-  );
-}
-
-function getRetailLeadIdentifier(lead) {
-  return firstCustomerValue(lead?.leadId, lead?.lead_id, lead?.id, lead?.code);
-}
-
-function hasSanctionedLeadStatus(lead) {
-  return [lead?.status, lead?.leadStatus, lead?.lead_status]
-    .some((value) => normalizeLookupName(toCustomerText(value)) === 'sanctioned');
 }
 
 function splitCustomerName(value) {
@@ -279,7 +250,7 @@ function getSanctionFormValues(terms) {
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
   return [
-    ['sanctionedDate', terms?.sanctionDate || ''],
+    ['sanctionedDate', terms?.sanctionDate || terms?.decidedAt?.slice?.(0, 10) || ''],
     ['sanctioningAuthority', authority],
     ['loanAmount', numberText(terms?.sanctionedAmount)],
     ['tenureMonths', numberText(terms?.tenureMonths)],
@@ -434,6 +405,7 @@ const INPUT_VALIDATION = {
   firstName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   middleName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   lastName: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
+  insuranceCompany: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   sanctioningAuthority: [NAME_INPUT_PATTERN, 'Use letters, spaces, apostrophes, or hyphens only.'],
   productCode: [CODE_INPUT_PATTERN, 'Use letters, numbers, hyphens, and underscores only.'],
   schemeCode: [CODE_INPUT_PATTERN, 'Use letters, numbers, hyphens, and underscores only.'],
@@ -1443,23 +1415,15 @@ export default function RetailLoanApplicationForm({
 
     async function loadCustomers() {
       try {
-        const [customers, leadResult] = await Promise.all([
-          getIndividualCustomers({ size: 50, signal: controller.signal }),
-          getAllRetailLeads({ status: 'Sanctioned' }),
-        ]);
-        if (!controller.signal.aborted) {
-          const sanctionedLeadIds = new Set(
-            leadResult.items
-              .filter(hasSanctionedLeadStatus)
-              .map(getRetailLeadIdentifier)
-              .filter(Boolean)
-              .map(normalizeLookupName),
-          );
-          setCustomerPickerCustomers(customers.filter((customer) => {
-            const leadId = getCustomerLeadIdentifier(customer);
-            return leadId && sanctionedLeadIds.has(normalizeLookupName(leadId));
-          }));
-        }
+        const sanctionResult = await getSanctionQueue({
+          status: 'Sanctioned',
+          page: 0,
+          size: 10,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+
+        if (!controller.signal.aborted) setCustomerPickerCustomers(sanctionResult.items);
       } catch (error) {
         if (!controller.signal.aborted) {
           setCustomerPickerError(error instanceof Error ? error.message : 'Unable to load customers.');
@@ -1854,6 +1818,9 @@ export default function RetailLoanApplicationForm({
   const rateFromMaster = applicableRate.status === 'found';
   // Amount, tenure and rate come from the sanction and are not edited here.
   const sanctionLocked = customerSanction?.status === 'loaded' && !readOnly;
+  const sanctionDateFromApi = Boolean(
+    customerSanction?.terms?.sanctionDate || customerSanction?.terms?.decidedAt,
+  );
 
   useEffect(() => {
     if (applicableRate.status !== 'found') return;
@@ -1888,20 +1855,15 @@ export default function RetailLoanApplicationForm({
 
     async function loadSelectedCustomer() {
       try {
-        const response = await getIndividualCustomer(customerCode, controller.signal);
+        const sanctionCase = await getSanctionCase(customerCode, controller.signal);
         if (controller.signal.aborted) return;
-        const responseData = response?.data
-          && typeof response.data === 'object'
-          && !Array.isArray(response.data)
-          ? response.data
-          : response;
-        const customerDetails = responseData?.customer || responseData;
+        const customerDetails = sanctionCase?.customer;
         if (
           !customerDetails
           || typeof customerDetails !== 'object'
           || Array.isArray(customerDetails)
         ) {
-          throw new Error('The customer service returned an invalid customer record.');
+          throw new Error('The sanction service returned an invalid customer record.');
         }
 
         const selectedCustomer = { ...customer, ...customerDetails };
@@ -1909,6 +1871,9 @@ export default function RetailLoanApplicationForm({
         const customerForm = customerDetails.onboardingForm
           || customerDetails.formData
           || customerDetails;
+        const personalDetails = customerDetails.personal || {};
+        const productCode = firstCustomerValue(personalDetails.productCode);
+        const productName = firstCustomerValue(personalDetails.productDescription);
         // The customer carries a branch ID; the application needs that branch's code.
         const customerBranchId = firstCustomerValue(
           customerDetails.branchId,
@@ -1916,26 +1881,26 @@ export default function RetailLoanApplicationForm({
           customer.branchId,
         );
         const branch = branchOptions.find((option) => String(option.id) === customerBranchId)?.value
-          || firstCustomerValue(customerDetails.branchCode, customer.branchCode);
+          || firstCustomerValue(customerDetails.branchCode, sanctionCase.branchCode, customer.branchCode);
         const customerFields = {
           customerId: customerCode,
           ...nameFields,
           ...(branch ? { branch } : {}),
+          ...(productCode ? { productCode } : {}),
+          ...(productName ? { productName } : {}),
         };
 
         setForm((current) => ({ ...current, ...customerFields }));
         setDirty(true);
 
-        // The customer API returns the product chosen on the customer's lead (personal.productCode/productDescription).
-        const personalDetails = customerDetails.personal || {};
+        // The sanction case includes the customer's onboarding profile and selected loan product.
         const leadId = firstCustomerValue(personalDetails.leadId, customerDetails.leadId, customerForm.leadId);
-        const productCode = firstCustomerValue(personalDetails.productCode);
         if (productCode) {
           setLeadProduct({
             status: 'loaded',
             leadId,
             code: productCode,
-            name: firstCustomerValue(personalDetails.productDescription) || productCode,
+            name: productName || productCode,
           });
         } else if (leadId) {
           setLeadProduct({ status: 'error', leadId, message: 'The lead has no loan product type.' });
@@ -1952,28 +1917,9 @@ export default function RetailLoanApplicationForm({
         setCustomerPickerSearch('');
 
         setSanctionPromptCustomer(null);
-        setCustomerSanction({ status: 'loading' });
-        try {
-          const terms = await getSanctionedTerms(customerCode, controller.signal);
-          if (controller.signal.aborted) return;
-          if (terms) {
-            setCustomerSanction({ status: 'loaded', terms });
-            setPendingSanctionFields(getSanctionFormValues(terms));
-          } else {
-            setCustomerSanction({ status: 'none' });
-            setSanctionPromptCustomer({
-              customerCode,
-              customerName: getCustomerPickerName(selectedCustomer),
-            });
-          }
-        } catch (sanctionError) {
-          if (!controller.signal.aborted) {
-            setCustomerSanction({
-              status: 'error',
-              message: sanctionError instanceof Error ? sanctionError.message : 'Unable to load the sanction.',
-            });
-          }
-        }
+        const terms = sanctionCase.sanction || sanctionCase;
+        setCustomerSanction({ status: 'loaded', terms });
+        setPendingSanctionFields(getSanctionFormValues(terms));
       } catch (error) {
         if (!controller.signal.aborted) {
           setCustomerPickerError(
@@ -2169,10 +2115,6 @@ export default function RetailLoanApplicationForm({
         putError('instalmentStartDate', validateDate(values.instalmentStartDate, 'Instalment start date', true));
         putError('instalmentEndDate', validateDate(values.instalmentEndDate, 'Instalment end date', true));
       }
-      if (isValidDate(values.effectiveDate) && isValidDate(values.sanctionedDate)
-        && values.sanctionedDate < values.effectiveDate) {
-        next.sanctionedDate = 'Sanction date cannot precede the effective date.';
-      }
       if (values.emiApplicable === 'No'
         && isValidDate(values.sanctionedDate) && isValidDate(values.expiryDate)
         && values.expiryDate <= values.sanctionedDate) {
@@ -2248,7 +2190,9 @@ export default function RetailLoanApplicationForm({
     if (step === 6) {
       putError('securityValue', validateAmount(values.securityValue, 'Security value'));
       putError('premiumAmount', validateAmount(values.premiumAmount, 'Premium amount'));
-      putError('insuranceCompany', validateText(values.insuranceCompany, 'Insurance company'));
+      putError('insuranceCompany', validateText(values.insuranceCompany, 'Insurance company', {
+        pattern: NAME_PATTERN,
+      }));
       putError('sumAssured', validateAmount(values.sumAssured, 'Sum assured'));
       putError('policyNumber', validatePolicyNumber(values.policyNumber));
       putError('insuranceExpiryDate', validateDate(values.insuranceExpiryDate, 'Insurance expiry date'));
@@ -2288,8 +2232,8 @@ export default function RetailLoanApplicationForm({
       setErrors({});
       return;
     }
-    if (target > currentStep && currentStep === 0) {
-      const stepErrors = validateStep(0);
+    if (target > currentStep) {
+      const stepErrors = validateStep(currentStep);
       if (Object.keys(stepErrors).length) {
         setErrors(stepErrors);
         return;
@@ -2449,6 +2393,10 @@ export default function RetailLoanApplicationForm({
   const input = (label, name, options = {}) => {
     const [inputPattern, invalidInputMessage] = INPUT_VALIDATION[name] || [];
     const { pickerOnly = false, ...fieldOptions } = options;
+    const lockedForEdit = isEditMode && (
+      currentStep === 2
+      || ['loanAccountNumber', 'customerId', 'effectiveDate', 'productCode', 'productName', 'lastTransactionDate', 'title', 'firstName'].includes(name)
+    );
     const lookupDisabled = Object.prototype.hasOwnProperty.call(RETAIL_FORM_LOOKUPS, name)
       && (lookupsLoading || !lookupOptions[name]?.length);
     return (
@@ -2464,8 +2412,8 @@ export default function RetailLoanApplicationForm({
         inputPattern={inputPattern}
         invalidInputMessage={invalidInputMessage}
         {...fieldOptions}
-        readOnly={readOnly || Boolean(fieldOptions.readOnly) || pickerOnly}
-        disabled={readOnly || Boolean(fieldOptions.readOnly) || Boolean(fieldOptions.disabled) || lookupDisabled}
+        readOnly={readOnly || lockedForEdit || Boolean(fieldOptions.readOnly) || pickerOnly}
+        disabled={readOnly || lockedForEdit || Boolean(fieldOptions.readOnly) || Boolean(fieldOptions.disabled) || lookupDisabled}
       />
     );
   };
@@ -2548,13 +2496,13 @@ export default function RetailLoanApplicationForm({
                           placeholder: 'Select Customer ID',
                           className: 'customer-id-clear-field customer-id-picker-field',
                           pickerOnly: true,
-                          onClick: readOnly ? undefined : () => {
+                          onClick: readOnly || isEditMode ? undefined : () => {
                             setCustomerPickerSearch('');
                             setCustomerPickerOpen(true);
                           },
-                          'aria-haspopup': readOnly ? undefined : 'dialog',
+                          'aria-haspopup': readOnly || isEditMode ? undefined : 'dialog',
                         })}
-                        {!readOnly && String(form.customerId ?? '').trim() && (
+                        {!readOnly && !isEditMode && String(form.customerId ?? '').trim() && (
                           <button
                             type="button"
                             className="customer-id-clear-trigger"
@@ -2571,7 +2519,7 @@ export default function RetailLoanApplicationForm({
                         className="customer-picker-trigger"
                         aria-label="Search customers"
                         title="Search customers"
-                        disabled={readOnly}
+                        disabled={readOnly || isEditMode}
                         onClick={() => {
                           setCustomerPickerSearch('');
                           setCustomerPickerOpen(true);
@@ -2810,7 +2758,12 @@ export default function RetailLoanApplicationForm({
                     <h3 className="retail-section-title">Loan Details & Terms</h3>
                   </div>
                   <div className="retail-grid four-column">
-                    {input('Sanction Date', 'sanctionedDate', { type: 'date', min: form.effectiveDate, required: true })}
+                    {input('Sanction Date', 'sanctionedDate', {
+                      type: 'date',
+                      min: form.effectiveDate,
+                      required: true,
+                      readOnly: sanctionDateFromApi,
+                    })}
                     {input('Sanction Authority', 'sanctioningAuthority', { required: true, maxLength: 50, placeholder: 'e.g. Branch Manager', readOnly: sanctionLocked })}
                     {input('Loan Amount (₹)', 'loanAmount', { type: 'number', min: '0', step: '0.01', required: true, placeholder: '0.00', readOnly: sanctionLocked })}
                     {input('Tenure (months)', 'tenureMonths', { type: 'number', min: '1', max: '600', step: '1', required: true, placeholder: 'e.g. 36', readOnly: sanctionLocked })}
@@ -3314,6 +3267,8 @@ export default function RetailLoanApplicationForm({
                           <tr>
                             <th scope="col">Customer ID</th>
                             <th scope="col">Customer Name</th>
+                            <th scope="col">Product</th>
+                            <th scope="col">Sanctioned Amount</th>
                             <th scope="col">Select</th>
                           </tr>
                         </thead>
@@ -3324,6 +3279,14 @@ export default function RetailLoanApplicationForm({
                               <tr key={`${customerCode || 'customer'}-${index}`}>
                                 <td>{customerCode || '—'}</td>
                                 <td>{getCustomerPickerName(customer)}</td>
+                                <td>{customer.productName || customer.sanction?.productName || '—'}</td>
+                                <td>
+                                  {customer.sanctionedAmount != null
+                                    ? `₹${Number(customer.sanctionedAmount).toLocaleString('en-IN')}`
+                                    : customer.sanction?.sanctionedAmount != null
+                                      ? `₹${Number(customer.sanction.sanctionedAmount).toLocaleString('en-IN')}`
+                                      : '—'}
+                                </td>
                                 <td className="customer-picker-action">
                                   <button
                                     type="button"

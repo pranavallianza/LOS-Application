@@ -89,22 +89,44 @@ function formatValue(value, field) {
   return String(value);
 }
 
-function ProfileField({ field, profile, isEditing, draftProfile, onDraftChange }) {
+function validateProfileField(label, value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (label === "Mobile Number" && !/^[6-9]\d{9}$/.test(text)) {
+    return "Enter a valid 10-digit Indian mobile number starting with 6–9.";
+  }
+  if (label === "Email Address" && !/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(text)) {
+    return "Enter a valid email address.";
+  }
+  return "";
+}
+
+function ProfileField({ field, profile, isEditing, draftProfile, fieldErrors, onDraftChange, onFieldBlur }) {
   const result = getFieldValue(profile, field.keys) || (field.editable ? { key: field.keys[0], value: "" } : null);
   if (!result) return null;
   const draftValue = draftProfile[result.key] ?? (result.value == null ? "" : String(result.value));
+  const validationError = fieldErrors[result.key];
   const shownValue = formatValue(isEditing && field.editable ? draftValue : result.value, field);
   return (
     <div className="profile-row">
       <span className="profile-label">{field.label}</span>
       {isEditing && field.editable ? (
-        <input
-          aria-label={field.label}
-          className="profile-input"
-          type={field.label.toLowerCase().includes("email") ? "email" : "text"}
-          value={draftValue}
-          onChange={(event) => onDraftChange(result.key, event.target.value)}
-        />
+        <div className="profile-edit-control">
+          <input
+            aria-label={field.label}
+            className={`profile-input${validationError ? " has-error" : ""}`}
+            type={field.label === "Email Address" ? "email" : field.label === "Mobile Number" ? "tel" : "text"}
+            inputMode={field.label === "Mobile Number" ? "numeric" : undefined}
+            maxLength={field.label === "Mobile Number" ? 10 : field.label === "Email Address" ? 254 : undefined}
+            autoComplete={field.label === "Mobile Number" ? "tel-national" : field.label === "Email Address" ? "email" : undefined}
+            value={draftValue}
+            aria-invalid={Boolean(validationError)}
+            aria-describedby={validationError ? `${result.key}-error` : undefined}
+            onChange={(event) => onDraftChange(result.key, event.target.value, field.label)}
+            onBlur={() => onFieldBlur(result.key, field.label, draftValue)}
+          />
+          {validationError && <span className="profile-field-error" id={`${result.key}-error`} role="alert">{validationError}</span>}
+        </div>
       ) : (
         <strong className={`profile-value${field.boolean && shownValue === "No" ? " muted" : ""}`}>
           {shownValue}
@@ -122,6 +144,8 @@ export default function UserProfile() {
   const [draftProfile, setDraftProfile] = useState({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -153,6 +177,7 @@ export default function UserProfile() {
   ].filter((item) => item.result);
 
   function startEditing() {
+    setSuccessMessage("");
     const draft = {};
     profileSections.flatMap((section) => section.fields).filter((field) => field.editable).forEach((field) => {
       const result = getFieldValue(profile || {}, field.keys);
@@ -160,17 +185,28 @@ export default function UserProfile() {
       draft[key] = result?.value == null ? "" : String(result.value);
     });
     setDraftProfile(draft);
+    setFieldErrors({});
     setSaveError("");
     setIsEditing(true);
   }
 
   function cancelEditing() {
     setDraftProfile({});
+    setFieldErrors({});
     setSaveError("");
     setIsEditing(false);
   }
 
   async function saveProfile() {
+    const errors = {};
+    profileSections.flatMap((section) => section.fields).filter((field) => field.editable).forEach((field) => {
+      const result = getFieldValue(profile || {}, field.keys);
+      const key = result?.key || field.keys[0];
+      const message = validateProfileField(field.label, draftProfile[key]);
+      if (message) errors[key] = message;
+    });
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
     setIsSaving(true);
     setSaveError("");
     try {
@@ -178,6 +214,8 @@ export default function UserProfile() {
       setProfile((current) => ({ ...current, ...draftProfile, ...(updated || {}) }));
       setDraftProfile({});
       setIsEditing(false);
+      setSuccessMessage("Profile updated successfully.");
+      window.setTimeout(() => setSuccessMessage(""), 4000);
     } catch (err) {
       setSaveError(err?.message || "Unable to update the user profile.");
     } finally {
@@ -204,6 +242,8 @@ export default function UserProfile() {
           )}
         </div>
       </header>
+
+      {successMessage && <div className="profile-toast" role="status">{successMessage}</div>}
 
       {isLoading ? <div className="profile-message">Loading user profile...</div> :
         error ? <div className="profile-message error" role="alert">{error}</div> : (
@@ -250,7 +290,12 @@ export default function UserProfile() {
                             profile={profile || {}}
                             isEditing={isEditing}
                             draftProfile={draftProfile}
-                            onDraftChange={(key, value) => setDraftProfile((current) => ({ ...current, [key]: value }))}
+                            fieldErrors={fieldErrors}
+                            onDraftChange={(key, value, label) => {
+                              setDraftProfile((current) => ({ ...current, [key]: value }));
+                              if (fieldErrors[key]) setFieldErrors((current) => ({ ...current, [key]: validateProfileField(label, value) }));
+                            }}
+                            onFieldBlur={(key, label, value) => setFieldErrors((current) => ({ ...current, [key]: validateProfileField(label, value) }))}
                           />
                         ))}
                       </div>
@@ -325,15 +370,25 @@ export default function UserProfile() {
         }
         .profile-value.muted { color: #708893; font-weight: 500; }
         .profile-input {
-          flex: 0 1 60%; width: 60%; min-width: 0; padding: 5px 7px; border: 1px solid #b7d7d8;
+          width: 100%; min-width: 0; padding: 5px 7px; border: 1px solid #b7d7d8;
           border-radius: 5px; outline: none; color: #07344a; font: inherit; font-size: 12px; text-align: right;
         }
+        .profile-edit-control { display: flex; flex: 0 1 60%; flex-direction: column; gap: 4px; width: 60%; min-width: 0; }
         .profile-input:focus { border-color: var(--teal); box-shadow: 0 0 0 2px rgba(0,139,139,.1); }
+        .profile-input.has-error { border-color: #c43d3d; }
+        .profile-field-error { color: #a52e2e; font-size: 11px; line-height: 1.35; text-align: left; }
         /* Grid placement is reset at smaller widths below. */
         /* Keep the avatar as a simple profile image/initials circle; no status dot or overlay. */
         .profile-avatar::before, .profile-avatar::after { content: none !important; display: none !important; }
         .profile-message { padding: 12px 14px; border: 1px solid var(--line); border-radius: 9px; background: white; color: var(--muted); }
         .profile-message.error { border-color: #f0c7c7; color: #a52e2e; }
+        .profile-toast {
+          width: fit-content; max-width: 100%; margin: 0 0 12px auto; padding: 12px 18px;
+          border: 1px solid #b8dfc4; border-radius: 9px; background: #effaf2; color: #176b35;
+          box-shadow: 0 5px 18px rgba(18, 75, 39, .16); font-size: 14px; font-weight: 600;
+          animation: profile-toast-in .2s ease-out;
+        }
+        @keyframes profile-toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
         @media (max-width: 1050px) {
           .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
           .profile-column { gap: 12px; }
@@ -347,6 +402,7 @@ export default function UserProfile() {
           .profile-avatar { width: 40px; height: 40px; flex-basis: 40px; }
           .profile-identity h1 { font-size: 16px; }
           .profile-actions { gap: 5px; }
+          .profile-toast { width: 100%; text-align: center; }
           .profile-button { padding: 7px 9px; font-size: 12px; }
           .profile-grid { grid-template-columns: minmax(0, 1fr); gap: 9px; }
           .profile-column { gap: 12px; }

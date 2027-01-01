@@ -334,6 +334,23 @@
   line-height: 1.15 !important;
 }
 
+.los-page-wrap .customer-onboarding-shell .loan-history-table-wrap .loan-data-table td {
+  position: relative;
+}
+
+.los-page-wrap .customer-onboarding-shell .loan-history-table-wrap .loan-account-number-has-error {
+  height: 88px !important;
+}
+
+.los-page-wrap .customer-onboarding-shell .loan-history-table-wrap .loan-table-error-overlay {
+  position: absolute;
+  top: calc(50% + 20px);
+  right: 6px;
+  left: 6px;
+  z-index: 1;
+  pointer-events: none;
+}
+
 /* Inputs, selects, date pickers */
 .los-page-wrap .customer-onboarding-shell .loan-field input,
 .los-page-wrap .customer-onboarding-shell .loan-field select,
