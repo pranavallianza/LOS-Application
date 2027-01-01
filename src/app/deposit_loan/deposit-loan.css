@@ -2264,3 +2264,369 @@
     }
 }
 
+.deposit-loan-dashboard {
+    min-width: 0;
+    color: #244e6c;
+    font-size: 12px;
+}
+
+.deposit-loan-dashboard .page-header {
+    margin: 0 0 14px;
+    padding-top: 0;
+}
+
+.deposit-loan-dashboard .page-header h1 {
+    margin: 0;
+    color: #244e6c;
+    font-family: inherit;
+    font-size: 23px;
+    line-height: 1.2;
+}
+
+.deposit-loan-dashboard .page-header p {
+    color: #526b76;
+    font-size: 12px;
+}
+
+.dl-dashboard-apply {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 13px;
+    border: 1px solid #315f80;
+    border-radius: 3px;
+    color: #fff;
+    background: #315f80;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dl-dashboard-apply:hover {
+    border-color: #244b67;
+    background: #244b67;
+}
+
+.dl-dashboard-apply:focus-visible,
+.dl-search-button:focus-visible,
+.dl-action-button:focus-visible,
+.dl-page-button:focus-visible {
+    outline: 2px solid #315f8055;
+    outline-offset: 2px;
+}
+
+.dl-dashboard-card {
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid #b5c8d6;
+    border-radius: 4px;
+    background: #eaf4f8;
+    box-shadow: none;
+}
+
+.dl-applications-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+}
+
+.dl-applications-heading h2 {
+    margin: 0;
+    color: #244e6c;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.dl-applications-heading p {
+    margin: 5px 0 0;
+    color: #526b76;
+    font-size: 11px;
+}
+
+.dl-live-label {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border: 1px solid #b5c8d6;
+    border-radius: 3px;
+    color: #244e6c;
+    background: #f7fbff;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+.dl-search-row {
+    display: flex;
+    align-items: stretch;
+    gap: 9px;
+    margin-bottom: 14px;
+}
+
+.dl-search-field {
+    min-width: 0;
+    min-height: 39px;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0 11px;
+    border: 1px solid #b5c8d6;
+    border-radius: 3px;
+    color: #526b76;
+    background: #f7fbff;
+}
+
+.dl-search-field:focus-within {
+    border-color: #315f80;
+    box-shadow: 0 0 0 2px #315f8026;
+}
+
+.dl-search-field input {
+    width: 100%;
+    min-width: 0;
+    height: 37px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    color: #244e6c;
+    background: transparent;
+    font-size: 12px;
+}
+
+.dl-search-field input::placeholder {
+    color: #718797;
+}
+
+.dl-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    clip-path: inset(50%);
+}
+
+.dl-search-button {
+    min-height: 39px;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 15px;
+    border: 1px solid #315f80;
+    border-radius: 3px;
+    color: #fff;
+    background: #315f80;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.dl-search-button:hover {
+    border-color: #244b67;
+    background: #244b67;
+}
+
+.dl-results-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0 0 10px;
+    padding: 0;
+    color: #526b76;
+    font-size: 11px;
+}
+
+.dl-results-meta strong {
+    color: #244e6c;
+    font-size: 12px;
+}
+
+.dl-results-meta span {
+    color: #526b76;
+    font-size: 11px;
+}
+
+.deposit-loan-dashboard .dl-list-overflow {
+    width: 100%;
+    overflow-x: auto;
+    border: 1px solid #b5c8d6;
+    border-radius: 3px;
+    background: #fff;
+}
+
+.deposit-loan-dashboard .dl-list-table {
+    width: 100%;
+    min-width: 1000px;
+    border-collapse: separate;
+    border-spacing: 0;
+    text-align: left;
+}
+
+.deposit-loan-dashboard .dl-list-table th {
+    height: 40px;
+    padding: 0 11px;
+    border-bottom: 1px solid #b5c8d6;
+    color: #244e6c;
+    background: #d6e8f4;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.deposit-loan-dashboard .dl-list-table td {
+    max-width: 210px;
+    height: 47px;
+    padding: 0 11px;
+    border-bottom: 1px solid #d7e2e8;
+    color: #244e6c;
+    font-size: 11px;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.deposit-loan-dashboard .dl-list-table tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.deposit-loan-dashboard .dl-list-table tbody tr:hover {
+    background: #f7fbff;
+}
+
+.deposit-loan-dashboard .dl-list-table td:first-child {
+    color: #315f80;
+    font-weight: 700;
+}
+
+.dl-loan-amount {
+    font-weight: 700 !important;
+}
+
+.dl-status-badge {
+    min-height: 23px;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 3px;
+    color: #617377;
+    background: #eef2f2;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.dl-status-badge.status-approved,
+.dl-status-badge.status-disbursed {
+    color: #31815e;
+    background: #e7f3eb;
+}
+
+.dl-status-badge.status-pending,
+.dl-status-badge.status-awaiting-kyc,
+.dl-status-badge.status-returned {
+    color: #a16f35;
+    background: #fbf1e2;
+}
+
+.dl-status-badge.status-rejected {
+    color: #a95757;
+    background: #faeaea;
+}
+
+.dl-row-actions,
+.dl-pagination-controls {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.deposit-loan-dashboard .dl-action-button,
+.deposit-loan-dashboard .dl-page-button {
+    width: 29px;
+    height: 29px;
+    display: inline-grid;
+    place-items: center;
+    margin: 0;
+    border: 1px solid #b5c8d6;
+    border-radius: 3px;
+    color: #315f80;
+    background: #fff;
+    cursor: pointer;
+}
+
+.deposit-loan-dashboard .dl-action-button:hover,
+.deposit-loan-dashboard .dl-page-button:hover:not(:disabled) {
+    border-color: #315f80;
+    color: #244b67;
+    background: #eaf4f8;
+}
+
+.deposit-loan-dashboard .dl-page-button:disabled {
+    cursor: not-allowed;
+    opacity: .48;
+}
+
+.deposit-loan-dashboard .dl-table-empty {
+    height: 105px !important;
+    max-width: none !important;
+    color: #526b76 !important;
+    text-align: center;
+    white-space: normal !important;
+}
+
+.deposit-loan-dashboard .dl-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    min-height: auto;
+    padding: 12px 0 0;
+    color: #526b76;
+    font-size: 11px;
+}
+
+.deposit-loan-dashboard .dl-page-indicator {
+    color: #244e6c;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+    .deposit-loan-dashboard .page-header {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .dl-dashboard-card {
+        padding: 13px;
+    }
+
+    .dl-applications-heading {
+        flex-direction: column;
+        gap: 9px;
+    }
+
+    .dl-search-row {
+        align-items: stretch;
+    }
+
+    .dl-search-button {
+        padding: 0 11px;
+    }
+
+    .deposit-loan-dashboard .dl-pagination {
+        justify-content: space-between;
+    }
+}
+

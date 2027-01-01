@@ -1,14 +1,24 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { createContext, Suspense, useContext, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '../../../components/AppShell';
-import { fetchLookups } from '../../../services/lookups';
+import { getLookupOptions, getLookupTypes } from '../../../services/lookups';
 import {
   createDepositLoanApplication,
   getDepositLoanApplications,
   updateDepositLoanApplication,
 } from '../../../services/deposit_loan';
+import { getProductManagementProducts } from '../../../services/productManagement';
+import { getUserProfile } from '../../../services/user_profile';
+import {
+  calculateTotalInterestRate,
+  DEPOSIT_LOAN_UPLOAD_ACCEPT,
+  getUploadValidationError,
+  getValidationPath,
+  isMinorDate,
+  validateDepositLoanForm,
+} from './depositLoanValidation';
 import './deposit-loan-apply.css';
 
 const tabs = [
@@ -21,8 +31,19 @@ const tabs = [
   'Disbursement Details',
 ];
 
+const TAB_BY_SECTION = {
+  accountInfo: 'Account Info',
+  nomination: 'Nomination',
+  securityDetails: 'Security Details',
+  limit: 'Limit',
+  repayment: 'Repayment',
+  basicDetails: 'Basic Details',
+  disbursementDetails: 'Disbursement Details',
+};
+
+const PRODUCT_PAGE_SIZE = 100;
+
 const LOOKUP_ALIASES = {
-  'Product Code': ['Product'],
   'A/c Name': ['Title', 'Name Title'],
   'Alias Name': ['Title', 'Name Title'],
   'Mode of Operation': ['Mode Of Operation'],
@@ -31,7 +52,6 @@ const LOOKUP_ALIASES = {
   'Base CCY': ['Currency', 'Currency Code'],
   'Statement frequency': ['Frequency'],
   'HNI Indicator': ['Yes No', 'Yes/No'],
-  'Branch': ['Branch Name'],
   'EMI Date Fixed': ['Yes No', 'Yes/No'],
   'Bullet Payment': ['Yes No', 'Yes/No'],
   'EMI Applicable': ['Yes No', 'Yes/No'],
@@ -62,22 +82,161 @@ const LOOKUP_ALIASES = {
   'Instalment Frequency': ['Frequency'],
 };
 
+async function getAllProductManagementProducts(signal) {
+  const firstPage = await getProductManagementProducts({
+    page: 0,
+    size: PRODUCT_PAGE_SIZE,
+    signal,
+  });
+  if (firstPage.totalPages <= 1) return firstPage.items;
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
+      getProductManagementProducts({
+        page: index + 1,
+        size: PRODUCT_PAGE_SIZE,
+        signal,
+      }),
+    ),
+  );
+  return [firstPage, ...remainingPages].flatMap(({ items }) => items);
+}
+
+function getLoginBranchName(profile) {
+  const candidates = [
+    profile?.login_branch,
+    profile?.login_branch_name,
+    profile?.loginBranch,
+    profile?.loginBranchName,
+    profile?.branch_name,
+    profile?.branchName,
+    profile?.branch,
+  ];
+  return candidates.find((value) => typeof value === 'string' && value.trim())?.trim() ?? '';
+}
+
+function isYesValue(value) {
+  return ['yes', 'y', 'true', '1'].includes(String(value ?? '').trim().toLowerCase());
+}
+
+function getTodayLocalISO() {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, '0');
+  const day = String(today.getDate()).padStart(2, '0');
+  return `${today.getFullYear()}-${month}-${day}`;
+}
+
+function getAccountDisplayName(accountInfo) {
+  const aliasName = String(accountInfo?.aliasName ?? '').trim();
+  if (aliasName) return aliasName;
+  return [
+    accountInfo?.firstName,
+    accountInfo?.middleName,
+    accountInfo?.lastName,
+  ]
+    .map((part) => String(part ?? '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+function normalizePanInput(value) {
+  let pan = '';
+  for (const character of String(value ?? '').toUpperCase()) {
+    const position = pan.length;
+    const validCharacter = position < 5
+      ? /^[A-Z]$/.test(character)
+      : position < 9
+        ? /^\d$/.test(character)
+        : position === 9 && /^[A-Z]$/.test(character);
+    if (validCharacter) pan += character;
+    if (pan.length === 10) break;
+  }
+  return pan;
+}
+
 function normalizeLookupName(value) {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-function getLookupOptionNames(lookups, lookupName) {
+function findLookupType(lookups, lookupName) {
   const acceptedNames = [lookupName, ...(LOOKUP_ALIASES[lookupName] || [])].map(normalizeLookupName);
-  const lookup = lookups.find((item) => [item.name, item.lookupName, item.lookup_name, item.code, item.description]
+  return lookups.find((item) => [
+    item.name,
+    item.lookupName,
+    item.lookup_name,
+    item.lookupCode,
+    item.lookup_code,
+    item.code,
+    item.description,
+    item.lookupDescription,
+    item.lookup_description,
+  ]
     .some((value) => acceptedNames.includes(normalizeLookupName(value)))
     && String(item.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE'
     && item.isActive !== false
     && item.is_active !== false);
+}
+
+function getLookupOptionNames(lookups, lookupName) {
+  const lookup = findLookupType(lookups, lookupName);
   const subLookups = lookup?.subLookups ?? lookup?.sub_lookups ?? [];
   return subLookups
     .filter((item) => String(item.status ?? 'ACTIVE').toUpperCase() === 'ACTIVE' && item.isActive !== false && item.is_active !== false)
     .map((item) => item.name ?? item.subLookupName ?? item.sub_lookup_name ?? item.description ?? item.sub_lookup_description)
     .filter((value) => typeof value === 'string' && value.trim());
+}
+
+async function fetchDepositLoanLookups(signal) {
+  const lookupTypes = await getLookupTypes(signal);
+  const requestedNames = [...Object.keys(LOOKUP_ALIASES), 'Freeze Type'];
+  const missingOptionsByCode = new Map();
+  const unavailable = [];
+
+  requestedNames.forEach((name) => {
+    const lookup = findLookupType(lookupTypes, name);
+    if (!lookup) {
+      unavailable.push(name);
+      return;
+    }
+    if (getLookupOptionNames(lookupTypes, name).length) return;
+    const code = String(lookup.code ?? '').trim();
+    if (!code) {
+      unavailable.push(`${name} (lookup code missing)`);
+      return;
+    }
+    if (!missingOptionsByCode.has(code)) missingOptionsByCode.set(code, name);
+  });
+
+  const optionResults = await Promise.all([...missingOptionsByCode.entries()].map(async ([code, name]) => {
+    try {
+      return { code, options: await getLookupOptions(code, signal) };
+    } catch (error) {
+      return {
+        code,
+        options: [],
+        error: `${name}: ${error instanceof Error ? error.message : 'Lookup options could not be loaded.'}`,
+      };
+    }
+  }));
+  optionResults.forEach(({ code, options, error }) => {
+    if (error) unavailable.push(error);
+    else if (!options.length) unavailable.push(missingOptionsByCode.get(code));
+  });
+
+  const optionsByCode = new Map(optionResults.map(({ code, options }) => [code, options]));
+  return {
+    lookupTypes: lookupTypes.map((lookup) => {
+      const lookupName = lookup.name ?? lookup.lookupName ?? lookup.lookup_name ?? lookup.code;
+      const hasSubLookups = Boolean(lookupName && getLookupOptionNames([lookup], lookupName).length);
+      const options = optionsByCode.get(String(lookup.code ?? '').trim());
+      return !hasSubLookups && options
+        ? { ...lookup, subLookups: options }
+        : lookup;
+    }),
+    error: unavailable.length
+      ? `Dropdown options are unavailable for: ${[...new Set(unavailable)].join(', ')}.`
+      : '',
+  };
 }
 
 const nomineeColumns = [
@@ -115,50 +274,23 @@ const repaymentColumns = [
   { key: 'instalmentAmount', label: 'Instalment Amount', type: 'text', minWidth: 140 },
 ];
 
-const nameFieldKeys = new Set([
-  'firstName',
-  'middleName',
-  'lastName',
-  'aliasName',
-  'relationshipManagerName',
-  'name',
-  'guardianName',
-  'fullName',
-  'sanctioningAuthority',
-]);
-
-const numericFieldKeys = new Set([
-  'sanctionedLimit',
-  'cibilScore',
-  'interestRatePercent',
-  'offsetRatePercent',
-  'totalInterestRatePercent',
-  'instalmentAmount',
-  'tenureMonths',
-  'moratoriumPeriodMonths',
-  'mobile',
-  'sharePercentage',
+const REQUIRED_SECURITY_COLUMN_KEYS = new Set([
+  'securityType',
+  'accountNo',
+  'depositDate',
   'depositAmount',
-  'interestRate',
-  'maturityValue',
+  'maturityDate',
   'margin',
   'sanctionedAmount',
-  'loanAmount',
-  'rateOfInterest',
-  'numberOfInstalments',
-  'sanctionAmount',
 ]);
 
-function getValidationError(key, value) {
-  if (!value) return '';
-  if (nameFieldKeys.has(key) && /\d/.test(value)) {
-    return 'Numbers are not allowed in name fields.';
-  }
-  if (numericFieldKeys.has(key) && !/^[0-9]*[.]?[0-9]*$/.test(value)) {
-    return 'Text is not allowed in number fields.';
-  }
-  return '';
-}
+const ValidationContext = createContext({
+  errors: {},
+  touched: {},
+  submitted: false,
+  setExternalError: () => {},
+  setUploadedFile: () => {},
+});
 
 const emptyForm = {
   accountInfo: {
@@ -220,12 +352,15 @@ function normalizeForm(result) {
   const repayment = record.repayment ?? {};
   const basicDetails = record.basicDetails ?? {};
   const disbursementDetails = record.disbursementDetails ?? {};
+  const accountDisplayName = getAccountDisplayName(accountInfo);
 
   return {
     accountInfo: { ...emptyForm.accountInfo, ...accountInfo },
     nomination: {
       ...emptyForm.nomination,
       ...nomination,
+      customerNo: accountInfo.customerNo || nomination.customerNo || '',
+      name: accountDisplayName || nomination.name || '',
       nominees: normalizeRows(nomination.nominees, nomineeColumns),
     },
     securityDetails: {
@@ -236,7 +371,10 @@ function normalizeForm(result) {
     limit: {
       ...emptyForm.limit,
       ...limit,
-      totalInterestRatePercent: limit.totalInterestRatePercent ?? '0',
+      totalInterestRatePercent: calculateTotalInterestRate(
+        limit.interestRatePercent,
+        limit.offsetRatePercent,
+      ) ?? limit.totalInterestRatePercent ?? '0',
     },
     repayment: {
       ...emptyForm.repayment,
@@ -301,14 +439,14 @@ function TextInput({
   className = '',
   readOnly = false,
   isSystem = false,
-  errorKey,
 }) {
-  const [validationError, setValidationError] = useState('');
+  const validation = useContext(ValidationContext);
+  const fieldPath = getValidationPath(id);
+  const validationError = validation.submitted || validation.touched[fieldPath]
+    ? validation.errors[fieldPath]
+    : '';
   const handleChange = (event) => {
-    const nextValue = event.target.value;
-    const error = errorKey ? getValidationError(errorKey, nextValue) : '';
-    setValidationError(error);
-    if (!error) onChange(nextValue);
+    onChange(event.target.value);
   };
 
   return (
@@ -331,19 +469,32 @@ function TextInput({
 }
 
 function DateInput({ id, name, value, onChange, className = '', readOnly = false }) {
+  const validation = useContext(ValidationContext);
+  const fieldPath = getValidationPath(id);
+  const validationError = validation.submitted || validation.touched[fieldPath]
+    ? validation.errors[fieldPath]
+    : '';
   return (
-    <input
-      id={id}
-      name={name}
-      type="date"
-      className={`dl-cbs-input${className ? ` ${className}` : ''}`}
-      value={value ?? ''}
-      onChange={(event) => onChange(event.target.value)}
-      placeholder="DD/MM/YYYY"
-      readOnly={readOnly}
-      disabled={readOnly}
-    />
+    <span className="dl-cbs-control-wrap">
+      <input
+        id={id}
+        name={name}
+        type="date"
+        className={`dl-cbs-input${className ? ` ${className}` : ''}`}
+        value={value ?? ''}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="DD/MM/YYYY"
+        readOnly={readOnly}
+        disabled={readOnly}
+        aria-invalid={validationError ? 'true' : undefined}
+      />
+      {validationError && <span className="dl-cbs-error" role="alert">{validationError}</span>}
+    </span>
   );
+}
+
+function RequiredMark() {
+  return <span className="dl-cbs-required-mark" aria-hidden="true">*</span>;
 }
 
 function SelectInput({
@@ -356,20 +507,33 @@ function SelectInput({
   className = '',
   readOnly = false,
 }) {
+  const validation = useContext(ValidationContext);
+  const fieldPath = getValidationPath(id);
+  const validationError = validation.submitted || validation.touched[fieldPath]
+    ? validation.errors[fieldPath]
+    : '';
   return (
-    <select
-      id={id}
-      name={name}
-      className={`dl-cbs-select${className ? ` ${className}` : ''}`}
-      value={value ?? ''}
-      onChange={(event) => onChange(event.target.value)}
-      disabled={readOnly}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((item) => (
-        <option key={item} value={item}>{item}</option>
-      ))}
-    </select>
+    <span className="dl-cbs-control-wrap">
+      <select
+        id={id}
+        name={name}
+        className={`dl-cbs-select${className ? ` ${className}` : ''}`}
+        value={value ?? ''}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={readOnly}
+        aria-invalid={validationError ? 'true' : undefined}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((item) => {
+          const optionValue = typeof item === 'string' ? item : item.value;
+          const optionLabel = typeof item === 'string' ? item : item.label;
+          return (
+            <option key={optionValue} value={optionValue}>{optionLabel}</option>
+          );
+        })}
+      </select>
+      {validationError && <span className="dl-cbs-error" role="alert">{validationError}</span>}
+    </span>
   );
 }
 
@@ -380,24 +544,30 @@ function FormTable({
   onChange,
   readOnly,
   lookups,
+  section,
   showSr = true,
   addLabel,
   removeLabel,
 }) {
-  const [validationErrors, setValidationErrors] = useState({});
+  const validation = useContext(ValidationContext);
+  const hasEnteredRows = rows.some((row) => Object.values(row ?? {}).some(
+    (value) => value != null && String(value).trim() !== '',
+  ));
+  const isColumnRequired = (key) => {
+    if (section === 'nomination') {
+      if (key === 'sharePercentage') return hasEnteredRows;
+      if (key === 'guardianName') return rows.some((row) => isMinorDate(row.dateOfBirth));
+    }
+    if (section === 'securityDetails') {
+      if (key === 'securityType') return true;
+      return hasEnteredRows && REQUIRED_SECURITY_COLUMN_KEYS.has(key);
+    }
+    return false;
+  };
 
   const updateRow = (rowIndex, key, value) => {
-    const errorKey = `${rowIndex}:${key}`;
-    const error = getValidationError(key, value);
-    setValidationErrors((current) => {
-      const next = { ...current };
-      if (error) next[errorKey] = error;
-      else delete next[errorKey];
-      return next;
-    });
-    if (!error) {
-      onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [key]: value } : row)));
-    }
+    const fieldPath = `${section}.${section === 'nomination' ? 'nominees' : section === 'securityDetails' ? 'securities' : 'repayments'}.${rowIndex}.${key}`;
+    onChange(rows.map((row, index) => (index === rowIndex ? { ...row, [key]: value } : row)), fieldPath);
   };
 
   const addRow = () => onChange([...rows, createEmptyRow(columns)]);
@@ -423,7 +593,9 @@ function FormTable({
             <tr>
               {showSr && <th>Sr</th>}
               {columns.map(({ key, label, minWidth }) => (
-                <th key={key} style={minWidth ? { minWidth } : undefined}>{label}</th>
+                <th key={key} style={minWidth ? { minWidth } : undefined}>
+                  {label}{isColumnRequired(key) && <RequiredMark />}
+                </th>
               ))}
             </tr>
           </thead>
@@ -432,7 +604,10 @@ function FormTable({
               <tr key={rowIndex}>
                 {showSr && <td className="dl-cbs-sr">{rowIndex + 1}</td>}
                 {columns.map(({ key, label, type, lookupName, placeholder }) => {
-                  const err = validationErrors[`${rowIndex}:${key}`];
+                  const fieldPath = `${section}.${section === 'nomination' ? 'nominees' : section === 'securityDetails' ? 'securities' : 'repayments'}.${rowIndex}.${key}`;
+                  const err = validation.submitted || validation.touched[fieldPath]
+                    ? validation.errors[fieldPath]
+                    : '';
                   return (
                     <td key={key}>
                       {type === 'select' ? (
@@ -442,6 +617,7 @@ function FormTable({
                           value={row[key] ?? ''}
                           onChange={(event) => updateRow(rowIndex, key, event.target.value)}
                           disabled={readOnly}
+                          aria-invalid={err ? 'true' : undefined}
                         >
                           <option value="">{placeholder || '-- Select --'}</option>
                           {getLookupOptionNames(lookups, lookupName).map((opt) => (
@@ -455,19 +631,29 @@ function FormTable({
                           className="dl-cbs-input"
                           value={row[key] ?? ''}
                           onChange={(event) => updateRow(rowIndex, key, event.target.value)}
+                          onClick={(event) => event.currentTarget.showPicker?.()}
                           placeholder="DD/MM/YYYY"
                           readOnly={readOnly}
                           disabled={readOnly}
+                          aria-invalid={err ? 'true' : undefined}
                         />
                       ) : type === 'file' ? (
                         <input
                           aria-label={label}
                           type="file"
+                          accept={DEPOSIT_LOAN_UPLOAD_ACCEPT}
                           disabled={readOnly}
                           onChange={(event) => {
-                            const fileName = event.target.files?.[0]?.name ?? '';
-                            updateRow(rowIndex, key, fileName);
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            const uploadError = getUploadValidationError(file);
+                            validation.setUploadedFile(fieldPath, file);
+                            validation.setExternalError(fieldPath, uploadError);
+                            if (uploadError) return;
+                            // TODO: Send the file to the upload API when one is available; only its filename is persisted for now.
+                            updateRow(rowIndex, key, file.name);
                           }}
+                          aria-invalid={err ? 'true' : undefined}
                         />
                       ) : (
                         <input
@@ -476,6 +662,8 @@ function FormTable({
                           className="dl-cbs-input"
                           value={row[key] ?? ''}
                           onChange={(event) => updateRow(rowIndex, key, event.target.value)}
+                          inputMode={section === 'nomination' && key === 'mobile' ? 'numeric' : undefined}
+                          maxLength={section === 'nomination' && key === 'mobile' ? 10 : undefined}
                           readOnly={readOnly}
                           disabled={readOnly}
                           aria-invalid={err ? 'true' : undefined}
@@ -510,71 +698,335 @@ function DepositLoanApplicationContent() {
   const [saveError, setSaveError] = useState('');
   const [saving, setSaving] = useState(false);
   const [lookupTypes, setLookupTypes] = useState([]);
+  const [lookupOptionError, setLookupOptionError] = useState('');
+  const [products, setProducts] = useState([]);
+  const [productLoadError, setProductLoadError] = useState('');
+  const [loginBranchName, setLoginBranchName] = useState('');
+  const [branchLoadError, setBranchLoadError] = useState('');
+  const [validationErrors, setValidationErrors] = useState({});
+  const [externalValidationErrors, setExternalValidationErrors] = useState({});
+  const [uploadedFiles, setUploadedFiles] = useState({});
+  const [touchedFields, setTouchedFields] = useState({});
+  const [validationSubmitted, setValidationSubmitted] = useState(false);
+
+  useEffect(() => {
+    if (applicationId || mode === 'view') return;
+    const today = getTodayLocalISO();
+    setForm((current) => ({
+      ...current,
+      accountInfo: {
+        ...current.accountInfo,
+        accountOpeningDate: current.accountInfo.accountOpeningDate || today,
+      },
+      nomination: {
+        ...current.nomination,
+        effectiveDate: current.nomination.effectiveDate || today,
+      },
+      securityDetails: {
+        ...current.securityDetails,
+        effectiveDate: current.securityDetails.effectiveDate || today,
+      },
+      limit: {
+        ...current.limit,
+        effectiveDate: current.limit.effectiveDate || today,
+      },
+      repayment: {
+        ...current.repayment,
+        effectiveDate: current.repayment.effectiveDate || today,
+      },
+      basicDetails: {
+        ...current.basicDetails,
+        effectiveDate: current.basicDetails.effectiveDate || today,
+      },
+      disbursementDetails: {
+        ...current.disbursementDetails,
+        effectiveDate: current.disbursementDetails.effectiveDate || today,
+      },
+    }));
+  }, [applicationId, mode]);
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchLookups({ search: '', status: 'ALL' }, controller.signal)
+    let cancelled = false;
+    getAllProductManagementProducts(controller.signal)
       .then((rows) => {
-        if (!controller.signal.aborted) setLookupTypes(Array.isArray(rows) ? rows : []);
+        if (cancelled) return;
+        const availableProducts = rows.filter(
+          (product) => product.productCode.trim() && product.productName.trim(),
+        );
+        setProducts(availableProducts);
+        if (!availableProducts.length) {
+          setProductLoadError('No products with both a product code and name were returned by Product Management.');
+        }
       })
       .catch((error) => {
-        if (!controller.signal.aborted) {
+        if (!cancelled && !controller.signal.aborted) {
+          setProductLoadError(error instanceof Error ? error.message : 'Product codes could not be loaded.');
+        }
+      });
+
+    getUserProfile()
+      .then((profile) => {
+        if (cancelled) return;
+        const branchName = getLoginBranchName(profile);
+        if (!branchName) {
+          throw new Error('The signed-in user profile does not include a login branch name.');
+        }
+        setLoginBranchName(branchName);
+        setForm((current) => current.accountInfo.branch
+          ? current
+          : {
+            ...current,
+            accountInfo: { ...current.accountInfo, branch: branchName },
+          });
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setBranchLoadError(error instanceof Error ? error.message : 'The login branch could not be loaded.');
+        }
+      });
+
+    fetchDepositLoanLookups(controller.signal)
+      .then(({ lookupTypes: rows, error }) => {
+        if (!cancelled && !controller.signal.aborted) {
+          setLookupTypes(Array.isArray(rows) ? rows : []);
+          setLookupOptionError(error);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled && !controller.signal.aborted) {
           setLoadError(error instanceof Error ? error.message : 'Lookup options could not be loaded.');
         }
       });
-    return () => controller.abort();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
     if (!applicationId) return;
     let cancelled = false;
+    const controller = new AbortController();
     setLoaded(false);
     setLoadError('');
 
     const load = async () => {
+      let apiError = null;
+      let record = null;
       try {
-        let record = null;
+        const result = await getDepositLoanApplications({
+          page: 0,
+          size: 100,
+          search: '',
+          signal: controller.signal,
+        });
+        record = getResponseRows(result).find((row) => getApplicationId(row) === applicationId) ?? null;
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        apiError = error;
+      }
+
+      if (!record) {
         try {
           const stored = JSON.parse(window.sessionStorage.getItem('depositLoanApplication') || 'null');
           if (getApplicationId(stored) === applicationId) record = stored;
         } catch {
           window.sessionStorage.removeItem('depositLoanApplication');
         }
-
-        if (!record) {
-          const result = await getDepositLoanApplications({ page: 0, size: 100, search: '' });
-          record = getResponseRows(result).find((row) => getApplicationId(row) === applicationId);
-        }
-
-        if (!record) throw new Error('The requested deposit loan application could not be found.');
-        if (!cancelled) setForm(normalizeForm(record));
-      } catch (error) {
-        if (!cancelled) {
-          setLoadError(error instanceof Error ? error.message : 'The deposit loan application could not be loaded.');
-        }
-      } finally {
-        if (!cancelled) setLoaded(true);
       }
+
+      if (!record) {
+        const error = apiError || new Error('The requested deposit loan application could not be found.');
+        if (!cancelled) setLoadError(error instanceof Error ? error.message : 'The deposit loan application could not be loaded.');
+      } else if (!cancelled) {
+        setForm(normalizeForm(record));
+      }
+      if (!cancelled) setLoaded(true);
     };
 
     load();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
   }, [applicationId]);
 
-  const updateSection = (section, key, value) => {
-    setForm((current) => ({
-      ...current,
-      [section]: { ...current[section], [key]: value },
-    }));
+  const updateSection = (section, key, value, changedPath = `${section}.${key}`) => {
+    const nextSection = { ...form[section], [key]: value };
+    if (section === 'limit' && ['interestRatePercent', 'offsetRatePercent'].includes(key)) {
+      const totalInterestRate = calculateTotalInterestRate(
+        nextSection.interestRatePercent,
+        nextSection.offsetRatePercent,
+      );
+      if (totalInterestRate !== null) nextSection.totalInterestRatePercent = totalInterestRate;
+    }
+    const nextForm = { ...form, [section]: nextSection };
+    if (section === 'accountInfo' && key === 'customerNo') {
+      nextForm.nomination = { ...form.nomination, customerNo: value };
+    } else if (section === 'accountInfo' && ['firstName', 'middleName', 'lastName', 'aliasName'].includes(key)) {
+      nextForm.nomination = {
+        ...form.nomination,
+        name: getAccountDisplayName(nextSection),
+      };
+    }
+    setForm(nextForm);
+    if (section === 'nomination' && key === 'nominees') {
+      const rowCount = value.length;
+      const isRemovedUploadPath = (path) => {
+        const match = path.match(/^nomination\.nominees\.(\d+)\.upload$/);
+        return match && Number(match[1]) >= rowCount;
+      };
+      setExternalValidationErrors((current) => Object.fromEntries(
+        Object.entries(current).filter(([path]) => !isRemovedUploadPath(path)),
+      ));
+      setUploadedFiles((current) => Object.fromEntries(
+        Object.entries(current).filter(([path]) => !isRemovedUploadPath(path)),
+      ));
+    }
+    setTouchedFields((current) => ({ ...current, [changedPath]: true }));
+    setValidationErrors(validateDepositLoanForm(nextForm, { allowPartial: true }).errors);
   };
 
-  const updateBranch = (value) => {
-    updateSection('accountInfo', 'branch', value);
+  const updateProductCode = (value) => {
+    const selectedProduct = products.find((product) => product.productCode.trim() === value);
+    const nextAccountInfo = {
+      ...form.accountInfo,
+      productCode: value,
+      productName: selectedProduct?.productName
+        ?? (value === form.accountInfo.productCode ? form.accountInfo.productName : ''),
+    };
+    const nextForm = { ...form, accountInfo: nextAccountInfo };
+    setForm(nextForm);
+    setTouchedFields((current) => ({ ...current, 'accountInfo.productCode': true }));
+    setValidationErrors(validateDepositLoanForm(nextForm, { allowPartial: true }).errors);
+  };
+
+  const updateAccountNameFields = (key, value) => {
+    const nextAccountInfo = { ...form.accountInfo, [key]: value };
+    nextAccountInfo.aliasType = nextAccountInfo.accountNameType;
+    if (key !== 'accountNameType') {
+      nextAccountInfo.aliasName = [
+        nextAccountInfo.firstName,
+        nextAccountInfo.middleName,
+        nextAccountInfo.lastName,
+      ].filter((part) => typeof part === 'string' && part.trim()).join(' ');
+    }
+    const nextForm = {
+      ...form,
+      accountInfo: nextAccountInfo,
+      nomination: {
+        ...form.nomination,
+        customerNo: nextAccountInfo.customerNo,
+        name: getAccountDisplayName(nextAccountInfo),
+      },
+    };
+    setForm(nextForm);
+    setTouchedFields((current) => ({
+      ...current,
+      [`accountInfo.${key}`]: true,
+      'accountInfo.aliasType': true,
+      'accountInfo.aliasName': true,
+    }));
+    setValidationErrors(validateDepositLoanForm(nextForm, { allowPartial: true }).errors);
+  };
+
+  const setExternalValidationError = (path, message) => {
+    setTouchedFields((current) => ({ ...current, [path]: true }));
+    setExternalValidationErrors((current) => {
+      const next = { ...current };
+      if (message) next[path] = message;
+      else delete next[path];
+      return next;
+    });
+  };
+
+  const setUploadedFile = (path, file) => {
+    setUploadedFiles((current) => ({ ...current, [path]: file }));
+  };
+
+  const currentValidationErrors = { ...validationErrors, ...externalValidationErrors };
+  const visibleValidationErrors = Object.fromEntries(
+    Object.entries(currentValidationErrors)
+      .filter(([path]) => validationSubmitted || touchedFields[path]),
+  );
+  const validationContext = {
+    errors: visibleValidationErrors,
+    touched: touchedFields,
+    submitted: validationSubmitted,
+    setExternalError: setExternalValidationError,
+    setUploadedFile,
+  };
+
+  const validateTabBeforeLeaving = (tab) => {
+    if (isView) return true;
+    const validation = validateDepositLoanForm(form);
+    const currentTabErrors = Object.keys({
+      ...validation.errors,
+      ...externalValidationErrors,
+    }).filter((path) => TAB_BY_SECTION[path.split('.')[0]] === tab);
+
+    setValidationErrors(validation.errors);
+    setValidationSubmitted(false);
+    if (currentTabErrors.length) {
+      setTouchedFields((current) => ({
+        ...current,
+        ...Object.fromEntries(currentTabErrors.map((path) => [path, true])),
+      }));
+      setActiveTab(tab);
+      return false;
+    }
+
+    setSaveError('');
+    return true;
+  };
+
+  const goToNextTab = () => {
+    if (isView || !validateTabBeforeLeaving(activeTab)) return;
+    const currentTabIndex = tabs.indexOf(activeTab);
+    if (currentTabIndex < tabs.length - 1) setActiveTab(tabs[currentTabIndex + 1]);
+  };
+
+  const navigateToTab = (targetTab) => {
+    const currentTabIndex = tabs.indexOf(activeTab);
+    const targetTabIndex = tabs.indexOf(targetTab);
+    if (targetTabIndex <= currentTabIndex) {
+      setActiveTab(targetTab);
+      return;
+    }
+
+    for (let index = currentTabIndex; index < targetTabIndex; index += 1) {
+      if (!validateTabBeforeLeaving(tabs[index])) return;
+    }
+    setActiveTab(targetTab);
   };
 
   const submit = async () => {
-    setSaving(true);
+    if (isView) return;
+    const validation = validateDepositLoanForm(form);
+    const uploadErrors = {};
+    (form.nomination?.nominees ?? []).forEach((row, index) => {
+      const path = `nomination.nominees.${index}.upload`;
+      if (row.upload && uploadedFiles[path]) {
+        const uploadError = getUploadValidationError(uploadedFiles[path]);
+        if (uploadError) uploadErrors[path] = uploadError;
+      }
+    });
+    const errors = { ...validation.errors, ...externalValidationErrors, ...uploadErrors };
+    setValidationErrors(validation.errors);
+    setValidationSubmitted(true);
     setSaveError('');
+    if (Object.keys(errors).length) {
+      const firstInvalidPath = Object.keys(errors).sort((left, right) => {
+        const leftIndex = tabs.indexOf(TAB_BY_SECTION[left.split('.')[0]]);
+        const rightIndex = tabs.indexOf(TAB_BY_SECTION[right.split('.')[0]]);
+        return leftIndex - rightIndex;
+      })[0];
+      setActiveTab(TAB_BY_SECTION[firstInvalidPath.split('.')[0]] || tabs[0]);
+      return;
+    }
+
+    setSaving(true);
     try {
       const payload = buildPayload(form);
       if (isEdit) {
@@ -630,17 +1082,30 @@ function DepositLoanApplicationContent() {
   const rep = form.repayment;
   const bas = form.basicDetails;
   const dis = form.disbursementDetails;
+  const productOptions = products.reduce((options, product) => {
+    const value = product.productCode.trim();
+    if (!value || options.some((option) => option.value === value)) return options;
+    options.push({
+      value,
+      label: `${value} - ${product.productName.trim()}`,
+    });
+    return options;
+  }, []);
+  if (acc.productCode && !productOptions.some((option) => option.value === acc.productCode)) {
+    productOptions.push({
+      value: acc.productCode,
+      label: acc.productName ? `${acc.productCode} - ${acc.productName}` : acc.productCode,
+    });
+  }
 
   const renderBranchField = (idPrefix) => (
     <div className="dl-cbs-field">
-      <label className="dl-cbs-label dl-cbs-label-right" htmlFor={`${idPrefix}-branch`}>Branch</label>
-      <SelectInput
+      <label className="dl-cbs-label dl-cbs-label-right" htmlFor={`${idPrefix}-branch`}>Branch <RequiredMark /></label>
+      <TextInput
         id={`${idPrefix}-branch`}
-        value={acc.branch}
-        onChange={updateBranch}
-        options={getLookupOptionNames(lookupTypes, 'Branch')}
+        value={acc.branch || loginBranchName}
         className="dl-w-std"
-        readOnly={readOnly}
+        readOnly
       />
     </div>
   );
@@ -659,20 +1124,30 @@ function DepositLoanApplicationContent() {
   );
 
   return (
-    <AppShell title={pageTitle}>
+    <ValidationContext.Provider value={validationContext}>
+      <AppShell title={pageTitle}>
       <main className="dl-cbs-page">
         <div className="dl-cbs-titlebar">
           <h1>Deposit Loan Account Creation</h1>
         </div>
 
         <div className="dl-cbs-body">
+          {lookupOptionError && (
+            <p className="dl-cbs-alert" role="status">{lookupOptionError}</p>
+          )}
+          {productLoadError && (
+            <p className="dl-cbs-alert" role="status">Product codes are unavailable: {productLoadError}</p>
+          )}
+          {branchLoadError && (
+            <p className="dl-cbs-alert" role="status">Login branch is unavailable: {branchLoadError}</p>
+          )}
           <nav className="dl-cbs-tabs" aria-label="Account sections">
             {tabs.map((tab) => (
               <button
                 type="button"
                 key={tab}
                 className={`dl-cbs-tab${tab === activeTab ? ' active' : ''}`}
-                onClick={() => setActiveTab(tab)}
+                onClick={() => navigateToTab(tab)}
               >
                 {tab}
               </button>
@@ -686,7 +1161,7 @@ function DepositLoanApplicationContent() {
                 <div className="dl-cbs-form-area dl-cbs-account-layout">
                   <div className="dl-cbs-account-left">
                     <div className="dl-cbs-field">
-                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-customer-no">Customer No</label>
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-customer-no">Customer No <RequiredMark /></label>
                       <TextInput id="acc-customer-no" value={acc.customerNo} onChange={(v) => updateSection('accountInfo', 'customerNo', v)} className="dl-w-cust" readOnly={readOnly} />
                     </div>
 
@@ -697,29 +1172,35 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-product-row">
                       <div className="dl-cbs-product-left">
-                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-product-code">Product Code</label>
-                        <SelectInput id="acc-product-code" value={acc.productCode} onChange={(v) => updateSection('accountInfo', 'productCode', v)} options={getLookupOptionNames(lookupTypes, 'Product Code')} className="dl-cbs-product-code-select" readOnly={readOnly} />
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-product-code">Product Code <RequiredMark /></label>
+                        <SelectInput
+                          id="acc-product-code"
+                          value={acc.productCode}
+                          onChange={updateProductCode}
+                          options={productOptions}
+                          placeholder={products.length ? '-- Select --' : productLoadError ? 'Unavailable' : 'Loading...'}
+                          className="dl-cbs-product-code-select"
+                          readOnly={readOnly}
+                        />
                         <input
                           id="acc-product-name"
                           aria-label="Product Name"
                           type="text"
                           className="dl-cbs-input dl-cbs-product-name-input"
                           value={acc.productName ?? ''}
-                          onChange={(e) => updateSection('accountInfo', 'productName', e.target.value)}
                           placeholder="Product Name"
-                          readOnly={readOnly}
-                          disabled={readOnly}
+                          readOnly
                         />
                       </div>
                     </div>
 
                     <div className="dl-cbs-field" style={{ marginTop: 4 }}>
-                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-name-type">A/c Name</label>
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-name-type">A/c Name <RequiredMark /></label>
                       <div className="dl-cbs-name-group">
-                        <SelectInput id="acc-name-type" value={acc.accountNameType} onChange={(v) => updateSection('accountInfo', 'accountNameType', v)} options={getLookupOptionNames(lookupTypes, 'A/c Name')} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
-                        <TextInput id="acc-first-name" errorKey="firstName" value={acc.firstName} onChange={(v) => updateSection('accountInfo', 'firstName', v)} placeholder="First Name" className="dl-cbs-name-part" readOnly={readOnly} />
-                        <TextInput id="acc-middle-name" errorKey="middleName" value={acc.middleName} onChange={(v) => updateSection('accountInfo', 'middleName', v)} placeholder="Middle Name" className="dl-cbs-name-part" readOnly={readOnly} />
-                        <TextInput id="acc-last-name" errorKey="lastName" value={acc.lastName} onChange={(v) => updateSection('accountInfo', 'lastName', v)} placeholder="Last Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                        <SelectInput id="acc-name-type" value={acc.accountNameType} onChange={(v) => updateAccountNameFields('accountNameType', v)} options={getLookupOptionNames(lookupTypes, 'A/c Name')} placeholder="--" className="dl-cbs-title-select" readOnly={readOnly} />
+                        <TextInput id="acc-first-name" errorKey="firstName" value={acc.firstName} onChange={(v) => updateAccountNameFields('firstName', v)} placeholder="First Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                        <TextInput id="acc-middle-name" errorKey="middleName" value={acc.middleName} onChange={(v) => updateAccountNameFields('middleName', v)} placeholder="Middle Name" className="dl-cbs-name-part" readOnly={readOnly} />
+                        <TextInput id="acc-last-name" errorKey="lastName" value={acc.lastName} onChange={(v) => updateAccountNameFields('lastName', v)} placeholder="Last Name" className="dl-cbs-name-part" readOnly={readOnly} />
                       </div>
                     </div>
 
@@ -734,10 +1215,10 @@ function DepositLoanApplicationContent() {
                     <div className="dl-cbs-account-pair">
                       <div className="dl-cbs-field">
                         <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="acc-customer-type">Customer Type</label>
-                        <TextInput id="acc-customer-type" value={acc.customerType} onChange={(v) => updateSection('accountInfo', 'customerType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                        <TextInput id="acc-customer-type" value={acc.customerType} onChange={(v) => updateSection('accountInfo', 'customerType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly />
                       </div>
                       <div className="dl-cbs-field">
-                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-mode-of-op">Mode of Operation</label>
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-mode-of-op">Mode of Operation <RequiredMark /></label>
                         <SelectInput id="acc-mode-of-op" value={acc.modeOfOperation} onChange={(v) => updateSection('accountInfo', 'modeOfOperation', v)} options={getLookupOptionNames(lookupTypes, 'Mode of Operation')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                     </div>
@@ -748,7 +1229,7 @@ function DepositLoanApplicationContent() {
                         <SelectInput id="acc-freeze-type" value={acc.freezeType} onChange={(v) => updateSection('accountInfo', 'freezeType', v)} options={getLookupOptionNames(lookupTypes, 'Freeze Type')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-field">
-                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-freeze-reason">Freeze Reason</label>
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="acc-freeze-reason">Freeze Reason{acc.freezeType?.trim() && <> <RequiredMark /></>}</label>
                         <TextInput id="acc-freeze-reason" value={acc.freezeReason} onChange={(v) => updateSection('accountInfo', 'freezeReason', v)} className="dl-w-reason" readOnly={readOnly} />
                       </div>
                     </div>
@@ -764,7 +1245,7 @@ function DepositLoanApplicationContent() {
                     </div>
 
                     <div className="dl-cbs-field">
-                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-base-ccy">Base CCY</label>
+                      <label className="dl-cbs-label dl-cbs-label-left" htmlFor="acc-base-ccy">Base CCY <RequiredMark /></label>
                       <SelectInput id="acc-base-ccy" value={acc.baseCurrency} onChange={(v) => updateSection('accountInfo', 'baseCurrency', v)} options={getLookupOptionNames(lookupTypes, 'Base CCY')} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
@@ -781,23 +1262,23 @@ function DepositLoanApplicationContent() {
                     {renderBranchField('acc')}
 
                     <div className="dl-cbs-field">
-                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-opening-date">A/c Opening Date</label>
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-opening-date">A/c Opening Date <RequiredMark /></label>
                       <DateInput id="acc-opening-date" value={acc.accountOpeningDate} onChange={(v) => updateSection('accountInfo', 'accountOpeningDate', v)} className="dl-w-date" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-account-type">Account Type</label>
-                      <TextInput id="acc-account-type" value={acc.accountType} onChange={(v) => updateSection('accountInfo', 'accountType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                      <TextInput id="acc-account-type" value={acc.accountType} onChange={(v) => updateSection('accountInfo', 'accountType', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly />
                     </div>
 
                     <div className="dl-cbs-field">
                       <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-account-status">Account Status</label>
-                      <TextInput id="acc-account-status" value={acc.accountStatus} onChange={(v) => updateSection('accountInfo', 'accountStatus', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly={readOnly} />
+                      <TextInput id="acc-account-status" value={acc.accountStatus} onChange={(v) => updateSection('accountInfo', 'accountStatus', v)} placeholder="Set by the system" className="dl-w-std" isSystem readOnly />
                     </div>
 
                     <div className="dl-cbs-field">
-                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-pan-no">PAN No</label>
-                      <TextInput id="acc-pan-no" value={acc.panNo} onChange={(v) => updateSection('accountInfo', 'panNo', v)} className="dl-w-std" readOnly={readOnly} />
+                      <label className="dl-cbs-label dl-cbs-label-right" htmlFor="acc-pan-no">PAN No <RequiredMark /></label>
+                      <TextInput id="acc-pan-no" value={acc.panNo} onChange={(v) => updateSection('accountInfo', 'panNo', normalizePanInput(v))} className="dl-w-std" readOnly={readOnly} />
                     </div>
 
                     <div className="dl-cbs-field">
@@ -845,10 +1326,11 @@ function DepositLoanApplicationContent() {
                   <hr className="dl-cbs-divider" />
                   <FormTable
                     tableClassName="dl-cbs-nom-table"
+                    section="nomination"
                     columns={nomineeColumns}
                     rows={nom.nominees}
                     lookups={lookupTypes}
-                    onChange={(rows) => updateSection('nomination', 'nominees', rows)}
+                    onChange={(rows, path) => updateSection('nomination', 'nominees', rows, path)}
                     readOnly={readOnly}
                     showSr
                     addLabel="Add Nominee Details"
@@ -879,10 +1361,11 @@ function DepositLoanApplicationContent() {
                   <hr className="dl-cbs-divider" />
                   <FormTable
                     tableClassName="dl-cbs-sec-table"
+                    section="securityDetails"
                     columns={securityColumns}
                     rows={sec.securities}
                     lookups={lookupTypes}
-                    onChange={(rows) => updateSection('securityDetails', 'securities', rows)}
+                    onChange={(rows, path) => updateSection('securityDetails', 'securities', rows, path)}
                     readOnly={readOnly}
                     showSr
                     addLabel="Add Security Details"
@@ -904,7 +1387,7 @@ function DepositLoanApplicationContent() {
                     </div>
                     <div className="dl-cbs-3col-row">
                       <div className="dl-cbs-3col-cell">
-                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-sanctioned-limit">Sanctioned Limit</label>
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-sanctioned-limit">Sanctioned Limit <RequiredMark /></label>
                         <span className="dl-cbs-c1-slot">
                           <TextInput id="lim-sanctioned-limit" errorKey="sanctionedLimit" value={lim.sanctionedLimit} onChange={(v) => updateSection('limit', 'sanctionedLimit', v)} className="dl-w-std" readOnly={readOnly} />
                         </span>
@@ -941,7 +1424,7 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-3col-row">
                       <div className="dl-cbs-3col-cell">
-                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-interest-rate">Interest Rate %</label>
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-interest-rate">Interest Rate % <RequiredMark /></label>
                         <span className="dl-cbs-c1-slot">
                           <TextInput id="lim-interest-rate" errorKey="interestRatePercent" value={lim.interestRatePercent} onChange={(v) => updateSection('limit', 'interestRatePercent', v)} className="dl-w-std" readOnly={readOnly} />
                         </span>
@@ -953,7 +1436,7 @@ function DepositLoanApplicationContent() {
                       <div className="dl-cbs-3col-cell is-col3">
                         <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-total-interest">Total Interest Rate %</label>
                         <span className="dl-cbs-c3-slot">
-                          <TextInput id="lim-total-interest" errorKey="totalInterestRatePercent" value={lim.totalInterestRatePercent} onChange={(v) => updateSection('limit', 'totalInterestRatePercent', v)} className="dl-w-std" readOnly={readOnly} />
+                          <TextInput id="lim-total-interest" errorKey="totalInterestRatePercent" value={lim.totalInterestRatePercent} onChange={(v) => updateSection('limit', 'totalInterestRatePercent', v)} className="dl-w-std" readOnly />
                         </span>
                       </div>
                     </div>
@@ -992,10 +1475,10 @@ function DepositLoanApplicationContent() {
 
                     <div className="dl-cbs-3col-row">
                       <div className="dl-cbs-3col-cell">
-                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-tenure">Tenure</label>
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-tenure">Tenure <RequiredMark /></label>
                         <span className="dl-cbs-c1-slot">
                           <TextInput id="lim-tenure" errorKey="tenureMonths" value={lim.tenureMonths} onChange={(v) => updateSection('limit', 'tenureMonths', v)} className="dl-w-std" readOnly={readOnly} />
-                          <span className="dl-cbs-unit">mths</span>
+                          <span className="dl-cbs-unit">Month</span>
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
@@ -1003,20 +1486,20 @@ function DepositLoanApplicationContent() {
                         <SelectInput id="lim-moratorium" value={lim.moratoriumApplicable} onChange={(v) => updateSection('limit', 'moratoriumApplicable', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium Applicable')} placeholder="--" className="dl-w-short-select" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
-                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-period">Moratorium Period</label>
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-moratorium-period">Moratorium Period{isYesValue(lim.moratoriumApplicable) && <> <RequiredMark /></>}</label>
                         <span className="dl-cbs-c3-slot">
                           <TextInput id="lim-moratorium-period" errorKey="moratoriumPeriodMonths" value={lim.moratoriumPeriodMonths} onChange={(v) => updateSection('limit', 'moratoriumPeriodMonths', v)} className="dl-w-std" readOnly={readOnly} />
-                          <span className="dl-cbs-unit-float">mths</span>
+                          <span className="dl-cbs-unit-float">Month</span>
                         </span>
                       </div>
                     </div>
 
                     <div className="dl-cbs-3col-row">
                       <div className="dl-cbs-3col-cell">
-                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-from">Moratorium from</label>
+                        <label className="dl-cbs-label dl-cbs-label-c1" htmlFor="lim-moratorium-from">Moratorium from{isYesValue(lim.moratoriumApplicable) && <> <RequiredMark /></>}</label>
                         <span className="dl-cbs-c1-slot">
                           <SelectInput id="lim-moratorium-from" value={lim.moratoriumFromMonth} onChange={(v) => updateSection('limit', 'moratoriumFromMonth', v)} options={getLookupOptionNames(lookupTypes, 'Moratorium From Month')} placeholder="Select" className="dl-w-std" readOnly={readOnly} />
-                          <span className="dl-cbs-unit">month</span>
+                          <span className="dl-cbs-unit">Month</span>
                         </span>
                       </div>
                       <div />
@@ -1057,7 +1540,7 @@ function DepositLoanApplicationContent() {
                         <DateInput id="lim-inst-end" value={lim.instalmentEndDate} onChange={(v) => updateSection('limit', 'instalmentEndDate', v)} className="dl-w-date" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
-                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-expiry-date">Expiry Date</label>
+                        <label className="dl-cbs-label dl-cbs-label-c3" htmlFor="lim-expiry-date">Expiry Date <RequiredMark /></label>
                         <span className="dl-cbs-c3-slot">
                           <DateInput id="lim-expiry-date" value={lim.expiryDate} onChange={(v) => updateSection('limit', 'expiryDate', v)} className="dl-w-date" readOnly={readOnly} />
                         </span>
@@ -1102,10 +1585,11 @@ function DepositLoanApplicationContent() {
                   <hr className="dl-cbs-divider" />
                   <FormTable
                     tableClassName="dl-cbs-rep-table"
+                    section="repayment"
                     columns={repaymentColumns}
                     rows={rep.repayments}
                     lookups={lookupTypes}
-                    onChange={(rows) => updateSection('repayment', 'repayments', rows)}
+                    onChange={(rows, path) => updateSection('repayment', 'repayments', rows, path)}
                     readOnly={readOnly}
                     showSr={false}
                     addLabel="Add"
@@ -1158,7 +1642,7 @@ function DepositLoanApplicationContent() {
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
-                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-weaker-cat">Weaker Category</label>
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-weaker-cat">Weaker Category{isYesValue(bas.weakerSection) && <> <RequiredMark /></>}</label>
                         <SelectInput id="bas-weaker-cat" value={bas.weakerCategory} onChange={(v) => updateSection('basicDetails', 'weakerCategory', v)} options={getLookupOptionNames(lookupTypes, 'Weaker Category')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
@@ -1177,7 +1661,7 @@ function DepositLoanApplicationContent() {
                         </span>
                       </div>
                       <div className="dl-cbs-3col-cell is-col2">
-                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-priority-cat">Priority Category</label>
+                        <label className="dl-cbs-label dl-cbs-label-c2" htmlFor="bas-priority-cat">Priority Category{isYesValue(bas.prioritySector) && <> <RequiredMark /></>}</label>
                         <SelectInput id="bas-priority-cat" value={bas.priorityCategory} onChange={(v) => updateSection('basicDetails', 'priorityCategory', v)} options={getLookupOptionNames(lookupTypes, 'Priority Category')} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       <div className="dl-cbs-3col-cell is-col3">
@@ -1266,7 +1750,7 @@ function DepositLoanApplicationContent() {
                     </div>
                     <div className="dl-cbs-row-split">
                       <div className="dl-cbs-field">
-                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="dis-sanction-amount">Sanction Amount</label>
+                        <label className="dl-cbs-label dl-cbs-label-left" htmlFor="dis-sanction-amount">Sanction Amount <RequiredMark /></label>
                         <TextInput id="dis-sanction-amount" errorKey="sanctionAmount" value={dis.sanctionAmount} onChange={(v) => updateSection('disbursementDetails', 'sanctionAmount', v)} className="dl-w-std" readOnly={readOnly} />
                       </div>
                       {renderEffectiveDateField('disbursementDetails', 'dis')}
@@ -1275,7 +1759,7 @@ function DepositLoanApplicationContent() {
                   <hr className="dl-cbs-divider" />
                   <div className="dl-cbs-disb-box">
                     <div className="dl-cbs-field">
-                      <label className="dl-cbs-label" htmlFor="dis-mode">Disbursement Mode</label>
+                      <label className="dl-cbs-label" htmlFor="dis-mode">Disbursement Mode <RequiredMark /></label>
                       <SelectInput
                         id="dis-mode"
                         value={dis.disbursementMode}
@@ -1291,7 +1775,11 @@ function DepositLoanApplicationContent() {
             </div>
 
             <div className="dl-cbs-ok-row">
-              <button type="button" className="dl-cbs-ok-btn">OK</button>
+              {!isView && activeTab !== tabs[tabs.length - 1] && (
+                <button type="button" className="dl-cbs-ok-btn" onClick={goToNextTab}>
+                  Next
+                </button>
+              )}
             </div>
           </section>
 
@@ -1302,7 +1790,7 @@ function DepositLoanApplicationContent() {
           )}
 
           <footer className="dl-cbs-footer">
-            {!isView && (
+            {!isView && activeTab === tabs[tabs.length - 1] && (
               <button type="button" className="dl-cbs-btn-submit" onClick={submit} disabled={saving}>
                 {saving ? 'Submitting...' : 'Submit'}
               </button>
@@ -1313,7 +1801,8 @@ function DepositLoanApplicationContent() {
           </footer>
         </div>
       </main>
-    </AppShell>
+      </AppShell>
+    </ValidationContext.Provider>
   );
 }
 

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
-
 /* Exact NexCoreCBS layout for Deposit Loan Account Creation */
 
 .los-page-wrap:has(.dl-cbs-page) {
@@ -16,7 +14,7 @@
   padding: 0;
   background: #ffffff;
   color: #163a5f;
-  font-family: "Google Sans", Arial, sans-serif;
+  font-family: "DM Sans", sans-serif;
   font-weight: 350;
   font-size: 12.5px;
 }
@@ -159,6 +157,12 @@
   text-align: right;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.dl-cbs-required-mark {
+  margin-left: 2px;
+  color: #b42318;
+  font-weight: 700;
 }
 
 .dl-cbs-control-wrap {
@@ -410,9 +414,12 @@
   min-width: 0;
 }
 
+.dl-cbs-product-left > .dl-cbs-control-wrap {
+  flex: 0 0 138px;
+}
+
 .dl-cbs-product-code-select {
-  width: 124px;
-  flex: 0 0 124px;
+  width: 138px;
 }
 
 .dl-cbs-product-name-input {
@@ -437,6 +444,12 @@
 .dl-cbs-name-group > .dl-cbs-control-wrap {
   flex: 1 1 0;
   min-width: 84px;
+}
+
+.dl-cbs-name-group > .dl-cbs-control-wrap:has(.dl-cbs-title-select),
+.dl-cbs-alias-group > .dl-cbs-control-wrap:has(.dl-cbs-title-select) {
+  flex: 0 0 48px;
+  min-width: 48px;
 }
 
 .dl-cbs-name-group > .dl-cbs-control-wrap > .dl-cbs-input {
@@ -641,9 +654,11 @@
 }
 
 /* =========================================================
-   OK Button & Footer Bar
+   Next Button & Footer Bar
    ========================================================= */
 .dl-cbs-ok-row {
+  display: flex;
+  justify-content: flex-end;
   margin-top: 16px;
   padding-left: 2px;
 }
@@ -811,10 +826,10 @@
   }
 }
 
-/* Match the banking form reference: compact Arial typography and a pale blue canvas. */
+/* Match Gold Loan's DM Sans typography and the existing Deposit Loan layout. */
 .dl-cbs-page,
 .dl-cbs-page * {
-  font-family: "Google Sans", Arial, sans-serif !important;
+  font-family: "DM Sans", sans-serif !important;
 }
 
 .dl-cbs-page {
