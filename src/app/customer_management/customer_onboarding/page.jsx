@@ -310,6 +310,10 @@ function mapCustomerLookupValues(customer, lookupTypes) {
       record.employmentType,
     ),
   }));
+  mappedCustomer.references = customer.references?.map((record) => ({
+    ...record,
+    relation: getLookupValueCode(lookupTypes, 'Relation', record.relation),
+  }));
 
   return mappedCustomer;
 }
@@ -338,6 +342,16 @@ function mapCustomerLookupCodesToLabels(customer, lookupTypes) {
       return { ...record, employmentType };
     });
     if (changed) mappedCustomer.previousEmployment = previousEmployment;
+  }
+
+  if (Array.isArray(customer.references)) {
+    const references = customer.references.map((record) => {
+      const relation = getLookupValueName(lookupTypes, 'Relation', record.relation);
+      if (relation === record.relation) return record;
+      changed = true;
+      return { ...record, relation };
+    });
+    if (changed) mappedCustomer.references = references;
   }
 
   return changed ? mappedCustomer : customer;
@@ -377,6 +391,10 @@ const NAME_ERROR_FIELDS = new Set([
   'designation'
 ]);
 const INVALID_NAME_MESSAGE = 'Enter correct name';
+const INVALID_BANK_ACCOUNT_NUMBER_MESSAGE =
+  'enter a valid bank account number 9 to 18 digits.';
+const INVALID_REPEATED_ACCOUNT_NUMBER_MESSAGE = 'Enter a valid account number';
+const INVALID_LOAN_TYPE_MESSAGE = 'Type of loan can contain letters and spaces only.';
 const LETTERS_ONLY_FIELDS = new Set([
   ...PERSON_NAME_FIELDS,
   'branch',
@@ -418,6 +436,10 @@ const sanitizeInput = (key, value) => {
   }
 
   if (key === 'city') {
+    return value.replace(/[^A-Za-z ]/g, '').slice(0, 61);
+  }
+
+  if (key === 'loanType') {
     return value.replace(/[^A-Za-z ]/g, '').slice(0, NAME_MAX_LENGTH);
   }
 
@@ -956,15 +978,33 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
     required('state', values.state, 'State is required.');
     required('pinCode', values.pinCode, 'PIN code is required.');
 
+    ['flatBuildingName', 'streetRoad', 'landMark', 'city'].forEach((field) => {
+      const fieldValue = String(values[field] || '').trim();
+      if (fieldValue && fieldValue.length < 3) {
+        errors[field] = 'Enter at least 3 characters.';
+      }
+    });
+
     if (values.pinCode && !PIN_REGEX.test(values.pinCode)) {
       errors.pinCode = 'PIN code must contain 6 digits.';
     }
-    if (values.city && !/^[A-Za-z ]+$/.test(values.city)) {
+    if (values.city && String(values.city).trim().length >= 3 && !/^[A-Za-z ]+$/.test(values.city)) {
       errors.city = 'City can contain letters and spaces only.';
     }
     ['flatBuildingName', 'streetRoad', 'landMark'].forEach((field) => {
-      if (values[field] && !/^[A-Za-z0-9 .,'#/-]+$/.test(values[field])) {
+      if (values[field] && String(values[field]).trim().length >= 3 && !/^[A-Za-z0-9 .,'#/-]+$/.test(values[field])) {
         errors[field] = 'Use letters, numbers, spaces, and common address punctuation only.';
+      }
+    });
+    ['streetRoad', 'landMark'].forEach((field) => {
+      const fieldValue = String(values[field] || '').trim();
+      if (fieldValue.length >= 3 && (fieldValue.match(/[A-Za-z]/g) || []).length < 2) {
+        errors[field] = 'Enter at least 2 letters.';
+      }
+    });
+    ['flatBuildingName', 'streetRoad', 'landMark', 'city'].forEach((field) => {
+      if (String(values[field] || '').length > 60) {
+        errors[field] = 'Only 60 characters are allowed.';
       }
     });
   }
@@ -1160,6 +1200,9 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       if (document.remarks && !/^[A-Za-z0-9 .,'&#()/-]+$/.test(document.remarks)) {
         errors[`documents.${index}.remarks`] = 'Remarks contain unsupported characters.';
       }
+      if (String(document.remarks || '').length > 30) {
+        errors[`documents.${index}.remarks`] = 'Remarks can contain up to 30 characters.';
+      }
 
       if (hasNewDocumentFile(document)) {
         const fileError = getFileError(document.file);
@@ -1187,12 +1230,20 @@ const validateStep = (stepIndex, values, lookupTypes = []) => {
       if (loan.bankName && !/^[A-Za-z0-9 .,'&()/-]+$/.test(loan.bankName)) {
         errors[`${prefix}bankName`] = INVALID_NAME_MESSAGE;
       }
-      if (loan.loanType && !/^[A-Za-z0-9 .,'&()/-]+$/.test(loan.loanType)) {
-        errors[`${prefix}loanType`] = 'Loan type contains unsupported characters.';
+      if (loan.bankName && loan.bankName.trim().length < 3) {
+        errors[`${prefix}bankName`] = 'Bank name must be at least 3 characters.';
+      }
+      if (loan.loanType && !/^[A-Za-z ]+$/.test(String(loan.loanType))) {
+        errors[`${prefix}loanType`] = INVALID_LOAN_TYPE_MESSAGE;
       }
 
-      if (loan.source !== 'application' && loan.accountNumber && !/^\d+$/.test(loan.accountNumber)) {
-        errors[`${prefix}accountNumber`] = 'Account number must contain digits only.';
+      if (loan.accountNumber) {
+        const accountNumber = String(loan.accountNumber);
+        if (!/^\d{9,18}$/.test(accountNumber)) {
+          errors[`${prefix}accountNumber`] = INVALID_BANK_ACCOUNT_NUMBER_MESSAGE;
+        } else if (/^(\d)\1+$/.test(accountNumber)) {
+          errors[`${prefix}accountNumber`] = INVALID_REPEATED_ACCOUNT_NUMBER_MESSAGE;
+        }
       }
 
       if (loan.source !== 'application') {
@@ -1412,7 +1463,8 @@ function TableInput({
   datePickerName,
   datePickerClassName = '',
   maxLength,
-  inputMode
+  inputMode,
+  overlayError = false
 }) {
   const [isEdited, setIsEdited] = useState(false);
   const filled = value !== undefined && value !== null && value !== '';
@@ -1451,7 +1503,13 @@ function TableInput({
           aria-invalid={Boolean(error)}
         />
       )}
-      <FieldError message={error} />
+      {overlayError ? (
+        <div className="loan-table-error-overlay">
+          <FieldError message={error} />
+        </div>
+      ) : (
+        <FieldError message={error} />
+      )}
     </>
   );
 }
@@ -1501,6 +1559,7 @@ export default function LoanApplicationPage() {
   const [leadPickerError, setLeadPickerError] = useState('');
   const [selectingLeadId, setSelectingLeadId] = useState('');
   const [leadPrefilled, setLeadPrefilled] = useState(false);
+  const [leadTitleDisplay, setLeadTitleDisplay] = useState('');
   const [lookupTypes, setLookupTypes] = useState([]);
   const [lookupError, setLookupError] = useState('');
   const [bankBranches, setBankBranches] = useState([]);
@@ -1567,6 +1626,7 @@ export default function LoanApplicationPage() {
         ...createInitialForm(),
         ...mapLeadToCustomerForm(fullLead),
       });
+      setLeadTitleDisplay(String(fullLead.namePrefix || fullLead.title || '').trim());
       setLeadPrefilled(true);
       setValidationErrors({});
       setSaveError('');
@@ -1581,6 +1641,7 @@ export default function LoanApplicationPage() {
   const clearLeadForm = () => {
     setForm(createInitialForm());
     setLeadPrefilled(false);
+    setLeadTitleDisplay('');
     setDocumentsLoadedCustomerId('');
     setCustomerDocumentsError('');
     setValidationErrors({});
@@ -1708,6 +1769,7 @@ export default function LoanApplicationPage() {
             }
             if (!active) return;
             setForm((previous) => ({ ...previous, ...mapLeadToCustomerForm(lead) }));
+            setLeadTitleDisplay(String(lead.namePrefix || lead.title || '').trim());
             setLeadPrefilled(true);
           } catch (error) {
             if (active) {
@@ -1776,7 +1838,9 @@ export default function LoanApplicationPage() {
           mobileNo: savedForm.mobileNo || (MOBILE_REGEX.test(digitsOnlyPhone) ? digitsOnlyPhone : ''),
           email: savedForm.email || customer.email || '',
           documents: createDocuments(),
-          taxReturns: Array.isArray(savedForm.taxReturns) ? savedForm.taxReturns : createTaxReturns(),
+          taxReturns: Array.isArray(savedForm.taxReturns) && savedForm.taxReturns.length > 0
+            ? savedForm.taxReturns
+            : createTaxReturns(),
           previousEmployment: Array.isArray(savedForm.previousEmployment) && savedForm.previousEmployment.length
             ? savedForm.previousEmployment
             : [createPreviousEmployment()],
@@ -1897,7 +1961,11 @@ export default function LoanApplicationPage() {
     const stepErrors = validateStep(currentStep, nextForm, lookupTypes);
     let liveError = stepErrors[errorKey];
     if (sanitizedValue !== value) {
-      liveError = LETTERS_ONLY_FIELDS.has(field)
+      liveError = field === 'accountNumber'
+        ? INVALID_BANK_ACCOUNT_NUMBER_MESSAGE
+        : field === 'loanType'
+          ? INVALID_LOAN_TYPE_MESSAGE
+        : LETTERS_ONLY_FIELDS.has(field)
         ? NAME_ERROR_FIELDS.has(field)
           ? INVALID_NAME_MESSAGE
           : 'Use letters and spaces only.'
@@ -2315,6 +2383,11 @@ export default function LoanApplicationPage() {
     );
   }
 
+  const hasSavedTaxReturnAmounts = isEditMode && form.taxReturns.some((row) =>
+    String(row.grossIncome ?? '').trim() !== '' || String(row.tdsPaid ?? '').trim() !== ''
+  );
+  const isIncomeTaxFiler = String(form.incomeTaxFilerStatus ?? '').trim().toLowerCase() === 'filer';
+
   return (
     <AppShell title={isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}>
       <style>{`
@@ -2484,10 +2557,7 @@ export default function LoanApplicationPage() {
                 <Field
                   label="PAN Card *"
                   value={form.panCard}
-                  onChange={(value) =>
-                    updateField('panCard', normalizePan(value))
-                  }
-                  disabled={isEditMode}
+                  readOnly
                   maxLength={10}
                   error={currentStepErrors.panCard}
                 />
@@ -2523,14 +2593,19 @@ export default function LoanApplicationPage() {
               <hr className="customer-section-divider" />
 
               <div className="field-grid name-four-col customer-title-row">
-                <SelectField
-                  label="Title *"
-                  value={form.title}
-                  onChange={(value) => updateField('title', value)}
-                  options={getLookupOptions(lookupTypes, 'Title')}
-                  placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
-                  error={currentStepErrors.title}
-                />
+                {leadPrefilled ? (
+                  <Field label="Title *" value={leadTitleDisplay || form.title} readOnly error={currentStepErrors.title} />
+                ) : (
+                  <SelectField
+                    label="Title *"
+                    value={form.title}
+                    onChange={(value) => updateField('title', value)}
+                    options={getLookupOptions(lookupTypes, 'Title')}
+                    placeholder={getLookupPlaceholder(lookupTypes, 'Title')}
+                    error={currentStepErrors.title}
+                    disabled={isEditMode}
+                  />
+                )}
                 <Field
                   label="First Name *"
                   value={form.fullName}
@@ -2736,13 +2811,7 @@ export default function LoanApplicationPage() {
                 <Field
                   label="Aadhaar Card *"
                   value={form.aadhaarNumber}
-                  onChange={(value) =>
-                    updateField(
-                      'aadhaarNumber',
-                      value.replace(/\D/g, '').slice(0, 12)
-                    )
-                  }
-                  disabled={isEditMode}
+                  readOnly
                   inputMode="numeric"
                   maxLength={12}
                   error={currentStepErrors.aadhaarNumber}
@@ -2833,6 +2902,7 @@ export default function LoanApplicationPage() {
                   onChange={(value) =>
                     updateField('flatBuildingName', value)
                   }
+                  maxLength={61}
                   error={currentStepErrors.flatBuildingName}
                 />
 
@@ -2840,6 +2910,7 @@ export default function LoanApplicationPage() {
                   label="Street / Road *"
                   value={form.streetRoad}
                   onChange={(value) => updateField('streetRoad', value)}
+                  maxLength={61}
                   error={currentStepErrors.streetRoad}
                 />
 
@@ -2847,13 +2918,15 @@ export default function LoanApplicationPage() {
                   label="Landmark"
                   value={form.landMark}
                   onChange={(value) => updateField('landMark', value)}
+                  maxLength={61}
+                  error={currentStepErrors.landMark}
                 />
 
                 <Field
                   label="City *"
                   value={form.city}
                   onChange={(value) => updateField('city', value)}
-                  maxLength={NAME_MAX_LENGTH}
+                  maxLength={61}
                   error={currentStepErrors.city}
                 />
 
@@ -3295,7 +3368,7 @@ export default function LoanApplicationPage() {
                 </div>
               </section>
 
-              {form.incomeTaxFilerStatus === 'Filer' && <div className="loan-data-table-wrap">
+              {(isIncomeTaxFiler || hasSavedTaxReturnAmounts) && <div className="loan-data-table-wrap">
                 <h3>Income Tax Filing Details</h3>
 
                 <table className="loan-data-table">
@@ -3481,6 +3554,7 @@ export default function LoanApplicationPage() {
                                   value
                                 )
                               }
+                              maxLength={31}
                               error={currentStepErrors[`documents.${index}.remarks`]}
                             />
                           </td>
@@ -3609,9 +3683,13 @@ export default function LoanApplicationPage() {
                             />
                           </td>
 
-                          <td>
+                          <td className={errorKey('accountNumber') ? 'loan-account-number-has-error' : undefined}>
                             <TableInput
                               label="Account number"
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={18}
+                              overlayError
                               value={loan.accountNumber}
                               onChange={(value) =>
                                 updateArrayItem(
@@ -3766,15 +3844,21 @@ export default function LoanApplicationPage() {
                             />
                           </td>
                           <td>
-                            <TableInput
-                              label={`Reference ${index + 1} relation`}
-                              value={reference.relation}
-                              onChange={(value) =>
-                                updateArrayItem('references', index, 'relation', value)
+                            <select
+                              value={reference.relation ?? ''}
+                              onChange={(event) =>
+                                updateArrayItem('references', index, 'relation', event.target.value)
                               }
-                              maxLength={NAME_MAX_LENGTH}
-                              error={errorKey('relation')}
-                            />
+                              aria-label={`Reference ${index + 1} relation`}
+                              aria-invalid={Boolean(errorKey('relation'))}
+                              aria-required="true"
+                            >
+                              <option value="">{getLookupPlaceholder(lookupTypes, 'Relation')}</option>
+                              {getLookupOptions(lookupTypes, 'Relation').map((option) => (
+                                <option key={option} value={option}>{option}</option>
+                              ))}
+                            </select>
+                            <FieldError message={errorKey('relation')} />
                           </td>
                           <td>
                             <TableInput

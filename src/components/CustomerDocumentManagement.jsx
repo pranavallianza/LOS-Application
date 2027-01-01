@@ -12,8 +12,6 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Trash2,
-  Upload,
   X,
 } from "lucide-react";
 import AppShell from "./AppShell";
@@ -30,11 +28,11 @@ const ACCEPTED_FILES = ".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/pn
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 
 const styles = `
-  .customer-documents-page{min-height:100vh;padding:30px 22px 48px;background:#f4f7f8;color:#17333d;font-family:"DM Sans",sans-serif}
+  .customer-documents-page{min-height:100vh;padding:16px 22px 48px;background:#f4f7f8;color:#17333d;font-family:"DM Sans",sans-serif}
   .customer-documents-shell{width:min(1200px,100%);margin:0 auto}
   .customer-documents-header{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:22px}
   .customer-documents-eyebrow{display:flex;align-items:center;gap:7px;margin:0 0 7px;color:#42706e;font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase}
-  .customer-documents-title{margin:0;color:#153a43;font-size:clamp(25px,3vw,32px);font-weight:760;letter-spacing:-.04em;line-height:1.15}
+  .customer-documents-title{margin:0;color:#153a43;font-size:clamp(21px,2.4vw,26px);font-weight:700;letter-spacing:-.035em;line-height:1.15}
   .customer-documents-subtitle{margin:8px 0 0;color:#627780;font-size:13px;line-height:1.6}
   .customer-documents-secure{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #d5e7e2;border-radius:999px;background:#f8fffc;color:#2e6e5a;font-size:11px;font-weight:700;white-space:nowrap}
   .customer-documents-card{border:1px solid #e1e9e9;border-radius:13px;background:#fff;box-shadow:0 4px 16px rgba(17,54,60,.035)}
@@ -94,7 +92,7 @@ const styles = `
   .customer-documents-row-actions{display:flex;justify-content:flex-end;gap:5px}
   .customer-documents-empty{padding:42px 18px;text-align:center}
   .customer-documents-empty-icon{display:grid;place-items:center;width:42px;height:42px;margin:0 auto 10px;border-radius:12px;background:#eff6f5;color:#378078}
-  .customer-documents-empty h3{margin:0;color:#2b4d53;font-size:13px}
+  .customer-documents-empty h3{margin:0;color:#2b4d53;font-size:13px;font-weight:400}
   .customer-documents-empty p{max-width:440px;margin:6px auto 0;color:#819295;font-size:11px;line-height:1.6}
   .customer-documents-loading{display:flex;align-items:center;justify-content:center;gap:8px;padding:35px;color:#657c80;font-size:11px}
   .customer-documents-footer{display:flex;align-items:flex-start;gap:8px;margin:12px 2px 0;color:#7b8c90;font-size:9px;line-height:1.5}
@@ -436,19 +434,7 @@ export default function CustomerDocumentManagement() {
         <main className="customer-documents-shell">
           <header className="customer-documents-header">
             <div>
-              <p className="customer-documents-eyebrow">
-                <FileText size={13} aria-hidden="true" />
-                Customer servicing / documents
-              </p>
               <h1 className="customer-documents-title">Document Management</h1>
-              <p className="customer-documents-subtitle">
-                Retrieve and securely manage customer documents, including upload,
-                replacement, preview, download, and deletion.
-              </p>
-            </div>
-            <div className="customer-documents-secure">
-              <ShieldCheck size={15} aria-hidden="true" />
-              Authorized access
             </div>
           </header>
 
@@ -511,14 +497,12 @@ export default function CustomerDocumentManagement() {
 
           {!loadedCustomerCode ? (
             <section className="customer-documents-card customer-documents-empty">
-              <div className="customer-documents-empty-icon">
-                <Search size={20} aria-hidden="true" />
-              </div>
-              <h3>{searchLoading ? "Retrieving customer documents" : "Search for a customer to get started"}</h3>
-              <p>
-                Enter a customer code above to securely retrieve the documents
-                associated with that customer.
-              </p>
+              {!searchLoading && (
+                <div className="customer-documents-empty-icon">
+                  <Search size={20} aria-hidden="true" />
+                </div>
+              )}
+              <h3>{searchLoading ? "Retrieving customer documents" : "Search Customer"}</h3>
               {searchLoading && (
                 <div className="customer-documents-loading" aria-live="polite">
                   <LoaderCircle size={15} className="customer-documents-spin" />
@@ -550,75 +534,6 @@ export default function CustomerDocumentManagement() {
                     <p className="customer-documents-stat-value" style={{ fontSize: 14, color: "#28704d" }}>Authorized</p>
                   </div>
                 </div>
-              </section>
-
-              <section className="customer-documents-card customer-documents-upload">
-                <div className="customer-documents-section-head">
-                  <div>
-                    <h2 className="customer-documents-card-title">Upload a document</h2>
-                    <p className="customer-documents-card-copy">
-                      Add a new document to customer {loadedCustomerCode}.
-                    </p>
-                  </div>
-                </div>
-                <form onSubmit={handleUpload}>
-                  <div className="customer-documents-upload-grid">
-                    <div className="customer-documents-field">
-                      <label htmlFor="customer-document-type-code">Document type code <span aria-hidden="true">*</span></label>
-                      <input
-                        id="customer-document-type-code"
-                        className="customer-documents-input"
-                        value={uploadForm.documentTypeCode}
-                        onChange={(event) => setUploadForm((current) => ({ ...current, documentTypeCode: event.target.value }))}
-                        placeholder="e.g. 1002401"
-                        required
-                      />
-                    </div>
-                    <div className="customer-documents-field">
-                      <label htmlFor="customer-document-upload-file">Document file <span aria-hidden="true">*</span></label>
-                      <input
-                        id="customer-document-upload-file"
-                        className="customer-documents-file"
-                        type="file"
-                        accept={ACCEPTED_FILES}
-                        onChange={(event) => setUploadForm((current) => ({ ...current, file: event.target.files?.[0] || null }))}
-                        required
-                      />
-                    </div>
-                    <div className="customer-documents-field">
-                      <label htmlFor="customer-document-expiry">Expiry date</label>
-                      <input
-                        id="customer-document-expiry"
-                        className="customer-documents-input"
-                        type="date"
-                        value={uploadForm.expiryDate}
-                        onChange={(event) => setUploadForm((current) => ({ ...current, expiryDate: event.target.value }))}
-                      />
-                    </div>
-                    <div className="customer-documents-field">
-                      <label htmlFor="customer-document-remarks">Remarks</label>
-                      <input
-                        id="customer-document-remarks"
-                        className="customer-documents-input"
-                        value={uploadForm.remarks}
-                        onChange={(event) => setUploadForm((current) => ({ ...current, remarks: event.target.value }))}
-                        placeholder="Optional notes"
-                        maxLength={500}
-                      />
-                    </div>
-                    <button className="customer-documents-button customer-documents-submit" type="submit" disabled={saving}>
-                      {saving
-                        ? <LoaderCircle size={14} className="customer-documents-spin" />
-                        : <Upload size={14} />}
-                      Upload
-                    </button>
-                  </div>
-                  <div className="customer-documents-upload-foot">
-                    <p className="customer-documents-help">
-                      PDF, JPG, or PNG · Maximum file size 5 MB · Type code is required for new uploads.
-                    </p>
-                  </div>
-                </form>
               </section>
 
               <section className="customer-documents-card customer-documents-list">
@@ -693,12 +608,12 @@ export default function CustomerDocumentManagement() {
                                     type="button"
                                     onClick={() => handleView(document)}
                                     disabled={rowBusy || !document.id}
-                                    title="View document"
+                                    aria-label={`Preview ${document.fileName}`}
+                                    title="Preview document"
                                   >
                                     {activeDocumentAction === `view-${document.id}`
                                       ? <LoaderCircle size={12} className="customer-documents-spin" />
                                       : <Eye size={12} />}
-                                    View
                                   </button>
                                   <button
                                     className="customer-documents-button secondary icon"
@@ -711,28 +626,6 @@ export default function CustomerDocumentManagement() {
                                     {activeDocumentAction === `download-${document.id}`
                                       ? <LoaderCircle size={13} className="customer-documents-spin" />
                                       : <Download size={13} />}
-                                  </button>
-                                  <button
-                                    className="customer-documents-button secondary compact"
-                                    type="button"
-                                    onClick={() => openReplaceDialog(document)}
-                                    data-no-confirm=""
-                                    disabled={rowBusy || !document.id}
-                                    title="Replace document"
-                                  >
-                                    <RefreshCw size={11} />
-                                    Replace
-                                  </button>
-                                  <button
-                                    className="customer-documents-button danger icon"
-                                    type="button"
-                                    onClick={() => handleDelete(document)}
-                                    data-no-confirm=""
-                                    disabled={rowBusy || !document.id}
-                                    aria-label={`Delete ${document.fileName}`}
-                                    title="Delete document"
-                                  >
-                                    <Trash2 size={13} />
                                   </button>
                                 </div>
                               </td>

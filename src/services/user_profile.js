@@ -54,7 +54,7 @@ export async function updateUserProfile(updates) {
     headers.Authorization = "Bearer " + authData.accessToken;
   }
 
-  const response = await fetch(`${API_BASE_URL}/api/v1/users/${userId}`, {
+  const response = await fetch(`${API_BASE_URL}/api/users/${userId}`, {
     method: "PUT",
     headers,
     body: JSON.stringify(updates),
