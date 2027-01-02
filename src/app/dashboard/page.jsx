@@ -956,9 +956,7 @@ export default function DashboardPage() {
 
         .product-grid {
           display: grid;
-          grid-auto-flow: column;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          grid-template-rows: repeat(3, minmax(20px, auto));
+          grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
           column-gap: 35px;
           row-gap: 7px;
         }
@@ -969,6 +967,7 @@ export default function DashboardPage() {
 
         .product-label {
           display: flex;
+          align-items: flex-start;
           justify-content: space-between;
           gap: 10px;
           margin-bottom: 3px;
@@ -977,7 +976,13 @@ export default function DashboardPage() {
           font-weight: 500;
         }
 
+        .product-label span {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+
         .product-label strong {
+          flex: 0 0 auto;
           color: #142c50;
           font-weight: 700;
         }
@@ -1306,9 +1311,7 @@ export default function DashboardPage() {
           }
 
           .product-grid {
-            grid-auto-flow: row;
             grid-template-columns: 1fr;
-            grid-template-rows: none;
           }
         }
       `}</style>
