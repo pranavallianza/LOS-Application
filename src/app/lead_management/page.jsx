@@ -614,6 +614,17 @@ export function LeadManagementPage({ corporate = false }) {
           })
           : currentLead
       )));
+      setSelectedLead((currentLead) => (
+        currentLead?.id === lead.id
+          ? normalizeLeadRecord({
+            ...currentLead,
+            ...updatedLead,
+            status: updatedStatus,
+            leadStatus: updatedStatus,
+            statusKey: getLeadStatusKey(updatedStatus),
+          })
+          : currentLead
+      ));
       setLoadVersion((version) => version + 1);
       showNotice('success', `Lead status updated to ${updatedStatus}.`);
     } catch (error) {
@@ -844,6 +855,11 @@ export function LeadManagementPage({ corporate = false }) {
               lead={selectedLead}
               open
               onClose={() => setSelectedLead(null)}
+              onApprove={!corporate
+                && getCanonicalLeadStatus(selectedLead.status || selectedLead.leadStatus, statusOptions) === 'Entered'
+                ? (lead) => ensurePermission('lead.approve') && setLeadToVerify(lead)
+                : undefined}
+              approvalLoading={Boolean(updatingLeadId === selectedLead.id)}
               onEdit={(lead) => {
                 setSelectedLead(null);
                 if (corporate) setEditingCorporateLead(lead);
@@ -988,19 +1004,6 @@ export function LeadManagementPage({ corporate = false }) {
                       <td><div className="lm-actions">
                         <button type="button" className="lm-action" onClick={() => loadLeadDetails(lead)} aria-label={`View lead ${lead.id}`} title="View lead"><Eye size={14} /></button>
                         <button type="button" className="lm-action" onClick={() => ensurePermission('lead.update') && (corporate ? setEditingCorporateLead(lead) : openLeadEditor(lead))} aria-label={`Edit lead ${lead.id}`} title="Edit lead"><Pencil size={14} /></button>
-                        {!corporate && getCanonicalLeadStatus(lead.status || lead.leadStatus, statusOptions) === 'Entered' ? (
-                          <button
-                            type="button"
-                            className="lm-action lm-verify-action"
-                            onClick={() => ensurePermission('lead.approve') && setLeadToVerify(lead)}
-                            data-no-confirm=""
-                            disabled={Boolean(updatingLeadId)}
-                            aria-label={`Verify lead ${lead.id}`}
-                            title="Verify lead"
-                          >
-                            {updatingLeadId === lead.id ? 'Saving...' : 'Verify'}
-                          </button>
-                        ) : null}
                       </div></td>
                     </tr>
                   )) : <tr><td className="lm-empty" colSpan={tableColumns.length + 1}>No leads match these filters.</td></tr>}
@@ -1044,10 +1047,10 @@ export function LeadManagementPage({ corporate = false }) {
             aria-labelledby="lm-verify-title"
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <h2 id="lm-verify-title">Verify Lead</h2>
-            <p>Verify lead {leadToVerify.id}? Choosing Not Verify leaves its status unchanged.</p>
+            <h2 id="lm-verify-title">Approve Lead</h2>
+            <p>Approve lead {leadToVerify.id}? Choosing Cancel leaves its status unchanged.</p>
             <div className="lm-verify-actions">
-              <button type="button" onClick={() => setLeadToVerify(null)} disabled={Boolean(updatingLeadId)}>Not Verify</button>
+              <button type="button" onClick={() => setLeadToVerify(null)} disabled={Boolean(updatingLeadId)}>Cancel</button>
               <button
                 type="button"
                 onClick={() => {
@@ -1058,7 +1061,7 @@ export function LeadManagementPage({ corporate = false }) {
                 data-confirm="single"
                 disabled={Boolean(updatingLeadId)}
               >
-                Verify Lead
+                Approve Lead
               </button>
             </div>
           </section>

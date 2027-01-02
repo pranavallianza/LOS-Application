@@ -578,7 +578,32 @@ export default function InterestRateMasterPage() {
           .irm-list tbody td.irm-empty{display:block!important;height:auto!important;padding:28px 12px!important;text-align:center}
           .irm-actions{justify-content:flex-end}
         }
-        @media(max-width:540px){.irm-form-page-header{align-items:flex-start;flex-direction:column}.irm-form-back{align-self:flex-end}.irm-form-page .ir-top-fields{grid-template-columns:1fr}.irm-form-page .ir-table{min-width:700px}.irm-results-footer{font-size:12px}}
+        .irm-form-page{font-family:"DM Sans","Segoe UI",Arial,sans-serif;color:#244e6c}
+        .irm-form-page-header h1{font-family:inherit}
+        .irm-form-page-eyebrow{color:#315f80}
+        .irm-form-page .irm-form-card{border-color:#b5c8d6;border-radius:4px;box-shadow:none}
+        .irm-form-page .ir-form{background:#f2f7fa}
+        .irm-form-page .irm-form-section{border-color:#b5c8d6;border-radius:4px;background:#fff}
+        .irm-form-page .irm-form-section-head h2{color:#244e6c;font-family:inherit;font-size:14px}
+        .irm-form-page .irm-form-section-head p,.irm-form-page .irm-form-page-description{font-family:inherit}
+        .irm-form-page .ir-field{color:#31566f;font-family:inherit;font-size:12px;font-weight:600}
+        .irm-form-page .ir-field input,.irm-form-page .ir-field select{height:40px;border-color:#b5c8d6;border-radius:4px;background:#f7fbff;color:#244e6c;font-family:inherit;font-size:12px}
+        .irm-form-page .ir-field input:focus,.irm-form-page .ir-field select:focus,.irm-form-page .ir-cell input:focus{border-color:#315f80;box-shadow:0 0 0 3px rgba(49,95,128,.12);outline:none}
+        .irm-form-page .ir-field input[readonly]{background:#edf3f7;color:#526b7a}
+        .irm-form-page .irm-product-search{height:40px;flex-basis:40px;border-color:#b5c8d6;border-radius:4px;background:#f7fbff;color:#315f80}
+        .irm-form-page .ir-table-wrap{border-color:#b5c8d6;border-radius:4px}
+        .irm-form-page .ir-table th{background:#eaf4f8;color:#31566f;font-family:inherit}
+        .irm-form-page .ir-table td{background:#fff;color:#244e6c;font-family:inherit}
+        .irm-form-page .ir-cell input{height:38px;border-color:#b5c8d6;border-radius:4px;background:#f7fbff;color:#244e6c;font-family:inherit;font-size:12px}
+        .irm-form-page .ir-tools .ir-add{border-color:#b5c8d6;border-radius:4px;background:#f7fbff;color:#315f80;font-family:inherit}
+        .irm-form-page .ir-actions{min-height:54px;margin-top:12px;padding:8px 12px;border:1px solid #b5c8d6;background:#f2f7fa}
+        .irm-form-page .ir-btn{min-height:36px;border-color:#b5c8d6;border-radius:4px;background:#f7fbff;color:#244e6c;font-family:inherit}
+        .irm-form-page .ir-btn:hover{background:#eaf4f8}
+        .irm-form-page .ir-submit{border-color:#315f80;background:#315f80;color:#fff}
+        .irm-form-page .ir-submit:hover{background:#244e6c}
+        .irm-form-page .irm-form-back{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;width:auto;height:36px;min-height:36px;padding:0 12px;border:1px solid #b5c8d6;border-radius:4px;background:#f7fbff;color:#244e6c;font-family:inherit;font-size:12px;font-weight:600;white-space:nowrap}
+        .irm-form-page .irm-form-back:hover{background:#eaf4f8}
+        @media(max-width:540px){.irm-form-page-header{align-items:flex-start;flex-direction:column}.irm-form-page .irm-form-back{align-self:flex-start}.irm-form-page .ir-top-fields{grid-template-columns:1fr}.irm-form-page .ir-table{min-width:700px}.irm-results-footer{font-size:12px}}
       `}</style>
       {dialog?.type !== 'form' && <main className="irm-wrap">
         <div className="irm-heading">
@@ -639,7 +664,7 @@ export default function InterestRateMasterPage() {
               <h1 id="irm-form-page-title">{dialog.master ? 'Edit interest rate master' : 'Create interest rate master'}</h1>
               <p className="irm-form-page-description">Choose a product, select an interest type, set the effective date, and define its rate tiers. Required fields are marked with an asterisk.</p>
             </div>
-            <button className="ir-btn irm-form-back" type="button" onClick={reset} disabled={saving} aria-label="Back to interest rate masters" title="Back to interest rate masters"><ChevronLeft size={14} /></button>
+            <button className="ir-btn irm-form-back" type="button" onClick={reset} disabled={saving} aria-label="Back to interest rate masters" title="Back to interest rate masters"><ChevronLeft size={14} /> Back to interest rate masters</button>
           </header>
           <section className="irm-form-card">
             {message?.type === 'error' && <div className="irm-message error" role="alert">{message.text}</div>}
@@ -658,17 +683,17 @@ export default function InterestRateMasterPage() {
                   {errors.productCode && <small className="ir-error" id="ir-productCode-error">{errors.productCode}</small>}
                 </div>
                 <label className="ir-field" htmlFor="ir-productName">
-                  Product Name <span className="ir-required" aria-hidden="true">*</span>
+                  <span>Product Name <span className="ir-required" aria-hidden="true">*</span></span>
                   <input id="ir-productName" value={form.productName} readOnly aria-readonly="true" aria-required="true" aria-invalid={Boolean(errors.productName)} aria-describedby={errors.productName ? 'ir-productName-error' : undefined} />
                   {errors.productName && <small className="ir-error" id="ir-productName-error">{errors.productName}</small>}
                 </label>
                 <label className="ir-field" htmlFor="ir-effectiveDate">
-                  Effective Date <span className="ir-required" aria-hidden="true">*</span>
+                  <span>Effective Date <span className="ir-required" aria-hidden="true">*</span></span>
                   <input id="ir-effectiveDate" value={form.effectiveDate} onChange={(event) => updateHeader('effectiveDate', event.target.value)} type="date" min={getToday()} aria-required="true" aria-invalid={Boolean(errors.effectiveDate)} aria-describedby={errors.effectiveDate ? 'ir-effectiveDate-error' : undefined} />
                   {errors.effectiveDate && <small className="ir-error" id="ir-effectiveDate-error">{errors.effectiveDate}</small>}
                 </label>
                 <label className="ir-field" htmlFor="ir-rateType">
-                  Interest Type <span className="ir-required" aria-hidden="true">*</span>
+                  <span>Interest Type <span className="ir-required" aria-hidden="true">*</span></span>
                   <select
                     id="ir-rateType"
                     value={form.rateType}
