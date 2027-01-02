@@ -6127,6 +6127,36 @@ export default function RetailLoanApplicationForm({
             grid-row: auto;
           }
         }
+
+        /* Match Customer Onboarding typography without changing layout or behavior. */
+        :global(.retail-form-page),
+        :global(.retail-form-page *),
+        :global(.retail-form-page *::before),
+        :global(.retail-form-page *::after) {
+          font-family: "DM Sans", sans-serif !important;
+        }
+
+        :global(.retail-form-page .retail-field-label),
+        :global(.retail-form-page .borrower-title-field .retail-field-label),
+        :global(.retail-form-page .retail-form-panel .retail-field-label),
+        :global(.retail-form-page .borrower-details-step .retail-field-label),
+        :global(.retail-form-page .retail-compact-details .retail-field-label),
+        :global(.retail-form-page .retail-form-rows:not(.borrower-details-step) .retail-field-label) {
+          color: #244e6c !important;
+          font-size: 11px !important;
+          font-weight: 700 !important;
+        }
+
+        :global(.retail-form-page .retail-input-control),
+        :global(.retail-form-page .retail-select-control),
+        :global(.retail-form-page .lead-date-picker-trigger),
+        :global(.retail-form-page textarea),
+        :global(.retail-form-page input),
+        :global(.retail-form-page select) {
+          color: #182b3e !important;
+          font-size: 12.5px !important;
+          font-weight: 400 !important;
+        }
       `}</style>
     </AppShell>
   );

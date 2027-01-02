@@ -2,6 +2,7 @@
 
 import { createContext, Suspense, useContext, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
 import AppShell from '../../../components/AppShell';
 import { getLookupOptions, getLookupTypes } from '../../../services/lookups';
 import {
@@ -1129,6 +1130,15 @@ function DepositLoanApplicationContent() {
       <main className="dl-cbs-page">
         <div className="dl-cbs-titlebar">
           <h1>Deposit Loan Account Creation</h1>
+          <button
+            type="button"
+            className="dl-cbs-back-button"
+            onClick={() => router.push('/deposit_loan')}
+            aria-label="Back to Deposit Loan"
+            title="Back to Deposit Loan"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </button>
         </div>
 
         <div className="dl-cbs-body">
@@ -1775,6 +1785,11 @@ function DepositLoanApplicationContent() {
             </div>
 
             <div className="dl-cbs-ok-row">
+              {!isView && (
+                <button type="button" className="dl-cbs-btn-cancel" onClick={() => router.push('/deposit_loan')}>
+                  Cancel
+                </button>
+              )}
               {!isView && activeTab !== tabs[tabs.length - 1] && (
                 <button type="button" className="dl-cbs-ok-btn" onClick={goToNextTab}>
                   Next
@@ -1795,9 +1810,6 @@ function DepositLoanApplicationContent() {
                 {saving ? 'Submitting...' : 'Submit'}
               </button>
             )}
-            <button type="button" className="dl-cbs-btn-cancel" onClick={() => router.push('/deposit_loan')}>
-              Cancel
-            </button>
           </footer>
         </div>
       </main>

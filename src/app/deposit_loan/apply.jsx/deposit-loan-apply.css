@@ -29,11 +29,30 @@
 .dl-cbs-titlebar {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   min-height: 44px;
   padding: 6px 16px;
   background: #ffffff;
   border-bottom: 1px solid #d7e2ec;
+}
+
+.dl-cbs-back-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 33px;
+  flex: 0 0 34px;
+  padding: 0;
+  border: 1px solid #28567c;
+  border-radius: 2px;
+  background: #2f5e89;
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.dl-cbs-back-button:hover {
+  background: #244b6e;
 }
 
 .dl-cbs-titlebar h1 {
@@ -369,6 +388,19 @@
   gap: 24px;
 }
 
+.dl-cbs-account-layout .dl-cbs-field,
+.dl-cbs-account-layout .dl-cbs-product-left {
+  gap: 12px;
+}
+
+.dl-cbs-account-layout .dl-cbs-label-left,
+.dl-cbs-account-layout .dl-cbs-label-right,
+.dl-cbs-account-layout .dl-cbs-label-c1,
+.dl-cbs-account-layout .dl-cbs-label-c2 {
+  width: 150px;
+  flex: 0 0 150px;
+}
+
 .dl-cbs-account-left {
   flex: 1 1 auto;
   display: flex;
@@ -436,9 +468,14 @@
 }
 
 .dl-cbs-title-select {
-  width: 48px;
-  flex: 0 0 48px;
-  padding: 0 4px;
+  width: 40px;
+  flex: 0 0 40px;
+  height: 28px;
+  min-height: 28px;
+  max-height: 28px;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 28px;
 }
 
 .dl-cbs-name-group > .dl-cbs-control-wrap {
@@ -448,8 +485,8 @@
 
 .dl-cbs-name-group > .dl-cbs-control-wrap:has(.dl-cbs-title-select),
 .dl-cbs-alias-group > .dl-cbs-control-wrap:has(.dl-cbs-title-select) {
-  flex: 0 0 48px;
-  min-width: 48px;
+  flex: 0 0 40px;
+  min-width: 40px;
 }
 
 .dl-cbs-name-group > .dl-cbs-control-wrap > .dl-cbs-input {
@@ -659,6 +696,7 @@
 .dl-cbs-ok-row {
   display: flex;
   justify-content: flex-end;
+  gap: 8px;
   margin-top: 16px;
   padding-left: 2px;
 }

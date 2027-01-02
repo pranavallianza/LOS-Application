@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Check, RotateCcw, Save } from "lucide-react";
 import Link from "next/link";
 import AppShell from "../../components/AppShell";
-import { createBankBranch } from "../../services/bank_branch";
+import LeadDatePicker from "../../components/LeadDatePicker";
+import {
+  createBankBranch,
+  getBankBranches,
+  updateBankBranch,
+} from "../../services/bank_branch";
 import { getLoggedInBankName } from "../../services/bankProfile";
 import {
   getBankBranchLocalDate,
@@ -47,6 +52,7 @@ function Field({
   placeholder,
   hint,
   onBlur,
+  disabled = false,
 }) {
   const errorId = `branch-${name}-error`;
   const hintId = `branch-${name}-hint`;
@@ -66,7 +72,7 @@ function Field({
         id={`branch-${name}`}
         name={name}
         type={type}
-        value={form[name]}
+        value={form[name] ?? ""}
         onChange={onChange}
         onBlur={onBlur}
         required={required}
@@ -75,6 +81,7 @@ function Field({
         inputMode={inputMode}
         readOnly={readOnly}
         placeholder={placeholder}
+        disabled={disabled}
         aria-invalid={Boolean(errors[name])}
         aria-describedby={describedBy}
       />
@@ -92,6 +99,9 @@ function Field({
 
 export default function BankBranchPage() {
   const [form, setForm] = useState(initialForm);
+  const [isViewMode, setIsViewMode] = useState(false);
+  const [isLoadingBranch, setIsLoadingBranch] = useState(false);
+  const [editingBranchId, setEditingBranchId] = useState("");
   const [currentBankName, setCurrentBankName] = useState("");
   const [isLoadingBankName, setIsLoadingBankName] = useState(true);
   const [errors, setErrors] = useState({});
@@ -139,9 +149,63 @@ export default function BankBranchPage() {
     };
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const branchId = params.get("id");
+    const mode = params.get("mode");
+    if (mode !== "view" && mode !== "edit") return;
+
+    setIsViewMode(mode === "view");
+    setEditingBranchId(mode === "edit" ? branchId : "");
+    if (!branchId) {
+      setRequestError("Branch ID is required for view mode.");
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsLoadingBranch(true);
+    Promise.all([
+      getBankBranches(controller.signal),
+      getLoggedInBankName(controller.signal),
+    ])
+      .then(([branches, loggedInBankName]) => {
+        const branch = branches.find(
+          (item) => String(item.id) === String(branchId),
+        );
+        if (!branch) {
+          throw new Error("The requested branch was not found.");
+        }
+        setForm((current) => ({
+          ...initialForm,
+          ...current,
+          ...branch,
+          bankName: branch.bankName || loggedInBankName,
+        }));
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setRequestError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load the branch.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setIsLoadingBranch(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
   function updateField(event) {
     const { name } = event.target;
     const value = normalizeBankBranchValue(name, event.target.value);
+    updateFieldValue(name, value);
+  }
+
+  function updateFieldValue(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
     setTouchedFields((current) => ({ ...current, [name]: true }));
     setErrors(validateBankBranchForm({ ...form, [name]: value }));
@@ -184,8 +248,15 @@ export default function BankBranchPage() {
     }
     setSubmitting(true);
     try {
-      const result = await createBankBranch(normalizedForm);
-      setNotice(result?.message || "Branch submitted successfully.");
+      const result = editingBranchId
+        ? await updateBankBranch(editingBranchId, normalizedForm)
+        : await createBankBranch(normalizedForm);
+      setNotice(
+        result?.message ||
+          (editingBranchId
+            ? "Branch updated successfully."
+            : "Branch submitted successfully."),
+      );
     } catch (error) {
       const message = error?.message || "Unable to submit the branch.";
       setRequestError(message);
@@ -218,16 +289,12 @@ export default function BankBranchPage() {
             {notice}
           </p>
         )}
-        <form className="bank-branch-card" onSubmit={submitForm} noValidate>
-          <section className="bank-branch-section">
-            <div className="bank-branch-section-title">
-              <span>01</span>
-              <div>
-                <h2>Branch Information</h2>
-                <p>Enter the branch identity and regulatory details.</p>
-              </div>
-            </div>
-            <div className="bank-branch-grid">
+        <form
+          className={`bank-branch-card${isViewMode ? " is-view" : ""}`}
+          onSubmit={submitForm}
+          noValidate
+        >
+          <div className="bank-branch-grid">
               <Field
                 label="Bank Name"
                 name="bankName"
@@ -236,10 +303,10 @@ export default function BankBranchPage() {
                 onChange={updateField}
                 onBlur={blurField}
                 readOnly
+                disabled={isViewMode}
                 placeholder={
                   isLoadingBankName ? "Loading bank name..." : ""
                 }
-                hint="Filled from your signed-in bank setup."
                 required
                 maxLength={61}
               />
@@ -250,6 +317,7 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={20}
               />
@@ -260,6 +328,7 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={61}
               />
@@ -270,8 +339,9 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={30}
+                maxLength={50}
               />
               <Field
                 label="Registration No"
@@ -280,19 +350,36 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={30}
               />
-              <Field
-                label="Incorporation Date"
-                name="incorporationDate"
-                type="date"
-                form={form}
-                errors={visibleErrors}
-                onChange={updateField}
-                onBlur={blurField}
-                required
-              />
+              <div className="bank-branch-field bank-branch-date-field">
+                <span>
+                  Incorporation Date <em aria-hidden="true">*</em>
+                </span>
+                <LeadDatePicker
+                  id="branch-incorporationDate"
+                  name="incorporationDate"
+                  label="Incorporation Date"
+                  value={form.incorporationDate}
+                  onChange={(value) => updateFieldValue("incorporationDate", value)}
+                  max={getBankBranchLocalDate()}
+                  disabled={isViewMode}
+                  required
+                  invalid={Boolean(visibleErrors.incorporationDate)}
+                  emptyLabel="dd-mm-yyyy"
+                  className="branch-incorporation-date-picker"
+                  popupPlacement="auto"
+                />
+                <small
+                  id="branch-incorporationDate-error"
+                  className={visibleErrors.incorporationDate ? "bank-branch-field-error is-visible" : "bank-branch-field-error"}
+                  role={visibleErrors.incorporationDate ? "alert" : undefined}
+                >
+                  {visibleErrors.incorporationDate || " "}
+                </small>
+              </div>
               <div className="bank-branch-time-field">
                 <span className="bank-branch-time-title">Working Timings</span>
                 <div className="bank-branch-time-controls">
@@ -302,9 +389,10 @@ export default function BankBranchPage() {
                       id="branch-workingFrom"
                       name="workingFrom"
                       type="time"
-                      value={form.workingFrom}
+                      value={form.workingFrom ?? ""}
                       onChange={updateField}
                       onBlur={blurField}
+                      disabled={isViewMode}
                       aria-invalid={Boolean(visibleErrors.workingFrom)}
                       aria-describedby="branch-workingFrom-error"
                       required
@@ -317,9 +405,10 @@ export default function BankBranchPage() {
                       id="branch-workingTo"
                       name="workingTo"
                       type="time"
-                      value={form.workingTo}
+                      value={form.workingTo ?? ""}
                       onChange={updateField}
                       onBlur={blurField}
+                      disabled={isViewMode}
                       aria-invalid={Boolean(visibleErrors.workingTo)}
                       aria-describedby="branch-workingTo-error"
                       required
@@ -329,17 +418,6 @@ export default function BankBranchPage() {
                 <small id="branch-workingFrom-error" className={`bank-branch-time-error${visibleErrors.workingFrom ? " is-visible" : ""}`} role={visibleErrors.workingFrom ? "alert" : undefined}>{visibleErrors.workingFrom || " "}</small>
                 <small id="branch-workingTo-error" className={`bank-branch-time-error${visibleErrors.workingTo ? " is-visible" : ""}`} role={visibleErrors.workingTo ? "alert" : undefined}>{visibleErrors.workingTo || " "}</small>
               </div>
-            </div>
-          </section>
-          <section className="bank-branch-section">
-            <div className="bank-branch-section-title">
-              <span>02</span>
-              <div>
-                <h2>Branch Address</h2>
-                <p>Use the registered address for this branch.</p>
-              </div>
-            </div>
-            <div className="bank-branch-grid">
               <Field
                 label="Address"
                 name="address"
@@ -347,8 +425,8 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={150}
               />
               <Field
                 label="Address1"
@@ -357,8 +435,8 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={150}
               />
               <Field
                 label="Address2"
@@ -367,7 +445,7 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
-                maxLength={150}
+                disabled={isViewMode}
               />
               <Field
                 label="City"
@@ -376,8 +454,8 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={61}
               />
               <Field
                 label="State"
@@ -386,8 +464,8 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={61}
               />
               <Field
                 label="Country"
@@ -396,8 +474,8 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
-                maxLength={61}
               />
               <Field
                 label="PinCode"
@@ -406,21 +484,11 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={6}
                 inputMode="numeric"
               />
-            </div>
-          </section>
-          <section className="bank-branch-section">
-            <div className="bank-branch-section-title">
-              <span>03</span>
-              <div>
-                <h2>Contact Details</h2>
-                <p>Provide the primary branch contact channels.</p>
-              </div>
-            </div>
-            <div className="bank-branch-grid bank-branch-contact-grid">
               <Field
                 label="Primary Contact Number"
                 name="primaryContactNumber"
@@ -429,6 +497,7 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={10}
                 inputMode="numeric"
@@ -441,6 +510,7 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 maxLength={10}
                 inputMode="numeric"
               />
@@ -452,33 +522,37 @@ export default function BankBranchPage() {
                 errors={visibleErrors}
                 onChange={updateField}
                 onBlur={blurField}
+                disabled={isViewMode}
                 required
                 maxLength={100}
               />
-            </div>
-          </section>
-          <footer className="bank-branch-actions">
-            <button
-              className="bank-branch-reset"
-              type="button"
-              onClick={resetForm}
-            >
-              <RotateCcw size={16} />
-              Cancel
-            </button>
-            <button
-              className="bank-branch-submit"
-              type="submit"
-              disabled={submitting || isLoadingBankName || !currentBankName}
-            >
-              <Save size={16} />
-              {submitting
-                ? "Submitting..."
-                : isLoadingBankName
-                  ? "Loading..."
-                  : "Submit"}
-            </button>
-          </footer>
+          </div>
+          {!isViewMode && (
+            <footer className="bank-branch-actions">
+              {editingBranchId ? null : (
+                <button
+                  className="bank-branch-reset"
+                  type="button"
+                  onClick={resetForm}
+                >
+                  <RotateCcw size={16} />
+                  Cancel
+                </button>
+              )}
+              <button
+                className="bank-branch-submit"
+                type="submit"
+                disabled={submitting || isLoadingBankName || isLoadingBranch || !currentBankName}
+              >
+                <Save size={16} />
+                {submitting
+                  ? "Submitting..."
+                  : isLoadingBankName
+                    ? "Loading..."
+                    : "Submit"}
+              </button>
+            </footer>
+          )}
         </form>
       </div>
     </AppShell>

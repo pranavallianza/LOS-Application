@@ -1,4 +1,5 @@
 const NAME_FIELDS = new Set(["bankName", "branchName", "city", "state", "country"]);
+const LOCATION_NAME_FIELDS = new Set(["city", "state", "country"]);
 const NUMERIC_FIELDS = new Set(["pinCode", "primaryContactNumber", "secondaryContactNumber"]);
 const ADDRESS_FIELDS = new Set(["address", "address1", "address2"]);
 const OPTIONAL_FIELDS = new Set(["address2", "secondaryContactNumber"]);
@@ -15,7 +16,9 @@ export function normalizeBankBranchValue(field, value) {
   if (NUMERIC_FIELDS.has(field)) return value.replace(/\D/g, "").slice(0, field === "pinCode" ? 6 : 10);
   if (NAME_FIELDS.has(field)) return value.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, 61);
   if (field === "branchCode") return value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
-  if (ADDRESS_FIELDS.has(field)) return value.replace(/[^A-Za-z0-9 ,/#-]/g, "").slice(0, 150);
+  if (field === "rbiLicenseNo") return value.trim().toUpperCase().replace(/[^A-Z0-9/.-]/g, "").slice(0, 50);
+  if (LOCATION_NAME_FIELDS.has(field)) return value.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ");
+  if (ADDRESS_FIELDS.has(field)) return value.replace(/[^A-Za-z0-9 ]/g, "");
   if (field === "emailId") return value.slice(0, 100);
   return value;
 }
@@ -34,14 +37,17 @@ export function validateBankBranchForm(form) {
       return;
     }
     if (NAME_FIELDS.has(field)) {
-      if (value.length > 60) errors[field] = "Only 60 characters are allowed.";
+      if (LOCATION_NAME_FIELDS.has(field)) {
+        if (value.length > 25) errors[field] = `${LABELS[field]} must be 25 characters or fewer.`;
+        else if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(value)) errors[field] = "Use letters and single spaces only.";
+      } else if (value.length > 60) errors[field] = "Only 60 characters are allowed.";
       else if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(value)) errors[field] = "Use letters and single spaces only.";
     } else if (field === "branchCode") {
       if (value.length > 20) errors[field] = "Branch Code must be 20 characters or fewer.";
       else if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(value)) errors[field] = "Use uppercase letters, numbers, and hyphens only.";
     } else if (ADDRESS_FIELDS.has(field)) {
-      if (value.length > 150) errors[field] = `${LABELS[field]} must be 150 characters or fewer.`;
-      else if (!/^[A-Za-z0-9 ,/#-]+$/.test(value)) errors[field] = "Use letters, numbers, spaces, commas, hyphens, /, and # only.";
+      if (value.length > 50) errors[field] = `${LABELS[field]} must be 50 characters or fewer.`;
+      else if (!/^[A-Za-z0-9]+(?: [A-Za-z0-9]+)*$/.test(value)) errors[field] = "Use letters, numbers, and single spaces only.";
     } else if (field === "pinCode" && !/^[1-9][0-9]{5}$/.test(value)) {
       errors[field] = "Enter a valid 6-digit Indian PIN Code.";
     } else if (field === "primaryContactNumber") {
@@ -52,8 +58,10 @@ export function validateBankBranchForm(form) {
     } else if (field === "emailId") {
       if (value.length > 100) errors[field] = "Email ID must be 100 characters or fewer.";
       else if (!/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(value)) errors[field] = "Enter a valid email address.";
-    } else if (field === "rbiLicenseNo" && !/^[A-Z0-9/.-]{3,30}$/i.test(value)) {
-      errors[field] = `${LABELS[field]} must be 3–30 letters, numbers, /, ., or hyphens.`;
+    } else if (field === "rbiLicenseNo") {
+      if (value.length < 5) errors[field] = `${LABELS[field]} must be at least 5 characters.`;
+      else if (value.length > 50) errors[field] = `${LABELS[field]} must be 50 characters or fewer.`;
+      else if (!/^[A-Z0-9/.-]+$/.test(value)) errors[field] = `${LABELS[field]} may contain only letters, numbers, /, ., and hyphens.`;
     } else if (field === "registrationNo" && !/^[A-Z0-9/-]{3,30}$/i.test(value)) {
       errors[field] = `${LABELS[field]} must be 3–30 letters, numbers, /, or hyphens.`;
     } else if (field === "incorporationDate") {

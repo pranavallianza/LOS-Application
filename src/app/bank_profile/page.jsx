@@ -16,119 +16,12 @@ import {
   Phone,
   Plus,
   ShieldCheck,
-  X,
 } from "lucide-react";
+import Link from "next/link";
 import AppShell from "../../components/AppShell";
 import { PermissionGate } from "../../components/AccessControl";
-import { createBankBranch } from "../../services/bank_branch";
 import { getBankProfile } from "../../services/bankProfile";
 
-const initialBranchForm = {
-  bankName: "",
-  branchCode: "",
-  branchName: "",
-  rbiLicenseNo: "",
-  registrationNo: "",
-  incorporationDate: "",
-  workingFrom: "",
-  workingTo: "",
-  address: "",
-  address1: "",
-  address2: "",
-  city: "",
-  state: "",
-  country: "",
-  pinCode: "",
-  primaryContactNumber: "",
-  secondaryContactNumber: "",
-  emailId: "",
-};
-
-const branchNameFields = new Set(["bankName", "branchName", "city", "state", "country"]);
-const numericBranchFields = new Set(["pinCode", "primaryContactNumber", "secondaryContactNumber"]);
-const addressBranchFields = new Set(["address", "address1", "address2"]);
-const branchFieldLabels = {
-  bankName: "Bank Name", branchCode: "Branch Code", branchName: "Branch Name",
-  rbiLicenseNo: "RBI License No", registrationNo: "Registration No",
-  incorporationDate: "Incorporation Date", address: "Address", address1: "Address 1",
-  address2: "Address 2", city: "City", state: "State", country: "Country",
-  pinCode: "PIN Code", primaryContactNumber: "Primary Contact Number",
-  secondaryContactNumber: "Secondary Contact Number", emailId: "Email ID",
-  workingFrom: "Opening time", workingTo: "Closing time",
-};
-const optionalBranchFields = new Set(["address2", "secondaryContactNumber"]);
-
-function getLocalDateString() {
-  const today = new Date();
-  const month = String(today.getMonth() + 1).padStart(2, "0");
-  const day = String(today.getDate()).padStart(2, "0");
-  return `${today.getFullYear()}-${month}-${day}`;
-}
-
-function getBranchFieldError(field, value) {
-  const text = String(value || "").trim();
-  if (!text) return optionalBranchFields.has(field) ? "" : `${branchFieldLabels[field] || "This field"} is required.`;
-  if (branchNameFields.has(field)) {
-    if (text.length > 60) return "Only 60 characters are allowed.";
-    if (!/^[A-Za-z]+(?: [A-Za-z]+)*$/.test(text)) return "Use letters and single spaces only.";
-  }
-  if (field === "branchCode") {
-    if (text.length > 20) return "Branch Code must be 20 characters or fewer.";
-    if (!/^[A-Z0-9]+(?:-[A-Z0-9]+)*$/.test(text)) return "Use uppercase letters, numbers, and hyphens only.";
-  }
-  if (addressBranchFields.has(field)) {
-    if (text.length > 150) return `${branchFieldLabels[field]} must be 150 characters or fewer.`;
-    if (!/^[A-Za-z0-9 ,/#-]+$/.test(text)) return "Use letters, numbers, spaces, commas, hyphens, /, and # only.";
-  }
-  if (field === "pinCode" && !/^[1-9][0-9]{5}$/.test(text)) return "Enter a valid 6-digit Indian PIN Code.";
-  if ((field === "primaryContactNumber" || field === "secondaryContactNumber") && !/^\d{10}$/.test(text)) return "Enter exactly 10 digits.";
-  if (field === "emailId") {
-    if (text.length > 100) return "Email ID must be 100 characters or fewer.";
-    if (!/^[A-Z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?(?:\.[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?)+$/i.test(text)) return "Enter a valid email address.";
-  }
-  if (field === "incorporationDate") {
-    const dateParts = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-    if (!dateParts || Number.isNaN(Date.parse(text))) return "Enter a valid incorporation date.";
-    const parsedDate = new Date(`${text}T00:00:00.000Z`);
-    if (parsedDate.toISOString().slice(0, 10) !== text) return "Enter a valid incorporation date.";
-    if (text > getLocalDateString()) return "Incorporation Date cannot be in the future.";
-  }
-  return "";
-}
-
-function validateBranchIdentity(form) {
-  return ["branchCode", "branchName"].reduce((errors, field) => {
-    const error = getBranchFieldError(field, form[field]);
-    if (error) errors[field] = error;
-    return errors;
-  }, {});
-}
-
-function validateBranchForm(form) {
-  const errors = {};
-  Object.keys(branchFieldLabels).forEach((field) => {
-    if (field === "workingFrom" || field === "workingTo") return;
-    const error = getBranchFieldError(field, form[field]);
-    if (error) errors[field] = error;
-  });
-  Object.assign(errors, validateBranchIdentity(form));
-  if (form.primaryContactNumber && form.secondaryContactNumber && form.primaryContactNumber === form.secondaryContactNumber) {
-    errors.secondaryContactNumber = "Primary and secondary contact numbers must be different.";
-  }
-  if (!String(form.workingFrom || "").trim()) errors.workingFrom = "Opening time is required.";
-  if (!String(form.workingTo || "").trim()) errors.workingTo = "Closing time is required.";
-  else if (form.workingFrom && form.workingTo <= form.workingFrom) errors.workingTo = "Closing time must be later than opening time.";
-  return errors;
-}
-
-function normalizeBranchInput(field, value) {
-  if (numericBranchFields.has(field)) return value.replace(/\D/g, "").slice(0, field === "pinCode" ? 6 : 10);
-  if (branchNameFields.has(field)) return value.replace(/[^A-Za-z ]/g, "").replace(/\s{2,}/g, " ").slice(0, 61);
-  if (field === "branchCode") return value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 20);
-  if (addressBranchFields.has(field)) return value.replace(/[^A-Za-z0-9 ,/#-]/g, "").slice(0, 150);
-  if (field === "emailId") return value.slice(0, 100);
-  return value;
-}
 const fieldLabels = {
   name: "Bank Name",
   type: "Type",
@@ -350,19 +243,9 @@ export default function BankProfilePage() {
   const [bank, setBank] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [addBranchOpen, setAddBranchOpen] = useState(false);
-  const [branchForm, setBranchForm] = useState(initialBranchForm);
-  const [branchSubmitting, setBranchSubmitting] = useState(false);
-  const [branchSuccess, setBranchSuccess] = useState("");
-  const [branchError, setBranchError] = useState("");
-  const [branchFieldErrors, setBranchFieldErrors] = useState({});
-  const [branchTouchedFields, setBranchTouchedFields] = useState({});
-  const [branchSubmitAttempted, setBranchSubmitAttempted] = useState(false);
   const [bankLogoFailed, setBankLogoFailed] = useState(false);
   const bankLogo = bank?.logo || bank?.bank_logo || bank?.bankLogo || bank?.logo_url || bank?.logoUrl;
   const bankDisplayName = bank?.bank_name || bank?.name || "Bank";
-  const showWorkingFromError = Boolean(branchFieldErrors.workingFrom && (branchSubmitAttempted || branchTouchedFields.workingFrom));
-  const showWorkingToError = Boolean(branchFieldErrors.workingTo && (branchSubmitAttempted || branchTouchedFields.workingTo || branchTouchedFields.workingFrom));
 
   const sections = bank
     ? sectionDefinitions.map((section) => ({
@@ -420,54 +303,6 @@ export default function BankProfilePage() {
     };
   }, []);
 
-  
-  async function submitBranch(event) {
-    event.preventDefault();
-    if (branchSubmitting) return;
-    setBranchSubmitAttempted(true);
-    const normalizedForm = Object.fromEntries(
-      Object.entries(branchForm).map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
-    );
-    const nextFieldErrors = validateBranchForm(normalizedForm);
-    setBranchForm(normalizedForm);
-    setBranchFieldErrors(nextFieldErrors);
-    setBranchSuccess("");
-    setBranchError("");
-
-    if (Object.keys(nextFieldErrors).length) {
-      document.getElementById(`bank-profile-branch-${Object.keys(nextFieldErrors)[0]}`)?.focus();
-      return;
-    }
-    if (!event.currentTarget.checkValidity()) {
-      event.currentTarget.reportValidity();
-      return;
-    }
-
-    setBranchSubmitting(true);
-    try {
-      const result = await createBankBranch(normalizedForm);
-      setBranchSuccess(result?.message || "Branch submitted successfully.");
-    } catch (submitError) {
-      const message = submitError.message || "Unable to submit the branch.";
-      setBranchError(message);
-      if (/branch\s*code.*(duplicate|already|exist|unique)|(duplicate|already|exist|unique).*branch\s*code/i.test(message)) {
-        setBranchFieldErrors((current) => ({ ...current, branchCode: "This Branch Code is already in use." }));
-      }
-    } finally {
-      setBranchSubmitting(false);
-    }
-  }
-
-  function closeBranchDialog() {
-    setAddBranchOpen(false);
-    setBranchForm({ ...initialBranchForm });
-    setBranchSuccess("");
-    setBranchError("");
-    setBranchFieldErrors({});
-    setBranchTouchedFields({});
-    setBranchSubmitAttempted(false);
-  }
-
   return (
     <AppShell title="Bank Profile">
       <>
@@ -489,14 +324,10 @@ export default function BankProfilePage() {
               <span>Bank Profile</span>
             </nav>
             <PermissionGate module="bank-management" action="create">
-              <button
-                className="lm-add-button"
-                type="button"
-                onClick={() => setAddBranchOpen(true)}
-              >
+              <Link className="lm-add-button" href="/bank_branch">
                 <Plus size={18} />
                 Add Branch
-              </button>
+              </Link>
             </PermissionGate>
           </div>
           {loading ? (
@@ -575,206 +406,6 @@ export default function BankProfilePage() {
             </div>
           )}
         </div>
-        {addBranchOpen && (
-          <div
-            className="bank-profile-modal-backdrop"
-            onClick={closeBranchDialog}
-          >
-            <section
-              className="bank-profile-modal bank-profile-branch-modal"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="add-branch-title"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <header className="bank-profile-modal-header">
-                <div>
-                  <h2 id="add-branch-title">Bank Branch Profile</h2>
-                  <p>
-                    Enter the bank and branch details to submit the profile.
-                  </p>
-                </div>
-                <button
-                  className="bank-profile-modal-close"
-                  type="button"
-                  onClick={closeBranchDialog}
-                  aria-label="Close add branch dialog"
-                >
-                  <X size={20} />
-                </button>
-              </header>
-              <form
-                className="bank-profile-branch-form"
-                onSubmit={submitBranch}
-                noValidate
-              >
-                <div className="bank-profile-branch-fields">
-                  {[
-                    ["bankName", "Bank Name", "text", true],
-                    ["branchCode", "Branch Code", "text", true],
-                    ["branchName", "Branch Name", "text", true],
-                    ["rbiLicenseNo", "RBI License No", "text", true],
-                    ["registrationNo", "Registration No", "text", true],
-                    ["incorporationDate", "Incorporation Date", "date", true],
-                    ["address", "Address", "text", true],
-                    ["address1", "Address 1", "text", true],
-                    ["address2", "Address 2", "text", false],
-                    ["city", "City", "text", true],
-                    ["state", "State", "text", true],
-                    ["country", "Country", "text", true],
-                    ["pinCode", "PinCode", "text", true],
-                    ["primaryContactNumber", "Primary Contact Number", "tel", true],
-                    ["secondaryContactNumber", "Secondary Contact Number", "tel", false],
-                    ["emailId", "Email ID", "email", true],
-                  ].map(([key, label, type, required]) => {
-                    const showError = Boolean(branchFieldErrors[key] && (
-                      branchSubmitAttempted || branchTouchedFields[key] ||
-                      (key === "secondaryContactNumber" && branchTouchedFields.primaryContactNumber)
-                    ));
-                    return <label
-                      className={
-                        key === "address" ? "bank-profile-field-wide" : ""
-                      }
-                      key={key}
-                    >
-                      <span className="bank-profile-label-text">
-                        {label}
-                        {required && <em className="bank-profile-required-mark" aria-hidden="true">*</em>}
-                      </span>
-                      <input
-                        autoFocus={key === "bankName"}
-                        required={required}
-                        type={type}
-                        id={`bank-profile-branch-${key}`}
-                        aria-invalid={showError}
-                        aria-describedby={`bank-profile-branch-${key}-error`}
-                        maxLength={
-                          branchNameFields.has(key) ? 61
-                            : key === "branchCode" ? 20
-                              : addressBranchFields.has(key) ? 150
-                                : key === "emailId" ? 100
-                                  : key === "pinCode" ? 6
-                                    : numericBranchFields.has(key) ? 10 : undefined
-                        }
-                        inputMode={
-                          key === "pinCode" ||
-                          key === "primaryContactNumber" ||
-                          key === "secondaryContactNumber"
-                            ? "numeric"
-                            : undefined
-                        }
-                        pattern={numericBranchFields.has(key) ? "[0-9]+" : undefined}
-                        max={key === "incorporationDate" ? getLocalDateString() : undefined}
-                        value={branchForm[key]}
-                        onChange={(event) => {
-                          const value = normalizeBranchInput(key, event.target.value);
-                          const nextForm = { ...branchForm, [key]: value };
-                          setBranchForm((current) => ({
-                            ...current,
-                            [key]: value,
-                          }));
-                          setBranchTouchedFields((current) => ({ ...current, [key]: true }));
-                          setBranchFieldErrors(validateBranchForm(nextForm));
-                          setBranchSuccess("");
-                          setBranchError("");
-                        }}
-                        onBlur={(event) => {
-                          const value = event.target.value.trim();
-                          const nextForm = { ...branchForm, [key]: value };
-                          setBranchForm(nextForm);
-                          setBranchTouchedFields((current) => ({ ...current, [key]: true }));
-                          setBranchFieldErrors(validateBranchForm(nextForm));
-                        }}
-                        placeholder={`Enter ${label.toLowerCase()}`}
-                      />
-                      <small
-                        className={`bank-profile-field-error${showError ? " is-visible" : ""}`}
-                        id={`bank-profile-branch-${key}-error`}
-                        role={showError ? "alert" : undefined}
-                      >
-                        {showError ? branchFieldErrors[key] : " "}
-                      </small>
-                    </label>;
-                  })}
-                  <div className="bank-profile-working-hours">
-                    <span>Working Timings</span>
-                    <label>
-                      <span className="bank-profile-label-text">From <em className="bank-profile-required-mark" aria-hidden="true">*</em></span>
-                      <input
-                        id="bank-profile-branch-workingFrom"
-                        aria-invalid={showWorkingFromError}
-                        aria-describedby="bank-profile-branch-workingFrom-error"
-                        required
-                        type="time"
-                        value={branchForm.workingFrom}
-                        onChange={(event) => {
-                          setBranchForm((current) => ({
-                            ...current,
-                            workingFrom: event.target.value,
-                          }));
-                          setBranchTouchedFields((current) => ({ ...current, workingFrom: true }));
-                          setBranchFieldErrors(validateBranchForm({ ...branchForm, workingFrom: event.target.value }));
-                          setBranchSuccess("");
-                          setBranchError("");
-                        }}
-                      />
-                      <small className={`bank-profile-field-error${showWorkingFromError ? " is-visible" : ""}`} id="bank-profile-branch-workingFrom-error" role={showWorkingFromError ? "alert" : undefined}>{showWorkingFromError ? branchFieldErrors.workingFrom : " "}</small>
-                    </label>
-                    <label>
-                      <span className="bank-profile-label-text">To <em className="bank-profile-required-mark" aria-hidden="true">*</em></span>
-                      <input
-                        id="bank-profile-branch-workingTo"
-                        aria-invalid={showWorkingToError}
-                        aria-describedby="bank-profile-branch-workingTo-error"
-                        required
-                        type="time"
-                        value={branchForm.workingTo}
-                        onChange={(event) => {
-                          setBranchForm((current) => ({
-                            ...current,
-                            workingTo: event.target.value,
-                          }));
-                          setBranchTouchedFields((current) => ({ ...current, workingTo: true }));
-                          setBranchFieldErrors(validateBranchForm({ ...branchForm, workingTo: event.target.value }));
-                          setBranchSuccess("");
-                          setBranchError("");
-                        }}
-                      />
-                      <small className={`bank-profile-field-error${showWorkingToError ? " is-visible" : ""}`} id="bank-profile-branch-workingTo-error" role={showWorkingToError ? "alert" : undefined}>{showWorkingToError ? branchFieldErrors.workingTo : " "}</small>
-                    </label>
-                  </div>
-                </div>
-                {branchError && (
-                  <p className="bank-profile-branch-error" role="alert">
-                    {branchError}
-                  </p>
-                )}
-                {branchSuccess && (
-                  <p className="bank-profile-branch-success" role="status">
-                    {branchSuccess}
-                  </p>
-                )}
-                <div className="bank-profile-modal-actions">
-                  <button
-                    className="bank-profile-cancel-button"
-                    type="button"
-                    onClick={closeBranchDialog}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    className="lm-add-button"
-                    type="submit"
-                    disabled={branchSubmitting}
-                  >
-                    <Plus size={17} />{" "}
-                    {branchSubmitting ? "Submitting..." : "Submit"}
-                  </button>
-                </div>
-              </form>
-            </section>
-          </div>
-        )}
         <style>{`
           .bank-profile-page {
             --bank-blue: #2165e8;
@@ -792,7 +423,7 @@ export default function BankProfilePage() {
           .bank-profile-breadcrumb { display: flex; align-items: center; gap: 10px; margin: 0; color: #6782a4; font-size: 14px; }
           .bank-profile-breadcrumb svg:first-child { color: #607fa6; }
           .bank-profile-breadcrumb svg:nth-child(2) { color: #99acc3; }
-          .lm-add-button { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 0; min-height: 42px; padding: 0 16px; border: 1px solid #2165e8; border-radius: 9px; background: #2165e8; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; transition: background .18s ease, transform .18s ease; }
+          .lm-add-button { display: inline-flex; align-self: flex-start; align-items: center; justify-content: center; gap: 8px; width: fit-content; margin: 0; min-height: 42px; padding: 0 16px; border: 1px solid #2165e8; border-radius: 9px; background: #2165e8; color: #fff; font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; cursor: pointer; transition: background .18s ease, transform .18s ease; }
           .lm-add-button:hover { background: #1855c8; transform: translateY(-1px); }
           .lm-add-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 15px;border:1px solid #177e7a;border-radius:5px;background:#177e7a;color:#fff;font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
           .lm-add-button:hover{border-color:#0c6662;background:#0c6662}
@@ -831,32 +462,6 @@ export default function BankProfilePage() {
           .bank-profile-link { display: inline-flex; align-items: center; gap: 6px; color: #1d69d9; text-decoration: underline; overflow-wrap: anywhere; }
           .bank-profile-message { padding: 26px; border: 1px solid var(--bank-line); border-radius: 10px; background: #fff; color: #516b8c; font-size: 16px; }
           .bank-profile-error { border-color: #f2caca; background: #fff7f7; color: #ad3030; }
-          .bank-profile-modal-backdrop { position: fixed; z-index: 1000; inset: 0; display: grid; place-items: center; padding: 20px; background: rgb(15 32 55 / 48%); }
-          .bank-profile-modal { width: min(100%, 520px); overflow: hidden; border: 1px solid #d8e6fa; border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgb(15 32 55 / 24%); }
-          .bank-profile-branch-modal { width: min(100%, 1120px); max-height: calc(100vh - 40px); overflow: auto; }
-          .bank-profile-modal-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 22px 24px; border-bottom: 1px solid #e6edf7; }
-          .bank-profile-modal-header h2 { margin: 0; color: #17345f; font-size: 22px; }
-          .bank-profile-modal-header p { margin: 6px 0 0; color: #7189a8; font-size: 14px; }
-          .bank-profile-modal-close { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 8px; background: #f1f5fb; color: #526b8c; cursor: pointer; }
-          .bank-profile-branch-form { display: grid; gap: 17px; padding: 23px 24px 24px; }
-          .bank-profile-branch-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 17px 20px; }
-          .bank-profile-branch-form label { display: grid; gap: 7px; color: #304b70; font-size: 14px; font-weight: 600; }
-          .bank-profile-branch-form input[aria-invalid="true"] { border-color: #b42318; }
-          .bank-profile-label-text { display: inline-flex; align-items: baseline; gap: 4px; min-height: 19px; }
-          .bank-profile-required-mark { color: #b42318; font-style: normal; font-weight: 700; }
-          .bank-profile-field-error { min-height: 16px; color: #ad3030; font-size: 12px; font-weight: 500; line-height: 16px; visibility: hidden; }
-          .bank-profile-field-error.is-visible { visibility: visible; }
-          .bank-profile-branch-form input { width: 100%; min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cbd9eb; border-radius: 7px; outline: none; color: #17345f; font: inherit; font-size: 15px; }
-          .bank-profile-branch-form input:focus { border-color: #2165e8; box-shadow: 0 0 0 3px rgb(33 101 232 / 13%); }
-          .bank-profile-field-wide { grid-column: 1 / -1; }
-          .bank-profile-working-hours { display: grid; grid-template-columns: minmax(150px, 1fr) repeat(2, minmax(180px, 1fr)); align-items: end; gap: 12px; grid-column: 1 / -1; }
-          .bank-profile-working-hours > span { padding-bottom: 14px; color: #304b70; font-size: 14px; font-weight: 600; }
-          .bank-profile-branch-form .bank-profile-working-hours label { gap: 7px; }
-          .bank-profile-branch-error { margin: 0; padding: 11px 13px; border: 1px solid #f1c5c5; border-radius: 7px; background: #fff5f5; color: #ad3030; font-size: 14px; font-weight: 600; }
-          .bank-profile-branch-success { margin: 0; padding: 11px 13px; border: 1px solid #b9e8ce; border-radius: 7px; background: #effbf4; color: #147346; font-size: 14px; font-weight: 600; }
-          .bank-profile-modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 3px; }
-          .bank-profile-cancel-button { min-height: 42px; padding: 0 16px; border: 1px solid #cbd9eb; border-radius: 8px; background: #fff; color: #405775; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-          .lm-add-button:disabled { opacity: .65; cursor: wait; transform: none; }
           @media (max-width: 1050px) {
             .bank-profile-summary { grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
             .bank-profile-section-organization .bank-profile-fields, .bank-profile-section-regulatory .bank-profile-fields, .bank-profile-section-additional .bank-profile-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -867,9 +472,6 @@ export default function BankProfilePage() {
             .bank-profile-grid { grid-template-columns: 1fr; }
             .bank-profile-section-organization, .bank-profile-section-additional { grid-column: auto; }
             .bank-profile-summary { padding: 20px; }
-            .bank-profile-modal-backdrop { padding: 0; }
-            .bank-profile-branch-modal { width: 100%; max-height: 100vh; min-height: 100vh; border: 0; border-radius: 0; }
-            .bank-profile-branch-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           }
           @media (max-width: 480px) {
             .bank-profile-toolbar { align-items: flex-start; flex-direction: column; gap: 12px; }
@@ -884,12 +486,6 @@ export default function BankProfilePage() {
             .bank-profile-summary-facts > div { padding: 0 10px; border-left: 1px solid #e6edf5; }
             .bank-profile-summary-facts > div:first-child { padding-left: 0; border-left: 0; }
             .bank-profile-section-heading { padding: 12px 16px; }
-            .bank-profile-branch-form { padding: 18px 16px 20px; }
-            .bank-profile-branch-fields, .bank-profile-working-hours { grid-template-columns: 1fr; }
-            .bank-profile-working-hours > span { padding-bottom: 0; }
-            .bank-profile-field-wide { grid-column: auto; }
-            .bank-profile-modal-actions { flex-direction: column-reverse; }
-            .bank-profile-modal-actions button { width: 100%; }
           }
         `}</style>
       </>

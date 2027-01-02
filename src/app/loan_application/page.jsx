@@ -2440,6 +2440,11 @@ export default function LoanDashboardPage() {
               text-align: left;
             }
           }
+
+          .loan-dashboard,
+          .loan-dashboard * {
+            font-family: "DM Sans", sans-serif;
+          }
         `}</style>
       </div>
     </AppShell>

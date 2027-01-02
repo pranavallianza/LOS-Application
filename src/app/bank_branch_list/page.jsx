@@ -18,6 +18,7 @@ import {
   getBankBranches,
   updateBankBranch,
 } from "../../services/bank_branch";
+import { getLoggedInBankName } from "../../services/bankProfile";
 import {
   getBankBranchLocalDate,
   normalizeBankBranchValue,
@@ -149,16 +150,28 @@ export default function BankBranchListPage() {
     setIsLoading(true);
     setFallbackMessage("");
 
-    getBankBranches(controller.signal)
-      .then((data) => {
-        if (data.length === 0) {
-          setBranches(SAMPLE_BRANCHES);
+    Promise.all([
+      getBankBranches(controller.signal),
+      getLoggedInBankName(controller.signal),
+    ])
+      .then(([data, loggedInBankName]) => {
+        const branchesWithBankName = data.map((branch) => ({
+          ...branch,
+          bankName: branch.bankName || loggedInBankName,
+        }));
+        if (branchesWithBankName.length === 0) {
+          setBranches(
+            SAMPLE_BRANCHES.map((branch) => ({
+              ...branch,
+              bankName: branch.bankName || loggedInBankName,
+            })),
+          );
           setFallbackMessage(
             "The API returned no branches. Showing two sample records.",
           );
           return;
         }
-        setBranches(data);
+        setBranches(branchesWithBankName);
       })
       .catch((error) => {
         if (!controller.signal.aborted) {
@@ -376,21 +389,22 @@ export default function BankBranchListPage() {
                       <td>{displayValue(branch.state)}</td>
                       <td>
                         <div className="lookup-row-actions">
-                          <button
-                            className="lookup-icon-action with-label"
-                            type="button"
-                            onClick={() => {
-                              setSelectedBranch(branch);
-                              setBranchForm(null);
-                              setIsEditingBranch(false);
-                              setEditError("");
-                            }}
+                          <Link
+                            className="lookup-icon-action"
+                            href={`/bank_branch?mode=view&id=${encodeURIComponent(branch.id ?? "")}`}
                             aria-label={`View ${branch.branchName || `branch ${branch.id}`}`}
                             title="View branch details"
                           >
                             <Eye size={14} aria-hidden="true" />
-                            View
-                          </button>
+                          </Link>
+                          <Link
+                            className="lookup-icon-action"
+                            href={`/bank_branch?mode=edit&id=${encodeURIComponent(branch.id ?? "")}`}
+                            aria-label={`Edit ${branch.branchName || `branch ${branch.id}`}`}
+                            title="Edit branch details"
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                          </Link>
                         </div>
                       </td>
                     </tr>
@@ -518,10 +532,9 @@ export default function BankBranchListPage() {
                         (key === "secondaryContactNumber" && editTouchedFields.primaryContactNumber) ||
                         (key === "workingTo" && editTouchedFields.workingFrom)
                       ));
-                      const maxLength = ["bankName", "branchName", "city", "state", "country"].includes(key) ? 61
+                      const maxLength = ["bankName", "branchName"].includes(key) ? 61
                         : key === "branchCode" ? 20
-                          : ["address", "address1", "address2"].includes(key) ? 150
-                            : key === "emailId" ? 100
+                          : key === "emailId" ? 100
                               : key === "pinCode" ? 6
                                 : ["primaryContactNumber", "secondaryContactNumber"].includes(key) ? 10 : undefined;
                       return <div className="branch-detail-field" key={key}>

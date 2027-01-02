@@ -1,6 +1,20 @@
+.branch-list-page {
+  --lookup-ink: #183b5d;
+  --lookup-muted: #526b76;
+  --lookup-line: #a9bfd0;
+  --lookup-soft-line: #d6e2e8;
+  --lookup-paper: #edf5f9;
+  --lookup-soft: #edf5f9;
+  --lookup-accent: #346c96;
+  --lookup-accent-strong: #244e68;
+  --lookup-focus: #346c96;
+  color: #183b5d;
+}
+
 .branch-list-page .lookup-heading h1 {
   font-size: 23px;
   letter-spacing: 0;
+  color: #183b5d;
 }
 
 .branch-list-page .lookup-heading {
@@ -13,9 +27,75 @@
   gap: 10px;
 }
 
+.branch-list-page .lookup-row-actions a {
+  text-decoration: none;
+}
+
+.branch-list-page .lookup-row-actions {
+  justify-content: center;
+  gap: 6px;
+}
+
+.branch-list-page .lookup-row-actions .lookup-icon-action {
+  width: 28px;
+  height: 28px;
+  border: 1px solid #a9bfd0;
+  border-radius: 3px;
+  background: #f7fafc;
+  color: #346c96;
+}
+
+.branch-list-page .lookup-row-actions .lookup-icon-action:hover {
+  border-color: #346c96;
+  background: #e7f0f6;
+  color: #244e68;
+}
+
 .branch-add-button {
   min-height: 38px;
   text-decoration: none;
+}
+
+.branch-list-page .lookup-summary,
+.branch-list-page .lookup-list-section,
+.branch-list-page .lookup-search,
+.branch-list-page .lookup-table th,
+.branch-list-page .lookup-table td,
+.branch-list-page .lookup-pagination {
+  border-color: #a9bfd0;
+}
+
+.branch-list-page .lookup-summary {
+  border-radius: 3px;
+  background: #f7fafc;
+  color: #526b76;
+}
+
+.branch-list-page .lookup-summary svg {
+  color: #346c96;
+}
+
+.branch-list-page .lookup-summary strong {
+  color: #183b5d;
+}
+
+.branch-list-page .lookup-list-section {
+  border: 1px solid #a9bfd0;
+  border-radius: 3px;
+  background: #edf5f9;
+  box-shadow: none;
+}
+
+.branch-list-page .lookup-button.primary {
+  border: 1px solid #346c96;
+  border-radius: 3px;
+  background: #346c96;
+  color: #fff;
+}
+
+.branch-list-page .lookup-button.primary:hover {
+  border-color: #244e68;
+  background: #244e68;
 }
 
 .branch-list-page .lookup-list-section {
@@ -28,8 +108,9 @@
 
 .branch-list-page .lookup-search {
   height: 42px;
-  border-color: #d7e5e7;
-  border-radius: 9px;
+  border: 1px solid #a9bfd0;
+  border-radius: 3px;
+  background: #f7fafc;
 }
 
 .branch-list-page .lookup-search:focus-within {
@@ -55,8 +136,8 @@
 }
 
 .branch-search-clear:hover {
-  background: #edf5f3;
-  color: var(--lookup-accent-strong);
+  background: #e7f0f6;
+  color: #244e68;
 }
 
 .branch-fallback-notice {
@@ -83,6 +164,49 @@
 
 .branch-table {
   min-width: 760px;
+}
+
+.branch-table th {
+  border-bottom-color: #d6e2e8;
+  background: #edf5f9;
+  color: #526b76;
+}
+
+.branch-table td {
+  border-bottom-color: #d6e2e8;
+  color: #526b76;
+  background: #edf5f9;
+}
+
+.branch-table th,
+.branch-table td {
+  border-right: 1px solid #d6e2e8;
+}
+
+.branch-table th:last-child,
+.branch-table td:last-child {
+  border-right: 0;
+}
+
+.branch-table tbody tr:hover td {
+  background: #edf5f9;
+}
+
+.branch-table .lookup-code,
+.branch-table .lookup-name {
+  color: #183b5d;
+}
+
+.branch-list-page .lookup-pagination {
+  border-top: 1px solid #d6e2e8;
+  color: #526b76;
+}
+
+.branch-list-page .lookup-pagination button:hover:not(:disabled),
+.branch-list-page .lookup-pagination button.current {
+  border-color: #a9bfd0;
+  background: #e7f0f6;
+  color: #183b5d;
 }
 
 .branch-table th:first-child,

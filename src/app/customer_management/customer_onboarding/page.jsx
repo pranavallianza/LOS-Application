@@ -1545,6 +1545,7 @@ export default function LoanApplicationPage() {
   const [submissionSuccess, setSubmissionSuccess] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [isViewMode, setIsViewMode] = useState(false);
   const [customerId, setCustomerId] = useState('');
   // New customers start as DRAFT on the API; only drafts are submitted on "Save and Finish".
   const [onboardingStatus, setOnboardingStatus] = useState('DRAFT');
@@ -1757,6 +1758,8 @@ export default function LoanApplicationPage() {
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const requestedCustomerId = searchParams.get('edit');
+    const requestedViewMode = searchParams.get('view') === '1';
+    setIsViewMode(requestedViewMode);
     if (!requestedCustomerId) {
       const requestedLeadId = searchParams.get('leadId');
       if (requestedLeadId) {
@@ -2356,7 +2359,7 @@ export default function LoanApplicationPage() {
 
   if (!isInitialized || loadError) {
     return (
-      <AppShell title={isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}>
+      <AppShell title={isViewMode ? 'View Individual Customer' : isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}>
         <div className="loan-application-shell">
           <Link href="/customer_management" className="loan-back-button" style={{ textDecoration: 'none' }}>
             <ArrowLeft size={16} />
@@ -2392,7 +2395,7 @@ export default function LoanApplicationPage() {
     <AppShell title={isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}>
       <style>{`
         .customer-required-mark{color:#c62828!important;font-style:normal;font-weight:700}
-        .lead-calendar-picker.customer-onboarding-date-picker .lead-date-picker-trigger{height:40px;min-height:40px;padding:0 10px;border:1px solid #d7e2e5;border-radius:8px;background:#f7fafb;color:#1b3541;font:inherit;font-size:12px;transition:border-color .15s ease,box-shadow .15s ease}
+        .lead-calendar-picker.customer-onboarding-date-picker .lead-date-picker-trigger{height:40px;min-height:40px;padding:0 10px;border:1px solid #d7e2e5;border-radius:8px;background:#f7fafb;color:#1b3541;font-family:"DM Sans",sans-serif;font-size:12.5px;font-weight:400;transition:border-color .15s ease,box-shadow .15s ease}
         .lead-calendar-picker.customer-onboarding-date-picker .lead-date-picker-trigger:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(23,126,122,.1)}
         .lead-calendar-picker.customer-onboarding-date-picker .lead-date-picker-trigger .dob-picker-placeholder{color:#8b9ca3}
         .customer-onboarding-notice{position:fixed;top:18px;right:18px;z-index:1100;display:grid;gap:4px;width:min(420px,calc(100vw - 36px));padding:14px 16px;border:1px solid;border-radius:10px;box-shadow:0 12px 30px #173f4926;font-size:13px}
@@ -2451,25 +2454,40 @@ export default function LoanApplicationPage() {
         .los-page-wrap:has(.customer-onboarding-shell){width:100%;max-width:none;padding:12px 12px 24px;background:#edf5f9}
         .customer-onboarding-shell{max-width:none!important;padding:10px 8px 22px!important;color:#183b5d}
         .customer-onboarding-shell .loan-onboarding-heading{margin:0 0 12px!important;gap:12px}
-        .customer-onboarding-shell .loan-onboarding-heading h1{margin:0!important;color:#183c60!important;font:700 20px Manrope,sans-serif!important;letter-spacing:0}
+        .customer-onboarding-shell .loan-onboarding-heading h1{margin:0!important;color:#183c60!important;font:700 20px "DM Sans",sans-serif!important;letter-spacing:0}
         .customer-onboarding-shell .loan-back-button{border-radius:3px!important;background:#346c96!important;border-color:#346c96!important;box-shadow:none!important}
         .customer-onboarding-shell .loan-application-card{padding:16px 20px!important;border:1px solid #a9bfd0!important;border-radius:3px!important;background:#edf5f9!important;box-shadow:none!important}
-        .customer-onboarding-shell .customer-onboarding-stepper{border-color:#a9bfd0!important;border-radius:3px 3px 0 0!important;background:#f4f8fb!important}
+        .customer-onboarding-shell .customer-onboarding-stepper{border-color:#a9bfd0!important;border-radius:3px 3px 0 0!important;background:#f8fafc!important}
         .customer-onboarding-shell .customer-onboarding-step{border-right:1px solid #c6d5e0!important;border-radius:0!important;color:#183b5d!important}
         .customer-onboarding-shell .customer-onboarding-step.active{background:#d7e8f5!important;color:#183b5d!important;box-shadow:inset 0 -3px #346c96!important}
         .customer-onboarding-shell .loan-form-section{border-color:#a9bfd0!important;border-radius:0 0 3px 3px!important;background:#edf5f9!important}
         .customer-onboarding-shell .loan-field input,.customer-onboarding-shell .loan-field select,.customer-onboarding-shell .loan-field textarea,.customer-onboarding-shell .customer-lead-id-control input{border-color:#a9bfd0!important;border-radius:3px!important;background:#f7fafc!important;color:#183b5d!important}
         .customer-onboarding-shell .loan-form-actions button{border-radius:3px!important}
+        .customer-onboarding-shell.customer-view-mode .loan-form-section{pointer-events:none}
+        .customer-onboarding-shell.customer-view-mode .loan-form-section input,
+        .customer-onboarding-shell.customer-view-mode .loan-form-section select,
+        .customer-onboarding-shell.customer-view-mode .loan-form-section textarea,
+        .customer-onboarding-shell.customer-view-mode .loan-form-section button,
+        .customer-onboarding-shell.customer-view-mode .loan-form-section a{cursor:default}
+        .customer-onboarding-shell.customer-view-mode .loan-form-actions{display:none}
         @media(max-width:700px){.customer-onboarding-shell .loan-application-card{padding:12px!important}.customer-onboarding-shell .loan-onboarding-heading{align-items:flex-start!important;flex-wrap:wrap}}
       `}</style>
       <div
-        className={`loan-application-shell customer-onboarding-shell ${leadPrefilled ? 'customer-lead-prefilled' : ''} ${isEditMode ? 'customer-edit-mode' : ''}`}
+        className={`loan-application-shell customer-onboarding-shell ${leadPrefilled ? 'customer-lead-prefilled' : ''} ${isEditMode ? 'customer-edit-mode' : ''} ${isViewMode ? 'customer-view-mode' : ''}`}
         onChangeCapture={(event) => {
           event.target.dataset.edited = 'true';
         }}
       >
         <div className="customer-cbs-titlebar">
-          <h1>{isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}</h1>
+          <h1>{isViewMode ? 'View Individual Customer' : isEditMode ? 'Edit Individual Customer' : 'Individual Customer Onboarding'}</h1>
+          <Link
+            href="/customer_management"
+            className="customer-onboarding-step-back"
+            aria-label="Back to customer management"
+            title="Back to customer management"
+          >
+            <ArrowLeft size={16} aria-hidden="true" />
+          </Link>
         </div>
         <div className="loan-application-card">
           <nav className="loan-stepper customer-onboarding-stepper" aria-label="Customer onboarding steps">
@@ -2497,14 +2515,6 @@ export default function LoanApplicationPage() {
                 </button>
               );
             })}
-            <Link
-              href="/customer_management"
-              className="customer-onboarding-step-back"
-              aria-label="Back to customer management"
-              title="Back to customer management"
-            >
-              <ArrowLeft size={16} aria-hidden="true" />
-            </Link>
           </nav>
 
           {submissionSuccess && (

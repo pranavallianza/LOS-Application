@@ -1,24 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from '../../../lib/navigation';
-import CustomerProfileView from '../../../components/CustomerProfileView';
 
 const SELECTED_CUSTOMER_KEY = 'customer_management:selectedViewId';
 
 export default function ViewCustomerPage() {
   const router = useRouter();
-  const [customerId, setCustomerId] = useState('');
 
   useEffect(() => {
     const selectedCustomerId = window.sessionStorage.getItem(SELECTED_CUSTOMER_KEY);
     if (selectedCustomerId) {
-      setCustomerId(selectedCustomerId);
+      router.replace(`/customer_management/customer_onboarding?edit=${encodeURIComponent(selectedCustomerId)}&view=1`);
       return;
     }
 
     router.replace('/customer_management');
   }, [router]);
 
-  return customerId ? <CustomerProfileView customerId={customerId} /> : null;
+  return null;
 }

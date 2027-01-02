@@ -3199,15 +3199,20 @@ td strong {
 .bank-branch-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px 14px;
+  gap: 18px 14px;
+  padding: 16px 16px 14px;
 }
 .bank-branch-contact-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.bank-branch-time-field {
+  grid-column: span 2;
+}
 .bank-branch-field {
   display: grid;
-  grid-template-columns: minmax(82px, 36%) minmax(0, 1fr);
+  grid-template-columns: minmax(82px, 40%) minmax(0, 1fr);
   align-items: center;
+  position: relative;
   min-width: 0;
   gap: 6px;
   color: #294b61;
@@ -3216,6 +3221,7 @@ td strong {
 }
 .bank-branch-field > span {
   display: block;
+  text-align: right;
 }
 .bank-branch-field em {
   color: #d74a4a;
@@ -3240,18 +3246,64 @@ td strong {
   background: #fff;
   box-shadow: 0 0 0 3px rgba(52, 108, 150, 0.12);
 }
+.bank-branch-date-field .lead-calendar-picker,
+.bank-branch-date-field .lead-date-picker-trigger {
+  width: 100%;
+  min-width: 0;
+}
+.bank-branch-date-field .lead-date-picker-trigger {
+  box-sizing: border-box;
+  height: 34px;
+  min-height: 34px;
+  border: 1px solid #a9bfd0;
+  border-radius: 3px;
+  background: #f7fafc;
+  padding: 0 8px;
+  color: #183b5d;
+  font-size: 11px;
+  font-weight: 400;
+}
+.bank-branch-date-field .lead-date-picker-trigger:hover,
+.bank-branch-date-field .lead-date-picker-trigger:focus-visible {
+  border-color: #346c96;
+  background: #fff;
+}
+.bank-branch-date-field .lead-date-picker-trigger:disabled {
+  border-color: #a9bfd0;
+  background: #f7fafc;
+  color: #183b5d;
+  opacity: 1;
+}
+.bank-branch-date-field .dob-picker-placeholder {
+  color: #526b76;
+}
+.branch-incorporation-date-picker + .dob-calendar-popover,
+.dob-calendar-popover:has(.branch-incorporation-date-picker) {
+  z-index: 1100;
+}
 .bank-branch-field input[readonly] {
   border-color: #b7cbd7;
   background: #eaf2f7;
   color: #526b76;
   cursor: default;
 }
+.bank-branch-card.is-view .bank-branch-field input,
+.bank-branch-card.is-view .bank-branch-time-controls input {
+  border-color: #a9bfd0;
+  background: #f7fafc;
+  color: #183b5d;
+  cursor: default;
+  opacity: 1;
+}
 .bank-branch-field input[aria-invalid="true"] {
   border-color: #cf6262;
   background: #fffafa;
 }
 .bank-branch-field small {
-  grid-column: 2;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: calc(40% + 6px);
+  right: 0;
   min-width: 0;
   color: #c62828;
   font-size: 9px;
@@ -3259,7 +3311,6 @@ td strong {
   line-height: 1.35;
 }
 .bank-branch-field-error {
-  min-height: 12px;
   visibility: hidden;
 }
 .bank-branch-field-error.is-visible {
@@ -3398,8 +3449,9 @@ td strong {
 }
 .bank-branch-time-field {
   display: grid;
-  grid-template-columns: minmax(82px, 36%) minmax(0, 1fr);
+  grid-template-columns: minmax(82px, 20%) minmax(0, 1fr);
   align-items: center;
+  position: relative;
   gap: 6px;
   min-width: 0;
 }
@@ -3407,6 +3459,7 @@ td strong {
   margin: 0;
   color: #294b61;
   font-size: 10px;
+  text-align: right;
 }
 .bank-branch-time-controls {
   grid-template-columns: minmax(0, 1fr) 14px minmax(0, 1fr);
@@ -3436,8 +3489,11 @@ td strong {
   color: #71858b;
 }
 .bank-branch-time-error {
-  grid-column: 2;
-  margin-top: 0;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: calc(40% + 6px);
+  right: 0;
+  margin: 0;
   font-size: 9px;
 }
 .bank-branch-contact {

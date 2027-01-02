@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans:ital,opsz,wght@0,17..18,400..700;1,17..18,400..700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&display=swap');
 
 /* Deposit Loan CBS-matched UI for Individual Customer Onboarding */
 
@@ -18,7 +18,7 @@
   margin: 0 !important;
   background: #ffffff;
   color: #163a5f;
-  font-family: "Google Sans", Arial, sans-serif;
+  font-family: "DM Sans", sans-serif;
   font-weight: 500;
   font-size: 12.5px;
 }
@@ -27,7 +27,7 @@
 .los-page-wrap .customer-onboarding-shell *::before,
 .los-page-wrap .customer-onboarding-shell *::after {
   box-sizing: border-box;
-  font-family: "Google Sans", Arial, sans-serif;
+  font-family: "DM Sans", sans-serif;
 }
 
 /* Title bar matching Deposit Loan Account Creation */
@@ -35,6 +35,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  justify-content: space-between !important;
   min-height: 44px;
   padding: 6px 16px;
   background: #ffffff;
@@ -66,6 +67,8 @@
   flex-wrap: nowrap !important;
   align-items: flex-end !important;
   gap: 0 !important;
+  width: 100% !important;
+  min-width: 0 !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
   margin: 0 !important;
@@ -80,6 +83,16 @@
 
 .los-page-wrap .customer-onboarding-shell .customer-onboarding-stepper::-webkit-scrollbar {
   display: none;
+}
+
+.los-page-wrap .customer-onboarding-shell .customer-onboarding-stepper::after {
+  content: "";
+  flex: 1 1 auto !important;
+  align-self: flex-end !important;
+  min-width: 0 !important;
+  height: 33px !important;
+  background: #f8fafc !important;
+  border: 0 !important;
 }
 
 .los-page-wrap .customer-onboarding-shell .customer-onboarding-step {
@@ -104,6 +117,10 @@
   box-shadow: none !important;
   cursor: pointer;
   transition: background-color 0.12s ease;
+}
+
+.los-page-wrap .customer-onboarding-shell .customer-onboarding-stepper .customer-onboarding-step {
+  background: #f8fafc !important;
 }
 
 .los-page-wrap .customer-onboarding-shell .customer-onboarding-step:first-child {
@@ -169,8 +186,8 @@
   width: 100%;
   height: 0;
   border: 0;
-  border-top: 1px solid #d0dce6;
-  margin: 10px 0 8px;
+  border-top: 0;
+  margin: 0;
 }
 
 /* Main blue panel matching Deposit Loan */
@@ -236,14 +253,16 @@
 }
 
 .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row {
-  grid-template-columns: 356px 146px !important;
+  grid-template-columns: 238px 212px !important;
   justify-content: start !important;
-  column-gap: 20px !important;
+  column-gap: 16px !important;
   padding-right: 0 !important;
 }
 
 .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row > .loan-field:last-child {
-  grid-template-columns: 44px 86px !important;
+  grid-template-columns: 118px 86px !important;
+  margin-left: 0 !important;
+  transform: translateX(0) !important;
 }
 
 /* Step 2: Address Details — clean single-column stack matching wireframe image 2 */
@@ -302,8 +321,8 @@
 
 .los-page-wrap .customer-onboarding-shell .loan-field > span:first-child,
 .los-page-wrap .customer-onboarding-shell .field-grid > .loan-field > span:first-child {
-  color: #163a5f !important;
-  font-size: 12px !important;
+  color: #244e6c !important;
+  font-size: 11px !important;
   font-weight: 700 !important;
   text-align: right !important;
   line-height: 1.15 !important;
@@ -396,6 +415,15 @@
   color: #182b3e !important;
   font-size: 12.5px !important;
   box-shadow: none !important;
+}
+
+.los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row > .personal-dob-field {
+  grid-template-columns: 136px minmax(0, 94px) !important;
+}
+
+.los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row > .personal-dob-field .lead-calendar-picker {
+  width: 94px !important;
+  min-width: 94px !important;
 }
 
 .los-page-wrap .customer-onboarding-shell .lead-calendar-picker.customer-onboarding-date-picker .lead-date-picker-trigger:focus {
@@ -711,7 +739,7 @@
 
 .customer-lead-picker-head h2 {
   color: #0d2b4e !important;
-  font-family: "Google Sans", Arial, sans-serif !important;
+  font-family: "DM Sans", sans-serif !important;
 }
 
 .customer-lead-picker-table th {
@@ -733,7 +761,7 @@
   }
 
   .los-page-wrap .customer-onboarding-shell .field-grid.customer-dob-age-row {
-    grid-template-columns: 316px 146px !important;
+    grid-template-columns: 198px 212px !important;
   }
 
   .los-page-wrap .customer-onboarding-shell .field-grid.customer-band-top > .loan-field:first-child,

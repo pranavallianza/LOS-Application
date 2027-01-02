@@ -334,8 +334,8 @@ export default function CustomerProfileView({ customerId }) {
               padding: '0 10px',
               gap: '6px',
               fontSize: '13px',
-              background: '#368262',
-              borderColor: '#368262',
+              background: '#346c96',
+              borderColor: '#346c96',
               color: '#fff',
               textDecoration: 'none',
               borderRadius: '8px',
@@ -824,7 +824,7 @@ export default function CustomerProfileView({ customerId }) {
         .view-doc-preview-content { display: grid; flex: 1; min-height: 0; place-items: center; overflow: auto; padding: 16px; background: #f5f8f8; }
         .view-doc-preview-content img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
         .view-doc-preview-content iframe { width: 100%; height: 100%; border: 0; background: #fff; }
-        .customer-view-page { min-width: 0; color: #1c3035; }
+        .customer-view-page { min-width: 0; color: #163a5f; font-family:"DM Sans", sans-serif; }
         .customer-view-top-header {
           flex-direction:row !important;
           align-items:center;
@@ -835,13 +835,13 @@ export default function CustomerProfileView({ customerId }) {
         }
         .customer-view-heading-copy { display:flex; align-items:baseline; gap:18px; }
         .customer-view-top-header .loan-back-button { flex:none; }
-        .customer-view-heading-copy h1 { margin:10px; color:#23474C; font:700 23px Manrope; }
+        .customer-view-heading-copy h1 { margin:10px; color:#0d2b4e; font:700 20px "DM Sans", sans-serif; }
         .customer-view-heading-copy p { margin:0; color:#4f686c; font:500 15px Manrope; }
         .customer-view-sub-id { display:flex; align-items:center; gap:12px; margin:0; color:#526871; font-size:13px; font-weight:500; }
         .customer-view-sub-id > span:first-child { color:#526871; }
-        .customer-view-card { padding:40px 60px; border:1px solid #d5e2de; border-radius:12px; background:#fff; box-shadow:0 8px 26px rgba(28,66,55,.045); }
-        .customer-view-state { min-height:140px; display:grid; place-items:center; color:#718185; padding:24px; border:1px solid #dce7e5; border-radius:16px; background:#fff; }
-        .customer-view-summary { min-height:112px; display:flex; align-items:center; justify-content:space-between; gap:28px; margin-bottom:20px; padding:22px 24px; border:1px solid #dce7e5; border-radius:16px; background:#fff; }
+        .customer-view-card { padding:6px 16px 16px; border:0; border-radius:0; background:#fff; box-shadow:none; }
+        .customer-view-state { min-height:140px; display:grid; place-items:center; color:#718185; padding:24px; border:1px solid #b1c4d4; border-radius:3px; background:#eef5f9; }
+        .customer-view-summary { min-height:112px; display:flex; align-items:center; justify-content:space-between; gap:28px; margin-bottom:20px; padding:22px 24px; border:1px solid #b1c4d4; border-radius:3px; background:#eef5f9; }
         .customer-view-identity { display:flex; align-items:center; gap:16px; min-width:0; }
         .customer-view-avatar { width:64px; height:64px; flex:0 0 64px; display:grid; place-items:center; border-radius:50%; background:#08644f; color:#fff; font-size:21px; font-weight:700; }
         .customer-view-identity-copy { display:flex; flex-direction:column; gap:3px; min-width:0; }
@@ -900,7 +900,7 @@ export default function CustomerProfileView({ customerId }) {
           border-radius:8px;
         }
         .customer-onboarding-stepper .customer-onboarding-step { font-family:inherit; cursor:pointer; }
-        .customer-view-tabpanel { padding:0; border:0; border-radius:0; background:#fff; }
+        .customer-view-tabpanel { padding:18px 24px 20px; border:1px solid #b1c4d4; border-top:0; border-radius:0 0 3px 3px; background:#eef5f9; }
         .customer-view-tabpanel:focus { outline:2px solid #08745b; outline-offset:2px; }
         .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { display:flex; flex-direction:column; gap:18px; }
 
@@ -915,7 +915,7 @@ export default function CustomerProfileView({ customerId }) {
           padding: 0;
           border: 0;
           border-radius: 0;
-          background: #fff;
+          background: transparent;
           box-shadow: none;
         }
 
@@ -976,9 +976,9 @@ export default function CustomerProfileView({ customerId }) {
         }
 
         .view-detail-label {
-          color: #263f42;
-          font-size: 12px;
-          font-weight: 600;
+          color: #244e6c;
+          font-size: 11px;
+          font-weight: 700;
           text-transform: none;
           letter-spacing: 0;
         }
@@ -996,21 +996,27 @@ export default function CustomerProfileView({ customerId }) {
           min-width: 0;
         }
 
+        .customer-view-page .customer-view-grid,
+        .customer-view-page .customer-view-sections-stack {
+          background: transparent;
+        }
+
         .view-detail-value {
           box-sizing: border-box;
           width: 100%;
-          height: 38px;
-          min-height: 38px;
-          padding: 0 10px;
-          border: 1px solid #a9d2b8;
-          border-radius: 8px;
-          background: #E7F5EC;
-          color: #263f42;
+          height: 32px;
+          min-height: 32px;
+          padding: 0 9px;
+          border: 1px solid #aebfcb;
+          border-radius: 4px;
+          background: #ffffff;
+          color: #182b3e;
           font: inherit;
-          font-size: 12px;
+          font-size: 12.5px;
+          font-weight: 400;
           cursor: default;
           opacity: 1;
-          -webkit-text-fill-color: #263f42;
+          -webkit-text-fill-color: #182b3e;
         }
         .view-detail-value:disabled { cursor:not-allowed; opacity:1; }
 
@@ -1129,19 +1135,19 @@ export default function CustomerProfileView({ customerId }) {
           .customer-view-card { padding:20px 18px; }
           .customer-view-tabpanel.personal > .customer-view-sections-stack:first-child { grid-template-columns:1fr; }
         }
-        .los-page-wrap:has(.customer-view-page){width:100%;max-width:none;padding:12px 12px 24px;background:#edf5f9}
-        .customer-view-page{max-width:none;padding:10px 8px 22px;color:#183b5d}
-        .customer-view-top-header{margin:0 0 12px!important}
-        .customer-view-heading-copy h1{color:#183c60!important;font:700 20px Manrope,sans-serif!important;letter-spacing:0}
+        .los-page-wrap:has(.customer-view-page){width:100%;max-width:none;padding:0;background:#ffffff}
+        .customer-view-page{max-width:none;padding:0;color:#163a5f;font-family:"DM Sans",sans-serif;background:#ffffff}
+        .customer-view-top-header{min-height:44px;margin:0!important;padding:6px 16px!important;border-bottom:1px solid #d7e2ec;background:#ffffff}
+        .customer-view-heading-copy h1{margin:0!important;color:#0d2b4e!important;font:700 20px "DM Sans",sans-serif!important;letter-spacing:-0.01em}
         .customer-view-heading-copy p{color:#526a80!important;font-size:12px}
         .customer-view-page .loan-back-button{border-radius:3px!important;background:#346c96!important;border-color:#346c96!important;box-shadow:none!important}
-        .customer-view-page .customer-view-card{border:1px solid #a9bfd0!important;border-radius:3px!important;background:#edf5f9!important;box-shadow:none!important}
-        .customer-view-page .customer-onboarding-stepper{border-color:#a9bfd0!important;border-radius:3px 3px 0 0!important;background:#f4f8fb!important}
-        .customer-view-page .customer-onboarding-step{border-right:1px solid #c6d5e0!important;border-radius:0!important;color:#183b5d!important}
-        .customer-view-page .customer-onboarding-step.active{background:#d7e8f5!important;color:#183b5d!important;box-shadow:inset 0 -3px #346c96!important}
-        .customer-view-page .customer-view-section-card{border-color:#a9bfd0!important;border-radius:3px!important;background:#f4f8fb!important}
+        .customer-view-page .customer-view-card{border:1px solid #a9bfd0!important;border-radius:3px!important;background:#eef5f9!important;box-shadow:none!important}
+        .customer-view-page .customer-onboarding-stepper{height:33px!important;min-height:33px!important;padding:0!important;border:0!important;border-radius:0!important;background:#f8fafc!important}
+        .customer-view-page .customer-onboarding-step{height:33px!important;min-height:33px!important;padding:0 13px!important;border:1px solid #c3d2de!important;border-right:0!important;border-bottom:0!important;border-radius:0!important;background:#f8fafc!important;color:#203d59!important}
+        .customer-view-page .customer-onboarding-step.active{background:#d5e6f4!important;border-color:#a9bfd0!important;border-bottom:2px solid #2d6291!important;color:#0b2d4d!important;box-shadow:none!important;font-weight:700!important}
+        .customer-view-page .customer-view-section-card{border-color:#a9bfd0!important;border-radius:3px!important;background:#eef5f9!important}
         .customer-view-page .customer-view-section-header{border-color:#c1d0db!important;color:#183b5d!important}
-        .customer-view-page .view-detail-value{border-color:#a9bfd0!important;border-radius:3px!important;background:#f7fafc!important;color:#183b5d!important}
+        .customer-view-page .view-detail-value{border-color:#aebfcb!important;border-radius:4px!important;background:#ffffff!important;color:#182b3e!important}
         .customer-view-page .customer-view-table th{border-color:#a9bfd0!important;background:#dcebf6!important;color:#183b5d!important}
         .customer-view-page .customer-view-table td{border-color:#c1d0db!important;background:#edf5f9!important}
       `}</style>
