@@ -94,7 +94,7 @@ export default function LoginForm() {
           tempToken,
           otp: otp.replace(/\D/g, ""),
         });
-        window.localStorage.setItem("authData", JSON.stringify(response.data));
+        window.localStorage.setItem("authData", JSON.stringify(stripSensitiveAuth(response.data)));
       } else {
         const response = await login({ email, password });
         const returnedTempToken = response.data?.tempToken;
@@ -118,7 +118,20 @@ export default function LoginForm() {
           return;
         }
 
-        window.localStorage.setItem("authData", JSON.stringify(response.data));
+        window.localStorage.setItem("authData", JSON.stringify(stripSensitiveAuth(response.data)));
+      }
+
+      function stripSensitiveAuth(value) {
+        if (!value || typeof value !== "object") return value;
+        const result = { ...value };
+        delete result.accessToken;
+        delete result.refreshToken;
+        delete result.access_token;
+        delete result.refresh_token;
+        if (result.data && typeof result.data === "object") {
+          result.data = stripSensitiveAuth(result.data);
+        }
+        return result;
       }
 
       window.sessionStorage.removeItem(LOGOUT_PENDING_KEY);

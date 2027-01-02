@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
@@ -15,13 +15,8 @@ function getAuthHeaders(includeContentType = false) {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   const headers = {
     Accept: "application/json",
-    Authorization: `Bearer ${authData.accessToken}`,
   };
   if (includeContentType) {
     headers["Content-Type"] = "application/json";
@@ -44,7 +39,7 @@ function getAuthHeaders(includeContentType = false) {
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === "string" && message.trim()) return message;
@@ -66,7 +61,7 @@ export async function createBankBranch(branch) {
   const headers = getAuthHeaders(true);
 
   try {
-    const response = await axios.post(
+    const response = await apiClient.post(
       `${API_BASE_URL}/api/bank-profile/branch`,
       branch,
       { headers },

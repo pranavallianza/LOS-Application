@@ -1,4 +1,4 @@
-import axios from 'axios';
+import apiClient from '../services/apiClient';
 import { notifyPermissionDenied } from './permissions';
 
 // When the backend refuses an action (create, update, delete, approve...) with 403, show the
@@ -16,7 +16,7 @@ export function installPermissionDeniedHooks() {
   if (installed || typeof window === 'undefined') return;
   installed = true;
 
-  axios.interceptors.response.use(undefined, (error) => {
+  apiClient.interceptors.response.use(undefined, (error) => {
     if (error?.response?.status === 403 && isAction(error.config?.method)) {
       notifyPermissionDenied();
     }

@@ -10,23 +10,6 @@ function getHeaders() {
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
-  const storedAuthData = window.localStorage.getItem('authData');
-  if (!storedAuthData) {
-    throw new Error('Your session is unavailable. Please sign in again.');
-  }
-
-  let authData;
-  try {
-    authData = JSON.parse(storedAuthData);
-  } catch {
-    throw new Error('Your session is invalid. Please sign in again.');
-  }
-
-  if (!authData?.accessToken) {
-    throw new Error('Your session has expired. Please sign in again.');
-  }
-
-  headers.Authorization = `Bearer ${authData.accessToken}`;
   return headers;
 }
 
@@ -47,6 +30,7 @@ async function requestCustomersApi(path, options = {}) {
       ...options,
       headers,
       cache: 'no-store',
+      credentials: 'include',
     });
   } catch (error) {
     if (error instanceof TypeError) {
@@ -339,7 +323,6 @@ export async function deleteIndividualCustomerDocument(customerCode, documentId)
   );
 }
 
-// The file endpoints need the bearer token, so a plain link cannot open them; fetch the bytes instead.
 export async function getIndividualCustomerDocumentFile(customerCode, documentId, fileName = 'document') {
   if (!API_BASE_URL) {
     throw new Error('NEXT_PUBLIC_API_URL is not configured.');
@@ -347,12 +330,11 @@ export async function getIndividualCustomerDocumentFile(customerCode, documentId
   if (!customerCode || documentId == null) {
     throw new Error('The customer code or document ID is missing.');
   }
-  const { Authorization } = getHeaders();
   let response;
   try {
     response = await fetch(
       `${API_ROOT}/customers/${encodeURIComponent(customerCode)}/documents/${encodeURIComponent(documentId)}/view`,
-      { headers: { Authorization }, cache: 'no-store' },
+      { headers: getHeaders(), cache: 'no-store', credentials: 'include' },
     );
   } catch {
     throw new Error('Unable to reach the customer service. Check your connection and try again.');

@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 function getBankCode() {
   const envBankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim();
@@ -23,30 +23,6 @@ function getBankCode() {
   }
 
   return "";
-}
-
-function getAccessToken(providedToken) {
-  if (typeof providedToken === "string" && providedToken.trim()) {
-    return providedToken.trim();
-  }
-
-  const storedAuthData = window.localStorage.getItem("authData");
-  if (!storedAuthData) {
-    throw new Error("Your session is unavailable. Please sign in again.");
-  }
-
-  let authData;
-  try {
-    authData = JSON.parse(storedAuthData);
-  } catch {
-    throw new Error("Your sign-in session is invalid. Please sign in again.");
-  }
-
-  if (typeof authData?.accessToken !== "string" || !authData.accessToken.trim()) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  return authData.accessToken.trim();
 }
 
 const getProductRows = (result) => [
@@ -74,16 +50,15 @@ const getTotalPages = (result, pageSize) => {
     : 1;
 };
 
-export async function getLoanProducts(signal, providedAccessToken) {
+export async function getLoanProducts(signal) {
   const headers = {
     Accept: "application/json",
-    Authorization: `Bearer ${getAccessToken(providedAccessToken)}`,
   };
   const bankCode = getBankCode();
   if (bankCode) headers["X-Bank-Code"] = bankCode;
 
   const pageSize = 10;
-  const fetchPage = (page) => axios.get("/api/loan-products", {
+  const fetchPage = (page) => apiClient.get("/api/loan-products", {
     headers,
     signal,
     params: { page, size: pageSize },
@@ -93,7 +68,7 @@ export async function getLoanProducts(signal, providedAccessToken) {
   try {
     firstResponse = await fetchPage(0);
   } catch (error) {
-    if (axios.isAxiosError(error)) {
+    if (apiClient.isAxiosError(error)) {
       const message =
         error.response?.data?.message ||
         error.response?.data?.error ||
@@ -125,7 +100,7 @@ export async function getLoanProducts(signal, providedAccessToken) {
         [...firstRows],
       );
     } catch (error) {
-      if (axios.isAxiosError(error)) {
+      if (apiClient.isAxiosError(error)) {
         const message =
           error.response?.data?.message ||
           error.response?.data?.error ||

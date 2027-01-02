@@ -1,47 +1,38 @@
 import { NextResponse } from "next/server";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
-export const AUTH_SESSION_COOKIE = "los-session";
-const SESSION_TTL_SECONDS = 60 * 60 * 12;
+const FORWARDED_REQUEST_HEADERS = [
+  "content-type",
+  "accept",
+  "cookie",
+  "x-xsrf-token",
+  "x-bank-code",
+];
 
-const sessionCookieOptions = {
-  httpOnly: true,
-  sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
-  path: "/",
-  maxAge: SESSION_TTL_SECONDS,
-};
-
-export function readSessionAccessToken(value) {
-  if (typeof value !== "string") return null;
-
-  const [header, payload, signature, ...extra] = value.split(".");
-  if (!header || !payload || !signature || extra.length) return null;
-
-  try {
-    const claims = JSON.parse(Buffer.from(payload, "base64url").toString());
-    return Number.isFinite(claims.exp) && claims.exp * 1000 > Date.now()
-      ? value
-      : null;
-  } catch {
-    return null;
-  }
+function copySetCookieHeaders(upstream, response) {
+  const setCookie =
+    typeof upstream.headers.getSetCookie === "function"
+      ? upstream.headers.getSetCookie()
+      : upstream.headers.get("set-cookie")
+        ? [upstream.headers.get("set-cookie")]
+        : [];
+  setCookie.forEach((cookie) => response.headers.append("set-cookie", cookie));
 }
 
-export function readSessionClaims(value) {
-  const token = readSessionAccessToken(value);
-  if (!token) return null;
-  try {
-    return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
-  } catch {
-    return null;
-  }
+function getForwardHeaders(request) {
+  const headers = {};
+  FORWARDED_REQUEST_HEADERS.forEach((name) => {
+    const value = request.headers.get(name);
+    if (value) headers[name] = value;
+  });
+  return headers;
 }
 
-export async function forwardAuthRequest(request, path, requireAccessToken = false) {
+export async function forwardAuthRequest(request, path) {
   let payload;
   try {
-    payload = await request.json();
+    const body = await request.text();
+    payload = body ? JSON.parse(body) : undefined;
   } catch {
     return NextResponse.json(
       { success: false, message: "Invalid authentication request" },
@@ -60,9 +51,10 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
   try {
     upstream = await fetch(`${API_BASE_URL}${path}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      headers: getForwardHeaders(request),
+      body: payload === undefined ? undefined : JSON.stringify(payload),
       cache: "no-store",
+      credentials: "include",
     });
   } catch {
     return NextResponse.json(
@@ -85,57 +77,26 @@ export async function forwardAuthRequest(request, path, requireAccessToken = fal
     return NextResponse.json(result, { status: upstream.status });
   }
 
-  const accessToken = result?.data?.accessToken;
-  const otpRequired =
-    result?.data?.twoFactorRequired ||
-    result?.data?.otpRequired ||
-    result?.data?.tempToken;
-  if (
-    (requireAccessToken || !otpRequired) &&
-    !readSessionAccessToken(accessToken)
-  ) {
-    return NextResponse.json(
-      { success: false, message: "The authentication response did not include a valid access token" },
-      { status: 502 },
-    );
-  }
-
   const response = NextResponse.json(result, { status: upstream.status });
-  if (accessToken && !otpRequired) {
-    response.cookies.set(AUTH_SESSION_COOKIE, accessToken, sessionCookieOptions);
-  }
-
+  copySetCookieHeaders(upstream, response);
   return response;
 }
 
 export async function clearAuthSession(request) {
-  const authorization = request.headers.get("authorization");
-  const bankCode = request.headers.get("x-bank-code");
-  const sessionCookie = request.cookies?.get(AUTH_SESSION_COOKIE)?.value;
-  const effectiveAuth =
-    authorization && /^Bearer\s+\S+$/i.test(authorization)
-      ? authorization
-      : sessionCookie
-        ? `Bearer ${sessionCookie}`
-        : null;
-
   let response;
   if (!API_BASE_URL) {
     response = NextResponse.json(
       { success: false, message: "NEXT_PUBLIC_API_URL is not configured." },
       { status: 500 },
     );
-  } else if (!effectiveAuth) {
-    response = NextResponse.json({ success: true, message: "Logged out" }, { status: 200 });
   } else {
     let upstream;
     try {
-      const headers = { Authorization: effectiveAuth };
-      if (bankCode) headers["X-Bank-Code"] = bankCode;
       upstream = await fetch(`${API_BASE_URL}/api/auth/logout`, {
         method: "POST",
-        headers,
+        headers: getForwardHeaders(request),
         cache: "no-store",
+        credentials: "include",
       });
     } catch {
       response = NextResponse.json(
@@ -156,14 +117,37 @@ export async function clearAuthSession(request) {
       response = NextResponse.json(result, {
         status: upstream.ok ? 200 : upstream.status,
       });
+      copySetCookieHeaders(upstream, response);
     }
   }
 
-  response.cookies.set(AUTH_SESSION_COOKIE, "", {
-    ...sessionCookieOptions,
-    maxAge: 0,
-  });
   response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
   response.headers.set("Pragma", "no-cache");
   return response;
+}
+
+export async function forwardCsrfRequest(request) {
+  if (!API_BASE_URL) {
+    return NextResponse.json(
+      { success: false, message: "NEXT_PUBLIC_API_URL is not configured." },
+      { status: 500 },
+    );
+  }
+
+  try {
+    const upstream = await fetch(`${API_BASE_URL}/api/auth/csrf`, {
+      method: "GET",
+      headers: getForwardHeaders(request),
+      cache: "no-store",
+      credentials: "include",
+    });
+    const response = NextResponse.json(await upstream.json(), { status: upstream.status });
+    copySetCookieHeaders(upstream, response);
+    return response;
+  } catch {
+    return NextResponse.json(
+      { success: false, message: "Unable to reach the authentication service" },
+      { status: 502 },
+    );
+  }
 }

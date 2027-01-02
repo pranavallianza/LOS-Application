@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 function getAuthData() {
   const storedAuthData = window.localStorage.getItem("authData");
@@ -47,7 +47,7 @@ function getBankRecordCode(bank) {
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === "string" && message.trim()) return message;
@@ -64,12 +64,9 @@ export async function getBankProfile(signal) {
   const bankCode = getBankCode(authData);
 
   const headers = { Accept: "application/json" };
-  if (authData.accessToken) {
-    headers.Authorization = `Bearer ${authData.accessToken}`;
-  }
 
   try {
-    const response = await axios.get(
+    const response = await apiClient.get(
       `/api/bank-profile/setup/banks/code/${encodeURIComponent(bankCode.trim())}`,
       { headers, signal },
     );
@@ -96,15 +93,10 @@ export async function getLoggedInBankName(signal) {
   const authData = getAuthData();
   const bankCode = getBankCode(authData);
 
-  if (!authData.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   try {
-    const response = await axios.get("/api/bank-profile/setup/banks", {
+    const response = await apiClient.get("/api/bank-profile/setup/banks", {
       headers: {
         Accept: "application/json",
-        Authorization: `Bearer ${authData.accessToken}`,
         "X-Bank-Code": bankCode,
       },
       signal,
@@ -153,12 +145,9 @@ export async function getBankOrganization(signal) {
   const bankCode = getBankCode(authData);
 
   const headers = { Accept: "application/json" };
-  if (authData.accessToken) {
-    headers.Authorization = `Bearer ${authData.accessToken}`;
-  }
 
   try {
-    const response = await axios.get(
+    const response = await apiClient.get(
       `/api/bank-profile/organizations/${encodeURIComponent(bankCode.trim())}`,
       { headers, signal },
     );

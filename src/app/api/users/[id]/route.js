@@ -1,9 +1,5 @@
 export async function GET(request, { params }) {
   const { id } = await params;
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) {
-    return Response.json({ message: 'Sign in to access users.' }, { status: 401 });
-  }
 
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
   if (!apiBaseUrl) {
@@ -20,7 +16,7 @@ export async function GET(request, { params }) {
 
   const headers = new Headers({
     Accept: request.headers.get('accept') || 'application/json',
-    Authorization: authorization,
+    Cookie: request.headers.get('cookie') || '',
   });
   const bankCode = request.headers.get('x-bank-code');
   if (bankCode) headers.set('X-Bank-Code', bankCode);

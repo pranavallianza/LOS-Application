@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
@@ -15,15 +15,11 @@ function getAuthData() {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   return authData;
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const message = error.response?.data?.message || error.response?.data?.error;
     if (typeof message === "string" && message.trim()) return message;
     if (!error.response) {
@@ -45,14 +41,13 @@ export async function saveBankMaster(bankCode, organization) {
   const authData = getAuthData();
 
   try {
-    const response = await axios.patch(
+    const response = await apiClient.patch(
       `${API_BASE_URL}/api/organizations/${encodeURIComponent(bankCode.trim())}`,
       organization,
       {
         headers: {
           Accept: "application/json",
           "Content-Type": "application/json",
-          Authorization: `Bearer ${authData.accessToken}`,
         },
       },
     );

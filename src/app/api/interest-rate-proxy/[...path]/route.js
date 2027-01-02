@@ -25,11 +25,6 @@ async function proxyInterestRateRequest(request, context, method) {
     return Response.json({ message: "This interest rate API route is not supported." }, { status: 404 });
   }
 
-  const authorization = request.headers.get("authorization");
-  if (!authorization?.startsWith("Bearer ")) {
-    return Response.json({ message: "Sign in to access interest rates." }, { status: 401 });
-  }
-
   const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
     .replace(/\/+$/, "")
     .replace(/\/api(?:\/v\d+)?$/i, "");
@@ -41,7 +36,7 @@ async function proxyInterestRateRequest(request, context, method) {
   upstreamUrl.search = new URL(request.url).search;
   const headers = new Headers({
     Accept: request.headers.get("accept") || "application/json",
-    Authorization: authorization,
+    Cookie: request.headers.get('cookie') || '',
   });
   const bankCode = request.headers.get("x-bank-code");
   if (bankCode) headers.set("X-Bank-Code", bankCode);

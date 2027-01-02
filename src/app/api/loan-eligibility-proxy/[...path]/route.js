@@ -32,11 +32,6 @@ async function proxyEligibilityRequest(request, context, method) {
     return Response.json({ message: 'This loan eligibility API route is not supported.' }, { status: 404 });
   }
 
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) {
-    return Response.json({ message: 'Sign in to check loan eligibility.' }, { status: 401 });
-  }
-
   let upstreamUrl;
   try {
     upstreamUrl = getUpstreamUrl(method, path);
@@ -45,7 +40,7 @@ async function proxyEligibilityRequest(request, context, method) {
   }
 
   const headers = new Headers({ Accept: request.headers.get('accept') || 'application/json' });
-  for (const name of ['authorization', 'content-type', 'x-bank-code']) {
+  for (const name of ['cookie', 'x-xsrf-token', 'content-type', 'x-bank-code']) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

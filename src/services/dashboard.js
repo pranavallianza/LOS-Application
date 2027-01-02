@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
@@ -16,12 +16,6 @@ function getAuthHeaders() {
   } catch {
     throw new Error("Your session is invalid. Please sign in again.");
   }
-
-  if (typeof authData?.accessToken !== "string" || !authData.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
-  headers.Authorization = `Bearer ${authData.accessToken}`;
   const bankCode =
     process.env.NEXT_PUBLIC_BANK_CODE?.trim() ||
     authData.bankCode ||
@@ -41,7 +35,7 @@ async function getApiData(path, fallbackMessage, params) {
   }
 
   try {
-    const response = await axios.get(`${API_BASE_URL}${path}`, {
+    const response = await apiClient.get(`${API_BASE_URL}${path}`, {
       headers: getAuthHeaders(),
       params,
     });
@@ -53,7 +47,7 @@ async function getApiData(path, fallbackMessage, params) {
 
     return result?.data ?? result;
   } catch (error) {
-    if (axios.isAxiosError(error)) {
+    if (apiClient.isAxiosError(error)) {
       const message = error.response?.data?.message || error.response?.data?.error;
       if (typeof message === "string" && message.trim()) {
         throw new Error(message);

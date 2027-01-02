@@ -1,3 +1,5 @@
+import apiClient from "./apiClient";
+
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
 export async function getUserProfile() {
@@ -10,33 +12,19 @@ export async function getUserProfile() {
   }
 
   const query = new URLSearchParams({ bankCode });
-  const headers = { "Content-Type": "application/json" };
-
-  if (authData.accessToken) {
-    headers.Authorization = `Bearer ${authData.accessToken}`;
-  }
-
-  const response = await fetch(
-    `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}?${query.toString()}`,
-    {
-      method: "GET",
-      headers,
-      cache: "no-store",
-    },
-  );
-
-  let result;
+  let response;
   try {
-    result = await response.json();
-  } catch {
-    throw new Error("Unable to read the user profile response.");
-  }
-
-  if (!response.ok || result?.success === false) {
+    response = await apiClient.get(
+      `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}`,
+      { params: query },
+    );
+  } catch (error) {
+    const result = error.response?.data;
     throw new Error(
       result?.message || result?.error || "Unable to load the user profile.",
     );
   }
+  const result = response.data;
 
   if (!result?.data || typeof result.data !== "object") {
     throw new Error("The user profile response did not include user data.");
@@ -48,32 +36,20 @@ export async function getUserProfile() {
 export async function updateUserProfile(updates) {
   const authData = getAuthData();
   const userId = getUserId(authData);
-  const headers = { "Content-Type": "application/json" };
-
-  if (authData.accessToken) {
-    headers.Authorization = "Bearer " + authData.accessToken;
-  }
-
-  const response = await fetch(`${API_BASE_URL}/api/users/${userId}`, {
-    method: "PUT",
-    headers,
-    body: JSON.stringify(updates),
-  });
-
-  if (response.status === 204) return null;
-
-  let result;
+  let response;
   try {
-    result = await response.json();
-  } catch {
-    throw new Error("Unable to read the profile update response.");
-  }
-
-  if (!response.ok || result?.success === false) {
+    response = await apiClient.put(
+      `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId))}`,
+      updates,
+    );
+  } catch (error) {
+    const result = error.response?.data;
     throw new Error(
       result?.message || result?.error || "Unable to update the user profile.",
     );
   }
+  if (response.status === 204) return null;
+  const result = response.data;
 
   return result?.data && typeof result.data === "object" ? result.data : null;
 }

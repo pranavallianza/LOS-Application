@@ -1,4 +1,4 @@
-import axios from 'axios';
+import apiClient from "./apiClient";
 
 const ELIGIBILITY_PROXY_URL = '/api/loan-eligibility-proxy';
 const LEADS_API_URL = '/api/lead-proxy/leads';
@@ -40,7 +40,7 @@ function logRequestFailure(error, endpoint, status) {
 }
 
 function getAssessmentRequestError(error, fallback) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const validationErrors = getValidationErrors(responseData);
     const message = responseData?.message
@@ -59,17 +59,11 @@ function getAssessmentRequestError(error, fallback) {
 
 function authHeaders() {
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
-  try {
-    const authData = JSON.parse(window.localStorage.getItem('authData') || '{}');
-    if (authData.accessToken) headers.Authorization = `Bearer ${authData.accessToken}`;
-  } catch {
-    throw new Error('Your sign-in session is invalid. Please sign in again.');
-  }
   return headers;
 }
 
 function getLeadRequestError(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === 'string' && message.trim()) return message;
@@ -88,7 +82,7 @@ export async function getEligibilityLeads({
   signal
 } = {}) {
   try {
-    const response = await axios.get(LEADS_API_URL, {
+    const response = await apiClient.get(LEADS_API_URL, {
       params: { page, size, status, search },
       headers: authHeaders(),
       signal
@@ -151,7 +145,7 @@ export async function assessLoanEligibility(assessment) {
   let postResponse;
 
   try {
-    postResponse = await axios.post(`${ELIGIBILITY_PROXY_URL}/assess`, assessment, {
+    postResponse = await apiClient.post(`${ELIGIBILITY_PROXY_URL}/assess`, assessment, {
       headers: authHeaders()
     });
   } catch (error) {
@@ -183,7 +177,7 @@ export async function assessLoanEligibility(assessment) {
 
   let getResponse;
   try {
-    getResponse = await axios.get(
+    getResponse = await apiClient.get(
       `${ELIGIBILITY_PROXY_URL}/${encodeURIComponent(assessmentId)}`,
       { headers: authHeaders() }
     );

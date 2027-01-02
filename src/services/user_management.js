@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 import { normalizeTo24HourTime } from "../utils/validation";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
@@ -49,9 +49,6 @@ function getAuthHeaders() {
     if (storedAuthData) {
       try {
         const authData = JSON.parse(storedAuthData);
-        if (typeof authData?.accessToken === "string" && authData.accessToken) {
-          headers.Authorization = `Bearer ${authData.accessToken}`;
-        }
       } catch {
         // Ignore invalid auth data.
       }
@@ -62,7 +59,7 @@ function getAuthHeaders() {
 }
 
 function getErrorMessage(error, fallbackMessage) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === "string" && message.trim()) return message;
@@ -114,7 +111,7 @@ export async function getUsers() {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.get(`${API_BASE_URL}/api/users`, {
+    const response = await apiClient.get(`${API_BASE_URL}/api/users`, {
       headers: getAuthHeaders(),
       params: { bankCode: getBankCode() },
     });
@@ -136,7 +133,7 @@ export async function getUserById(userId) {
   }
 
   try {
-    const response = await axios.get(
+    const response = await apiClient.get(
       `/api/users/${encodeURIComponent(String(userId).trim())}`,
       {
         headers: getAuthHeaders(),
@@ -154,7 +151,7 @@ export async function createUser(userPayload) {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.post("/api/users", userPayload, {
+    const response = await apiClient.post("/api/users", userPayload, {
       headers: getAuthHeaders(),
     });
     const result = unwrapResponse(response, "Unable to create user.");
@@ -171,7 +168,7 @@ export async function updateUser(userId, userPayload) {
   }
 
   try {
-    const response = await axios.put(
+    const response = await apiClient.put(
       `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId).trim())}`,
       userPayload,
       { headers: getAuthHeaders() },
@@ -190,7 +187,7 @@ export async function generateUserToken(userId, tokenPayload = {}, expirationHou
   }
 
   try {
-    const response = await axios.post(
+    const response = await apiClient.post(
       `${API_BASE_URL}/api/users/${encodeURIComponent(String(userId).trim())}/token`,
       tokenPayload,
       {
@@ -209,7 +206,7 @@ export async function getBranches() {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.get("/api/bank-profile/branch", {
+    const response = await apiClient.get("/api/bank-profile/branch", {
       headers: getAuthHeaders(),
     });
     const result = unwrapResponse(response, "Unable to load branches.");
@@ -227,7 +224,7 @@ export async function getRoles() {
   ensureApiBaseUrl();
 
   try {
-    const response = await axios.get(`${API_BASE_URL}/api/rbac/roles`, {
+    const response = await apiClient.get(`${API_BASE_URL}/api/rbac/roles`, {
       headers: getAuthHeaders(),
     });
     const result = unwrapResponse(response, "Unable to load user roles.");

@@ -58,7 +58,7 @@ async function proxyLookupRequest(request, context, method) {
   }
 
   const headers = new Headers({ Accept: request.headers.get("accept") || "application/json" });
-  for (const name of ["authorization", "content-type", "x-bank-code"]) {
+  for (const name of ["cookie", "x-xsrf-token", "content-type", "x-bank-code"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

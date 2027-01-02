@@ -2451,18 +2451,8 @@ export function LoanApplicationFormPage({
     const controller = new AbortController();
 
     async function loadProducts() {
-      let accessToken;
       try {
-        const authData = JSON.parse(window.localStorage.getItem('authData') || '{}');
-        accessToken = authData.accessToken;
-      } catch {
-        setProductsError('Loan product options could not be loaded.');
-        setProductsLoading(false);
-        return;
-      }
-
-      try {
-        const result = await getLoanProducts(controller.signal, accessToken);
+        const result = await getLoanProducts(controller.signal);
         if (!controller.signal.aborted) {
           const productRows = Array.isArray(result) ? result : [];
           const options = productRows

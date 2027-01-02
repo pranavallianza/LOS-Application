@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_URL = "/api/rule-proxy";
 
@@ -19,19 +19,14 @@ function getHeaders() {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    Authorization: `Bearer ${authData.accessToken}`,
   };
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === "string" && message.trim()) return message;
@@ -45,7 +40,7 @@ function getErrorMessage(error) {
 
 async function requestRuleApi(method, path, { data, params, signal } = {}) {
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `${API_URL}${path}`,
       data,
@@ -63,7 +58,7 @@ async function requestRuleApi(method, path, { data, params, signal } = {}) {
   } catch (error) {
     const requestError = new Error(getErrorMessage(error));
     // Field errors ({ a: "...", offset: "..." }), so the form can show each one under its field.
-    const fieldErrors = axios.isAxiosError(error) ? error.response?.data?.errors : null;
+    const fieldErrors = apiClient.isAxiosError(error) ? error.response?.data?.errors : null;
     requestError.fieldErrors = fieldErrors && typeof fieldErrors === "object" ? fieldErrors : {};
     throw requestError;
   }

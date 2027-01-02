@@ -1,12 +1,4 @@
 export async function proxyLoanProductRequest(request, method, productId) {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) {
-    const message = method === 'GET'
-      ? 'Sign in to load loan products.'
-      : 'Sign in to save loan products.';
-    return Response.json({ message }, { status: 401 });
-  }
-
   const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
     || process.env.NEXT_PUBLIC_LOAN_PRODUCTS_API_URL?.trim();
   const apiBaseUrl = configuredUrl?.trim()
@@ -21,9 +13,12 @@ export async function proxyLoanProductRequest(request, method, productId) {
   if (method === 'GET') url.search = new URL(request.url).search;
 
   const headers = new Headers({
-    Authorization: authorization,
     Accept: request.headers.get('accept') || 'application/json',
   });
+  const cookie = request.headers.get('cookie');
+  if (cookie) headers.set('Cookie', cookie);
+  const csrfToken = request.headers.get('x-xsrf-token');
+  if (csrfToken) headers.set('X-XSRF-TOKEN', csrfToken);
   const bankCode = request.headers.get('x-bank-code');
   if (bankCode) headers.set('X-Bank-Code', bankCode);
   const contentType = request.headers.get('content-type');

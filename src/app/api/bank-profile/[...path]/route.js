@@ -19,11 +19,6 @@ async function proxyBankProfileRequest(request, context) {
     return Response.json({ message: "This bank profile API route is not supported." }, { status: 404 });
   }
 
-  const authorization = request.headers.get("authorization");
-  if (!authorization?.startsWith("Bearer ")) {
-    return Response.json({ message: "Sign in to access the bank profile." }, { status: 401 });
-  }
-
   const configuredUrl = process.env.NEXT_PUBLIC_API_URL?.trim()
     .replace(/\/+$/, "")
     .replace(/\/api(?:\/v\d+)?$/i, "");
@@ -35,7 +30,7 @@ async function proxyBankProfileRequest(request, context) {
   upstreamUrl.search = new URL(request.url).search;
   const headers = new Headers({
     Accept: request.headers.get("accept") || "application/json",
-    Authorization: authorization,
+    Cookie: request.headers.get('cookie') || '',
   });
   const bankCode = request.headers.get("x-bank-code");
   if (bankCode) headers.set("X-Bank-Code", bankCode);

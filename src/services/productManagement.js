@@ -1,7 +1,7 @@
-import axios from 'axios';
+import apiClient from "./apiClient";
 
 function getErrorMessage(error, fallback) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const message = error.response?.data?.message || error.response?.data?.error;
     if (typeof message === 'string' && message.trim()) return message;
     if (!error.response) {
@@ -25,10 +25,6 @@ function authHeaders() {
     throw new Error('Your sign-in session is invalid. Please sign in again.');
   }
 
-  if (!authData?.accessToken) {
-    throw new Error('Your session has expired. Please sign in again.');
-  }
-  headers.Authorization = `Bearer ${authData.accessToken}`;
   const bankCode = authData.bankCode
     || authData.bank_code
     || authData.user?.bankCode
@@ -77,7 +73,7 @@ function normalizeProduct(product, index) {
 
 export async function getProductManagementProducts({ page = 0, size = 10, signal } = {}) {
   try {
-    const response = await axios.get('/api/loan-products', {
+    const response = await apiClient.get('/api/loan-products', {
       params: { page, size },
       signal,
       headers: authHeaders(),
@@ -128,7 +124,7 @@ export async function getProductManagementProducts({ page = 0, size = 10, signal
 
 export async function saveProductManagementProduct(product) {
   try {
-    const response = await axios.post('/api/loan-products', product, {
+    const response = await apiClient.post('/api/loan-products', product, {
       headers: authHeaders(),
     });
     const result = response.data;
@@ -147,7 +143,7 @@ export async function updateProductManagementProduct(productId, product) {
   }
 
   try {
-    const response = await axios.put(
+    const response = await apiClient.put(
       `/api/loan-products/${encodeURIComponent(productId)}`,
       product,
       { headers: authHeaders() },

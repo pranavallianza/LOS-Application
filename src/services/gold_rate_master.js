@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 import { getLoanProducts } from "./loanProducts";
 
 function getBankCode() {
@@ -34,15 +34,10 @@ function getRequestHeaders() {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   const bankCode = getBankCode();
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    Authorization: `Bearer ${authData.accessToken}`,
     ...(bankCode ? { "X-Bank-Code": bankCode } : {}),
   };
 }
@@ -93,7 +88,7 @@ function normalizeGoldRateMaster(master, masterIndex, fallbackId) {
 }
 
 function getErrorMessage(error, fallback) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const message = error.response?.data?.message || error.response?.data?.error;
     if (typeof message === "string" && message.trim()) return message;
     if (!error.response) return "Unable to reach the gold rate service. Check your connection and try again.";
@@ -103,7 +98,7 @@ function getErrorMessage(error, fallback) {
 
 async function requestGoldRateApi(method, path, data, signal, params) {
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `/api/gold-rate-proxy${path}`,
       data,

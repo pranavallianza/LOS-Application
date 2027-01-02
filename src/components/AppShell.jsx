@@ -34,8 +34,7 @@ export default function AppShell({ children, title }) {
     const hasStoredSession = () => {
       try {
         const storedAuth = window.localStorage.getItem('authData');
-        const auth = storedAuth ? JSON.parse(storedAuth) : null;
-        return typeof auth?.accessToken === 'string' && Boolean(auth.accessToken.trim());
+        return Boolean(storedAuth);
       } catch (error) {
         console.error('Unable to verify saved sign-in data.', error);
         return false;
@@ -109,11 +108,29 @@ export default function AppShell({ children, title }) {
   useEffect(() => {
     try {
       const storedAuth = window.localStorage.getItem('authData');
-      setAuthData(storedAuth ? JSON.parse(storedAuth) : null);
+      const parsed = storedAuth ? JSON.parse(storedAuth) : null;
+      const sanitized = sanitizeAuthData(parsed);
+      if (parsed && sanitized !== parsed) {
+        window.localStorage.setItem('authData', JSON.stringify(sanitized));
+      }
+      setAuthData(sanitized);
     } catch (error) {
       console.error('Unable to load saved sign-in data.', error);
     } finally {
       setAuthLoaded(true);
+    }
+
+    function sanitizeAuthData(value) {
+      if (!value || typeof value !== 'object') return value;
+      const result = { ...value };
+      delete result.accessToken;
+      delete result.refreshToken;
+      delete result.access_token;
+      delete result.refresh_token;
+      if (result.data && typeof result.data === 'object') {
+        result.data = sanitizeAuthData(result.data);
+      }
+      return result;
     }
   }, []);
 
@@ -134,8 +151,7 @@ export default function AppShell({ children, title }) {
   );
   const canViewPage = canAccessRoute(access, pathname);
   const currentUser = authData?.user || authData?.profile || authData;
-  const isAuthenticated =
-    typeof authData?.accessToken === 'string' && Boolean(authData.accessToken.trim());
+  const isAuthenticated = Boolean(authData);
 
   const handleLogout = async () => {
     try {

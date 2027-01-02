@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_URL = "/api/lookup-proxy";
 
@@ -15,20 +15,15 @@ function getRequestHeaders() {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   return {
     Accept: "application/json",
     "Content-Type": "application/json",
-    Authorization: `Bearer ${authData.accessToken}`,
   };
 }
 
 async function requestLookupApi(path, options = {}) {
   try {
-    const response = await axios({
+    const response = await apiClient({
       method: options.method || "GET",
       url: `${API_URL}${path}`,
       data: options.body,
@@ -44,7 +39,7 @@ async function requestLookupApi(path, options = {}) {
 
     return result;
   } catch (error) {
-    if (axios.isAxiosError(error)) {
+    if (apiClient.isAxiosError(error)) {
       const message = error.response?.data?.message || error.response?.data?.error;
       if (typeof message === "string" && message.trim()) throw new Error(message);
       if (!error.response) {

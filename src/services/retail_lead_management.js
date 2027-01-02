@@ -1,4 +1,4 @@
-import axios from 'axios';
+import apiClient from "./apiClient";
 
 const API_ROOT = '/api/lead-proxy';
 let lookupsRequest;
@@ -24,15 +24,11 @@ function getHeaders() {
   } catch {
     throw new Error('Authentication data is invalid. Please sign in again.');
   }
-
-  if (authData?.accessToken) {
-    headers.Authorization = `Bearer ${authData.accessToken}`;
-  }
   return headers;
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const message = responseData?.message || responseData?.error;
     if (typeof message === 'string' && message.trim()) return message;
@@ -50,7 +46,7 @@ function unwrapResponse(responseData) {
 
 async function request(method, path, { data, params } = {}) {
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `${getApiUrl()}${path}`,
       data,

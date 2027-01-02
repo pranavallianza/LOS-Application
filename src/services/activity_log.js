@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 
@@ -11,9 +11,6 @@ function getAuthHeaders() {
 
   try {
     const authData = JSON.parse(storedAuth);
-    if (authData?.accessToken) {
-      headers.Authorization = `Bearer ${authData.accessToken}`;
-    }
   } catch {
     throw new Error("Your sign-in data is invalid. Please sign in again.");
   }
@@ -50,7 +47,7 @@ export async function getActivityLogs({
   if (trimmedTo) params.toDate = trimmedTo;
 
   try {
-    const response = await axios.get(`${API_BASE_URL}/api/activity-logs`, {
+    const response = await apiClient.get(`${API_BASE_URL}/api/activity-logs`, {
       params,
       headers: getAuthHeaders(),
     });
@@ -72,7 +69,7 @@ export async function getActivityLogs({
       totalPages: Number(data.totalPages ?? 1),
     };
   } catch (error) {
-    if (axios.isAxiosError(error)) {
+    if (apiClient.isAxiosError(error)) {
       const message = error.response?.data?.message || error.response?.data?.error;
       throw new Error(message || "Unable to load activity logs.");
     }

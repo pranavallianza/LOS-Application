@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 const API_PATH = /\/api(?:\/v\d+)?$/i.test(API_BASE_URL || "")
@@ -34,16 +34,13 @@ function getHeaders() {
 
   if (typeof window !== "undefined") {
     const authData = JSON.parse(window.localStorage.getItem("authData") || "{}");
-    if (typeof authData?.accessToken === "string" && authData.accessToken) {
-      headers.Authorization = `Bearer ${authData.accessToken}`;
-    }
   }
 
   return headers;
 }
 
 function getErrorMessage(error, fallback) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const message = error.response?.data?.message || error.response?.data?.error;
     if (typeof message === "string" && message.trim()) return message;
     if (!error.response) {
@@ -59,7 +56,7 @@ async function request(method, path, data) {
   }
 
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `${API_PATH}${path}`,
       data,

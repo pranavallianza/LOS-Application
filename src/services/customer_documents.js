@@ -1,4 +1,4 @@
-import axios from "axios";
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, "");
 const MAX_DOCUMENT_SIZE = 5 * 1024 * 1024;
@@ -21,13 +21,8 @@ function getAuthHeaders() {
     throw new Error("Your session is invalid. Please sign in again.");
   }
 
-  if (!authData?.accessToken) {
-    throw new Error("Your session has expired. Please sign in again.");
-  }
-
   const headers = {
     Accept: "application/json",
-    Authorization: `Bearer ${authData.accessToken}`,
   };
   const bankCode = process.env.NEXT_PUBLIC_BANK_CODE?.trim()
     || authData?.bankCode
@@ -88,7 +83,7 @@ function ensureSuccessfulResponse(result, fallback) {
 }
 
 async function getErrorMessage(error, fallback) {
-  if (!axios.isAxiosError(error)) {
+  if (!apiClient.isAxiosError(error)) {
     return error instanceof Error ? error.message : fallback;
   }
 
@@ -152,7 +147,7 @@ function createDocumentFormData({ file, documentTypeCode, expiryDate, remarks })
 
 export async function getCustomerDocuments(customerCode, signal) {
   return requestWithMessage(async () => {
-    const response = await axios.get(getCustomerDocumentsUrl(customerCode), {
+    const response = await apiClient.get(getCustomerDocumentsUrl(customerCode), {
       headers: getAuthHeaders(),
       signal,
     });
@@ -166,7 +161,7 @@ export async function uploadCustomerDocument(customerCode, document) {
   }
 
   return requestWithMessage(async () => {
-    const response = await axios.post(
+    const response = await apiClient.post(
       getCustomerDocumentsUrl(customerCode),
       createDocumentFormData(document),
       { headers: getAuthHeaders() },
@@ -177,7 +172,7 @@ export async function uploadCustomerDocument(customerCode, document) {
 
 export async function replaceCustomerDocument(customerCode, documentId, document) {
   return requestWithMessage(async () => {
-    const response = await axios.post(
+    const response = await apiClient.post(
       getDocumentUrl(customerCode, documentId),
       createDocumentFormData(document),
       { headers: getAuthHeaders() },
@@ -188,7 +183,7 @@ export async function replaceCustomerDocument(customerCode, documentId, document
 
 export async function deleteCustomerDocument(customerCode, documentId) {
   return requestWithMessage(async () => {
-    const response = await axios.delete(getDocumentUrl(customerCode, documentId), {
+    const response = await apiClient.delete(getDocumentUrl(customerCode, documentId), {
       headers: getAuthHeaders(),
     });
     return ensureSuccessfulResponse(response.data, "Unable to delete the document.");
@@ -201,7 +196,7 @@ export async function getCustomerDocumentFile(customerCode, documentId, action) 
   }
 
   return requestWithMessage(async () => {
-    const response = await axios.get(
+    const response = await apiClient.get(
       getDocumentUrl(customerCode, documentId, action),
       {
         headers: { ...getAuthHeaders(), Accept: "*/*" },

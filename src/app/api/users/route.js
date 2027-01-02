@@ -15,10 +15,6 @@ function getUsersApiUrl(request) {
 }
 
 async function proxyUsersRequest(request, method) {
-  const authorization = request.headers.get('authorization');
-  if (!authorization?.startsWith('Bearer ')) {
-    return Response.json({ message: 'Sign in to access users.' }, { status: 401 });
-  }
 
   let url;
   try {
@@ -36,7 +32,7 @@ async function proxyUsersRequest(request, method) {
     upstream = await fetch(url, {
       method,
       headers: {
-        Authorization: authorization,
+        Cookie: request.headers.get('cookie') || '',
         Accept: 'application/json',
         ...(bankCode ? { 'X-Bank-Code': bankCode } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),

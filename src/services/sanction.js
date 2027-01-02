@@ -1,4 +1,4 @@
-import axios from 'axios';
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
 const API_ROOT = API_BASE_URL
@@ -7,21 +7,8 @@ const API_ROOT = API_BASE_URL
     : `${API_BASE_URL}/api`
   : '';
 
-function getAccessToken() {
-  let authData;
-  try {
-    authData = JSON.parse(window.localStorage.getItem('authData') || 'null');
-  } catch {
-    throw new Error('Your session is invalid. Please sign in again.');
-  }
-  if (!authData?.accessToken) {
-    throw new Error('Your session has expired. Please sign in again.');
-  }
-  return authData.accessToken;
-}
-
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const data = error.response?.data;
     const message = data?.message || data?.error;
     if (typeof message === 'string' && message.trim()) return message;
@@ -37,7 +24,7 @@ async function request(method, path, { data, params, signal, responseType } = {}
     throw new Error('NEXT_PUBLIC_API_URL is not configured.');
   }
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `${API_ROOT}${path}`,
       data,
@@ -47,7 +34,6 @@ async function request(method, path, { data, params, signal, responseType } = {}
       headers: {
         Accept: responseType === 'blob' ? '*/*' : 'application/json',
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${getAccessToken()}`,
       },
     });
     if (responseType === 'blob') return response.data;
@@ -56,7 +42,7 @@ async function request(method, path, { data, params, signal, responseType } = {}
     }
     return response.data;
   } catch (error) {
-    if (axios.isCancel(error)) throw error;
+    if (apiClient.isCancel(error)) throw error;
     throw new Error(getErrorMessage(error));
   }
 }

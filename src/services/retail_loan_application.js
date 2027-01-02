@@ -1,4 +1,4 @@
-import axios from 'axios';
+import apiClient from "./apiClient";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL?.trim().replace(/\/+$/, '') || '';
 const API_ROOT = API_BASE_URL
@@ -12,28 +12,11 @@ function getRequestHeaders() {
     Accept: 'application/json',
     'Content-Type': 'application/json',
   };
-  const storedAuthData = window.localStorage.getItem('authData');
-  if (!storedAuthData) {
-    throw new Error('Your session is unavailable. Please sign in again.');
-  }
-
-  let authData;
-  try {
-    authData = JSON.parse(storedAuthData);
-  } catch {
-    throw new Error('Your session is invalid. Please sign in again.');
-  }
-
-  if (!authData?.accessToken) {
-    throw new Error('Your session has expired. Please sign in again.');
-  }
-
-  headers.Authorization = `Bearer ${authData.accessToken}`;
   return headers;
 }
 
 function getErrorMessage(error) {
-  if (axios.isAxiosError(error)) {
+  if (apiClient.isAxiosError(error)) {
     const responseData = error.response?.data;
     const responseText = typeof responseData === 'string'
       ? responseData
@@ -67,7 +50,7 @@ async function request(method, path, { data, params, signal } = {}) {
   }
 
   try {
-    const response = await axios({
+    const response = await apiClient({
       method,
       url: `${API_ROOT}${path}`,
       data,
