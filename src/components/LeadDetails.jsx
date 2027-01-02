@@ -17,6 +17,8 @@ const leadDetailsStyles = `
 .lead-detail-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
 .lead-detail-actions button{min-height:36px;padding:0 12px;border-radius:6px;font-size:11px;font-weight:700}
 .lead-detail-edit{border:1px solid #177e7a;background:#177e7a;color:#fff}
+.lead-detail-approve{border:1px solid #315f80;background:#315f80;color:#fff}
+.lead-detail-approve:disabled,.lead-detail-edit:disabled{cursor:not-allowed;opacity:.65}
 .lead-detail-back{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:36px;padding:0 12px;border:1px solid #d4e1de;border-radius:6px;background:#fff;color:#496463;font-size:11px;font-weight:700}
 .lead-detail-hero{display:flex;align-items:center;gap:16px;margin:18px 22px 0;padding:19px 21px;border:1px solid #dce9e4;border-radius:12px;background:linear-gradient(115deg,#eaf5f1 0%,#fff 72%);box-shadow:0 5px 18px rgba(30,77,70,.05)}
 .lead-detail-avatar{display:grid;width:54px;height:54px;flex:0 0 54px;place-items:center;border:1px solid #bdd9d0;border-radius:15px;background:#d7ece4;color:#28776d;font-size:18px;font-weight:800}
@@ -44,7 +46,7 @@ const leadDetailsStyles = `
 `;
 
 
-export default function LeadDetails({ lead, open, onClose, onEdit, loading = false, error = '', onRetry }) {
+export default function LeadDetails({ lead, open, onClose, onEdit, onApprove, approvalLoading = false, loading = false, error = '', onRetry }) {
   const [copied, setCopied] = useState(false);
 
   if (!open || !lead) return null;
@@ -216,6 +218,16 @@ export default function LeadDetails({ lead, open, onClose, onEdit, loading = fal
             </h2>
           </div>
           <div className="lead-detail-actions">
+            {onApprove && (
+              <button
+                type="button"
+                className="lead-detail-approve"
+                onClick={() => onApprove(lead)}
+                disabled={loading || approvalLoading}
+              >
+                <Check size={15} /> {approvalLoading ? 'Approving...' : 'Approve'}
+              </button>
+            )}
             {onEdit && (
               <button
                 type="button"

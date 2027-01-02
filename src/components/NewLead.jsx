@@ -1025,6 +1025,51 @@ const newLeadCreationStyles = `
 .lead-full-page.lead-create-page .lead-referral-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 16px}
 .lead-full-page.lead-create-page .lead-referral-grid .lead-referral-partner-name,.lead-full-page.lead-create-page .lead-referral-grid .lead-referral-employee-name{width:100%;max-width:none}
 .lead-full-page.lead-create-page .lead-referral-grid .lead-referral-partner-name input,.lead-full-page.lead-create-page .lead-referral-grid .lead-referral-employee-name input{box-sizing:border-box;width:100%!important;max-width:none!important;justify-self:stretch!important}
+.lead-full-page.lead-create-page{font-family:"DM Sans","Segoe UI",Arial,sans-serif;color:#263b49;background:#f4f7fa}
+.lead-full-page.lead-create-page .loan-application-card.lead-onboarding-card{border:1px solid #b5c8d6;border-radius:4px;background:#fff;box-shadow:none}
+.lead-full-page.lead-create-page .loan-stepper.lead-section-tabs{align-items:flex-end;gap:2px;margin-bottom:0;padding:0 8px;border-bottom:1px solid #b5c8d6;background:transparent}
+.lead-full-page.lead-create-page .lead-section-tabs .loan-step{height:auto;min-height:32px;padding:5px 10px;border:1px solid #b5c8d6;border-bottom:0;border-radius:3px 3px 0 0;background:#f7fbff;color:#31566f;font-family:inherit;font-size:11px;font-weight:600;white-space:nowrap}
+.lead-full-page.lead-create-page .lead-section-tabs .loan-step.active{border-color:#8eafc4;background:#eaf4f8;color:#244e6c;box-shadow:inset 0 -2px #315f80}
+.lead-full-page.lead-create-page .lead-section-tabs .loan-step.done{color:#2c705e}
+.lead-full-page.lead-create-page .lead-section-tabs .loan-step:disabled{opacity:.72}
+.lead-full-page.lead-create-page .lead-section-back{order:-1;align-self:center;margin-left:0!important;border:1px solid #315f80;border-radius:3px;background:#315f80;color:#fff}
+.lead-full-page.lead-create-page .lead-section-back:hover{background:#244e6c}
+.lead-full-page.lead-create-page .lead-step-panel{padding:14px 16px;border:1px solid #b5c8d6;border-top:0;border-radius:0 0 4px 4px;background:#f2f7fa;box-shadow:none}
+.lead-full-page.lead-create-page .lead-step-panel>h2{margin-bottom:12px;padding-bottom:8px;border-bottom-color:#cddde7;color:#244e6c;font-family:inherit;font-size:15px;font-weight:700}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field{grid-template-columns:minmax(112px,130px) minmax(0,1fr);column-gap:4px;row-gap:7px;color:#31566f;font-family:inherit;font-size:12px;font-weight:600;line-height:1.35}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field>span{justify-self:start;text-align:left}
+.lead-full-page.lead-create-page .lead-step-panel .lead-personal-grid .lead-prefix-field{grid-template-columns:max-content 112px!important;column-gap:4px;align-items:center}
+.lead-full-page.lead-create-page .lead-step-panel .lead-personal-grid .lead-prefix-field select{width:112px!important;max-width:112px!important;justify-self:start!important}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field[style*="flex-direction: column"]{display:grid!important}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field>input,.lead-full-page.lead-create-page .lead-step-panel .lead-field>select,.lead-full-page.lead-create-page .lead-step-panel .lead-field>.lead-calendar-picker .lead-date-picker-trigger{width:100%!important;max-width:none!important;height:40px!important;min-height:40px!important;padding:0 10px!important;border:1px solid #b5c8d6!important;border-radius:4px!important;background-color:#f7fbff!important;color:#244e6c!important;font-family:inherit;font-size:12px!important;font-weight:400;box-shadow:none}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field>input:focus,.lead-full-page.lead-create-page .lead-step-panel .lead-field>select:focus,.lead-full-page.lead-create-page .lead-step-panel .lead-field>.lead-calendar-picker .lead-date-picker-trigger:focus-visible{border-color:#517e9d!important;outline:none;box-shadow:0 0 0 3px rgba(49,95,128,.12)}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field>input[readonly],.lead-full-page.lead-create-page .lead-step-panel .lead-field>input:disabled,.lead-full-page.lead-create-page .lead-step-panel .lead-field>select:disabled{background-color:#f1f5f7!important;color:#667987!important}
+.lead-full-page.lead-create-page .lead-step-panel .lead-field>input[aria-invalid=true]{border-color:#bd4848!important;background-color:#fffafa!important}
+.lead-full-page.lead-create-page .lead-step-panel .lead-otp-combo{grid-template-columns:minmax(120px,1fr) auto;gap:10px}
+.lead-full-page.lead-create-page .lead-step-panel .lead-otp-combo .lead-field{display:flex;flex-direction:column;gap:6px}
+.lead-full-page.lead-create-page .lead-step-panel .lead-otp-combo .lead-field input{width:120px!important;max-width:120px!important;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:.12em}
+.lead-full-page.lead-create-page .lead-step-panel .lead-pan-identity-row>.lead-field>input[name="panCard"],.lead-full-page.lead-create-page .lead-step-panel .lead-personal-identity-row>.lead-field>input[name="aadhaarCard"]{width:100%!important;max-width:260px!important;justify-self:start!important}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions button,.lead-full-page.lead-create-page .lead-verify-button,.lead-full-page.lead-create-page .lead-otp-verify,.lead-full-page.lead-create-page .lead-table-add,.lead-full-page.lead-create-page .lead-data-table td button,.lead-full-page.lead-create-page .loan-form-actions .lead-section-back,.lead-full-page.lead-create-page .loan-form-actions .loan-back-button{height:32px;min-height:32px;border:1px solid #b5c8d6;border-radius:3px;background:#f7fbff;color:#244e6c;font-family:inherit;font-size:11px;font-weight:600}
+.lead-full-page.lead-create-page .lead-personal-grid>.lead-personal-actions button:hover,.lead-full-page.lead-create-page .lead-verify-button:hover,.lead-full-page.lead-create-page .lead-otp-verify:hover,.lead-full-page.lead-create-page .lead-table-add:hover,.lead-full-page.lead-create-page .lead-data-table td button:hover,.lead-full-page.lead-create-page .loan-form-actions .loan-back-button:hover{background:#eaf2f7}
+.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button{height:36px!important;min-height:36px!important;border:1px solid #315f80!important;border-radius:3px!important;background:#315f80!important;color:#fff!important;font-family:inherit;font-size:12px;font-weight:650;box-shadow:none}
+.lead-full-page.lead-create-page .loan-form-actions .loan-continue-button:hover{background:#244e6c}
+.lead-full-page.lead-create-page .loan-form-actions .loan-back-button{height:36px!important;min-height:36px!important;min-width:104px}
+.lead-full-page.lead-create-page .lead-modal-footer{justify-content:flex-end!important;min-height:54px;margin-top:12px;padding:8px 12px;border:1px solid #b5c8d6;border-top:1px solid #b5c8d6;background:#f2f7fa}
+.lead-full-page.lead-create-page .lead-data-table td input{height:36px;min-height:36px;padding:0 8px;border-color:#b5c8d6;border-radius:4px;background:#f7fbff!important;color:#244e6c;font-family:inherit;font-size:12px}
+@media(max-width:760px){.lead-full-page.lead-create-page .lead-step-panel{padding:14px}.lead-full-page.lead-create-page .lead-step-panel .lead-field{grid-template-columns:minmax(100px,115px) minmax(0,1fr)!important}.lead-full-page.lead-create-page .loan-stepper.lead-section-tabs{gap:4px}.lead-full-page.lead-create-page .lead-section-tabs .loan-step{min-height:32px;padding:5px 10px}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-step-panel{padding:12px 10px}.lead-full-page.lead-create-page .lead-step-panel .lead-field{grid-template-columns:1fr!important}.lead-full-page.lead-create-page .lead-step-panel .lead-field>span{justify-self:start;text-align:left}.lead-full-page.lead-create-page .lead-section-tabs .loan-step{min-height:34px;padding:5px 9px}.lead-full-page.lead-create-page .lead-step-panel .lead-otp-combo{grid-template-columns:minmax(120px,1fr) auto}.lead-full-page.lead-create-page .lead-modal-footer{justify-content:flex-end!important}}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;width:100%;max-width:none}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-name-row{display:grid!important;grid-template-columns:190px repeat(3,minmax(0,1fr));align-items:end;gap:12px}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-demographics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:12px}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-identity-row{display:grid;grid-template-columns:minmax(0,1fr) 140px minmax(0,1fr);align-items:end;gap:12px;max-width:none}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-pan-identity-row>.lead-field,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-identity-row>.lead-field{grid-column:1!important;max-width:none}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-identity-validation{grid-column:2!important;justify-self:start;align-self:end}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo{grid-column:3!important;justify-self:start;align-self:end;width:100%;max-width:290px!important;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo .lead-field{grid-template-columns:minmax(68px,76px) minmax(0,120px)!important;column-gap:5px}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo .lead-field input{width:120px!important;max-width:120px!important}
+.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-followup-grid{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"mobile email ." "residential gender marital" "passport expiry income";gap:12px 16px;max-width:none}
+@media(max-width:1000px){.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-name-row,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-demographics{grid-template-columns:repeat(2,minmax(0,1fr))}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-identity-row{grid-template-columns:minmax(0,1fr) 140px}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo{grid-column:1/-1!important;max-width:360px!important}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-followup-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"mobile email" "residential gender" "marital passport" "expiry income"}}
+@media(max-width:560px){.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-name-row,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-demographics,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-followup-grid{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-pan-identity-row,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-personal-identity-row{grid-template-columns:1fr}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-identity-validation,.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo{grid-column:1!important}.lead-full-page.lead-create-page .lead-step-panel[data-lead-step="0"] .lead-otp-combo{max-width:100%!important}}
 `;
 
 export default function NewLead({ open, onClose, onCreate, onUpdate, initialData = null }) {
@@ -1278,6 +1323,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (name === 'mobileNumber' && !/^[6-9]\d{9}$/.test(text)) {
       return 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
     }
+    if (name === 'email' && !text.trim()) return 'Email address is required.';
     if (['email', 'empEmailId'].includes(name) && text && !new RegExp(`^(?:${EMAIL_PATTERN})$`).test(text)) {
       return 'Enter a valid email address with a complete domain.';
     }
@@ -1714,9 +1760,9 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
           {getVisibleFieldError('mobileNumber', form.mobileNumber) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('mobileNumber', form.mobileNumber)}</p> : null}
         </label>
         <label className="lead-field lead-email-field">
-          <span>Email ID</span>
-          <input name="email" type="email" value={form.email} onChange={handleChange} maxLength={254} pattern={EMAIL_PATTERN} autoComplete="email" title="Enter a valid email address with a complete domain." aria-invalid={Boolean(form.email && getFieldValidationMessage('email', form.email))} />
-          {form.email && getFieldValidationMessage('email', form.email) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getFieldValidationMessage('email', form.email)}</p> : null}
+          <span>Email ID <em>*</em></span>
+          <input name="email" type="email" value={form.email} onChange={handleChange} maxLength={254} pattern={EMAIL_PATTERN} autoComplete="email" required title="Enter a valid email address with a complete domain." aria-invalid={Boolean(getVisibleFieldError('email', form.email))} />
+          {getVisibleFieldError('email', form.email) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('email', form.email)}</p> : null}
         </label>
         <label className="lead-field lead-contact-residential">
           <span>Residential Status</span>
