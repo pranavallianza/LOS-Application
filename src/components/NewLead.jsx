@@ -187,6 +187,18 @@ const creditFacilityFields = {
     ['outstanding', 'Outstanding'],
   ],
 };
+const getCreditAccountError = (value) => {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  if (!/^\d+$/.test(text)) return 'Account Number must contain numeric digits only.';
+  if (text.length < 9 || text.length > 18) return 'Account Number must contain 9 to 18 digits.';
+  return '';
+};
+const getBankNameError = (value) => {
+  const text = String(value ?? '').trim();
+  if (!text) return '';
+  return /^[\p{L} ]+$/u.test(text) ? '' : 'Bank Name must contain letters and spaces only.';
+};
 const addressFields = [
   ['addressType', 'Address Type'],
   ['flatBuildingName', 'Flat / Building'],
@@ -209,11 +221,17 @@ const getCreditFacilityError = (collection, facility) => {
       return value && (!numberPattern.test(value) || !Number.isFinite(Number(value)));
     })
     .map(([, label]) => label);
+  const bankNameError = collection === 'otherBankCreditFacilities'
+    ? getBankNameError(facility.bankName)
+    : '';
+  const accountNumberError = getCreditAccountError(facility.accountNumber);
 
-  if (!missing.length && !invalidNumbers.length) return '';
+  if (!missing.length && !invalidNumbers.length && !bankNameError && !accountNumberError) return '';
   return [
     missing.length ? `Complete ${missing.join(', ')}.` : '',
     invalidNumbers.length ? `Enter valid non-negative numbers for ${invalidNumbers.join(', ')}.` : '',
+    bankNameError,
+    accountNumberError,
   ].filter(Boolean).join(' ');
 };
 const getAddressError = (address) => {
@@ -1206,11 +1224,31 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       const activeProducts = items
         .filter((product) => isEnabled(product.isActive ?? product.is_active ?? product.active)
           && String(product.status || 'ACTIVE').toUpperCase() === 'ACTIVE')
-        .map((product, index) => ({
-          id: product.id ?? product.productCode ?? `loan-product-${index}`,
-          code: String(product.productCode ?? '').trim(),
-          name: String(product.productName ?? '').trim(),
-        }))
+        .map((product, index) => {
+          const numberFrom = (...keys) => {
+            for (const key of keys) {
+              const raw = product[key];
+              if (raw !== undefined && raw !== null && raw !== '') {
+                const parsed = Number(raw);
+                if (Number.isFinite(parsed)) return parsed;
+              }
+            }
+            return null;
+          };
+          return {
+            id: product.id ?? product.productCode ?? `loan-product-${index}`,
+            code: String(product.productCode ?? '').trim(),
+            name: String(product.productName ?? '').trim(),
+            minInterestRate: numberFrom(
+              'minInterestRate', 'minimumInterestRate', 'interestRateMin', 'minRate',
+              'min_interest_rate', 'minimum_interest_rate', 'interest_rate_min'
+            ),
+            maxInterestRate: numberFrom(
+              'maxInterestRate', 'maximumInterestRate', 'interestRateMax', 'maxRate',
+              'max_interest_rate', 'maximum_interest_rate', 'interest_rate_max'
+            ),
+          };
+        })
         .filter((product) => product.code && product.name);
 
       if (isCurrent) setLoanProducts(activeProducts);
@@ -1314,11 +1352,19 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     && form.collateral !== ''
     && Number(form.collateral) >= Number(form.loanAmount);
   const downPaymentError = downPaymentMessage || (downPaymentExceedsLoan ? 'Down payment below the loan amount.' : '');
+  const selectedLoanProduct = loanProducts.find((option) =>
+    option.code === form.loanProductType
+    || normalizeLookupValue(option.name) === normalizeLookupValue(form.loanProductType));
+  const configuredMinInterestRate = selectedLoanProduct?.minInterestRate;
+  const configuredMaxInterestRate = selectedLoanProduct?.maxInterestRate;
 
   const getFieldValidationMessage = (name, value) => {
     const text = String(value ?? '');
     if (name === 'branch' && !text.trim()) return 'Branch is required.';
     if (name === 'dateOfBirth' && !text) return 'Date of Birth is required.';
+    if (name === 'dateOfBirth' && text && getAgeFromDob(text) < 18) {
+      return 'Applicant must be at least 18 years old.';
+    }
     if (['firstName', 'lastName'].includes(name) && !text.trim()) return 'This field is required.';
     if (name === 'mobileNumber' && !/^[6-9]\d{9}$/.test(text)) {
       return 'Enter a 10-digit mobile number starting with 6, 7, 8, or 9.';
@@ -1330,9 +1376,39 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     if (name === 'loanAmount' && text && (!/^\d{1,12}$/.test(text) || Number(text) <= 0)) {
       return 'Enter a positive loan amount of up to 12 digits.';
     }
-    if (name === 'interestRate' && text
-      && (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(text) || Number(text) < 0 || Number(text) > 100)) {
-      return 'Enter an interest rate from 0 to 100 with up to 2 decimal places.';
+    if (name === 'interestRate' && text) {
+      if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(text)) {
+        return 'Enter a valid interest rate with up to 2 decimal places.';
+      }
+      const rate = Number(text);
+      if (Number.isFinite(configuredMinInterestRate) && rate < configuredMinInterestRate) {
+        return `Interest Rate must be at least ${configuredMinInterestRate}% for the selected product.`;
+      }
+      if (Number.isFinite(configuredMaxInterestRate) && rate > configuredMaxInterestRate) {
+        return `Interest Rate must not exceed ${configuredMaxInterestRate}% for the selected product.`;
+      }
+      if (!Number.isFinite(configuredMinInterestRate) && !Number.isFinite(configuredMaxInterestRate) && (rate < 0 || rate > 100)) {
+        return 'Enter an interest rate from 0 to 100 with up to 2 decimal places.';
+      }
+    }
+    if (name === 'partnerId' && text && !/^[A-Za-z0-9]+$/.test(text)) {
+      return 'Sourcing Agent / Partner ID must contain letters and numbers only.';
+    }
+    if (name === 'partnerName' && text && !/^[\p{L} ]+$/u.test(text)) {
+      return 'Agent / Partner Name must contain letters and spaces only.';
+    }
+    if (name === 'partnerName' && text && text.length > 60) {
+      return 'Agent / Partner Name must not exceed 60 characters.';
+    }
+    if (name === 'employeeId' && text) {
+      if (text.length < 3 || text.length > 20) return 'Emp ID must be between 3 and 20 characters.';
+      if (!/^[A-Za-z0-9_-]+$/.test(text)) return 'Emp ID can only contain letters, numbers, hyphens, and underscores.';
+    }
+    if (name === 'employeeName' && text && !/^[\p{L} ]+$/u.test(text)) {
+      return 'Emp Name must contain letters and spaces only.';
+    }
+    if (name === 'employeeName' && text && text.length > 60) {
+      return 'Emp Name must not exceed 60 characters.';
     }
     if (name === 'otherLoanPurpose' && isOtherLoanPurpose && !text.trim()) {
       return 'Enter the specific purpose of the loan.';
@@ -1378,15 +1454,30 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
   };
 
   const updateRow = (collection, index, field, value) => {
+    let normalizedValue = value;
+    if (field === 'bankName') {
+      normalizedValue = value.replace(/[^\p{L} ]/gu, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 100);
+    }
+    if (field === 'accountNumber') {
+      normalizedValue = value.replace(/\D/g, '').slice(0, 18);
+    }
     setForm((current) => ({
       ...current,
       [collection]: current[collection].map((row, rowIndex) => (
-        rowIndex === index ? { ...row, [field]: value } : row
+        rowIndex === index ? { ...row, [field]: normalizedValue } : row
       )),
     }));
     setTouchedFields((current) => ({ ...current, [`${collection}.${index}.${field}`]: true }));
     if (creditFacilityFields[collection]) {
-      setCreditFacilityErrors((current) => ({ ...current, [collection]: '' }));
+      const nextRow = { ...form[collection][index], [field]: normalizedValue };
+      const rowError = getBankNameError(nextRow.bankName)
+        || getCreditAccountError(nextRow.accountNumber);
+      setCreditFacilityErrors((current) => ({
+        ...current,
+        [collection]: rowError
+          ? `Facility ${index + 1}: ${rowError}`
+          : '',
+      }));
     }
   };
     const removeRow = (collection, index) => {
@@ -1428,6 +1519,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       : ['firstName', 'middleName', 'lastName', 'designation'].includes(name) ? sanitizedText.slice(0, 50)
       : name === 'employerName' ? sanitizedText
       : name === 'loanAmount' ? value.includes('-') ? '' : value.replace(/\D/g, '').slice(0, 12)
+      : name === 'partnerId' ? value.replace(/[^A-Za-z0-9]/g, '').slice(0, 40)
+      : name === 'partnerName' ? value.replace(/[^\p{L} ]/gu, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 60)
+      : name === 'employeeId' ? value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 20)
+      : name === 'employeeName' ? value.replace(/[^\p{L} ]/gu, '').replace(/ {2,}/g, ' ').replace(/^ +/, '').slice(0, 60)
       : ['interestRate', 'yearsOfService', 'annualIncome', 'takeHomePay'].includes(name) ? (() => {
         if (value.includes('-')) return '';
         const numeric = value.replace(/[^\d.]/g, '');
@@ -1542,6 +1637,23 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
       }
     }
 
+    if (step === 3) {
+      const invalidCollection = ['existingBankCreditFacilities', 'otherBankCreditFacilities'].find((collection) =>
+        form[collection].some((facility) =>
+          Object.values(facility).some((fieldValue) => String(fieldValue ?? '').trim())
+          && getCreditFacilityError(collection, facility)));
+      if (invalidCollection) {
+        const facilityIndex = form[invalidCollection].findIndex((facility) =>
+          Object.values(facility).some((fieldValue) => String(fieldValue ?? '').trim())
+          && getCreditFacilityError(invalidCollection, facility));
+        setCreditFacilityErrors((current) => ({
+          ...current,
+          [invalidCollection]: `Facility ${facilityIndex + 1}: ${getCreditFacilityError(invalidCollection, form[invalidCollection][facilityIndex])}`,
+        }));
+        return false;
+      }
+    }
+
     if (step === 0) {
       const aadhaarField = activePanel.querySelector('input[name="aadhaarCard"]');
       const aadhaar = form.aadhaarCard;
@@ -1570,6 +1682,10 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     }
 
     if (step === 0 && !form.dateOfBirth) {
+      activePanel.querySelector('[data-date-picker-trigger="dateOfBirth"]')?.focus();
+      return false;
+    }
+    if (step === 0 && form.dateOfBirth && getAgeFromDob(form.dateOfBirth) < 18) {
       activePanel.querySelector('[data-date-picker-trigger="dateOfBirth"]')?.focus();
       return false;
     }
@@ -2087,7 +2203,7 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
                     <td data-label="Facility">{index + 1}</td>
                     {collection === 'existingBankCreditFacilities' ? (
                       <>
-                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
+                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} inputMode="numeric" pattern="[0-9]{9,18}" maxLength={18} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} title="Enter 9 to 18 numeric digits." /></td>
                         <td data-label="Loan Type"><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
                         <td data-label="Limit"><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
                         <td data-label="EMI"><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
@@ -2097,8 +2213,8 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
                       </>
                     ) : (
                       <>
-                        <td data-label="Bank Name"><input aria-label={`${title} ${index + 1} bank name`} value={facility.bankName} maxLength={100} onChange={(event) => updateRow(collection, index, 'bankName', event.target.value)} /></td>
-                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} maxLength={30} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} /></td>
+                        <td data-label="Bank Name"><input aria-label={`${title} ${index + 1} bank name`} value={facility.bankName} maxLength={100} onChange={(event) => updateRow(collection, index, 'bankName', event.target.value)} title="Enter letters and spaces only." /></td>
+                        <td data-label="Account Number"><input aria-label={`${title} ${index + 1} account number`} value={facility.accountNumber} inputMode="numeric" pattern="[0-9]{9,18}" maxLength={18} onChange={(event) => updateRow(collection, index, 'accountNumber', event.target.value)} title="Enter 9 to 18 numeric digits." /></td>
                         <td data-label="Loan Type"><input aria-label={`${title} ${index + 1} loan type`} value={facility.loanType} maxLength={50} onChange={(event) => updateRow(collection, index, 'loanType', event.target.value)} /></td>
                         <td data-label="Limit"><input aria-label={`${title} ${index + 1} limit`} type="number" min="0" step="0.01" value={facility.limit} onChange={(event) => updateRow(collection, index, 'limit', event.target.value)} /></td>
                         <td data-label="EMI"><input aria-label={`${title} ${index + 1} EMI`} type="number" min="0" step="0.01" value={facility.emi} onChange={(event) => updateRow(collection, index, 'emi', event.target.value)} /></td>
@@ -2165,22 +2281,26 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
 
         <label className="lead-field lead-referral-partner-id">
           <span>Sourcing Agent / Partner ID</span>
-          <input name="partnerId" value={form.partnerId} onChange={handleChange} disabled={!referralEnabled} />
+          <input name="partnerId" value={form.partnerId} onChange={handleChange} disabled={!referralEnabled} maxLength={40} pattern="[A-Za-z0-9]+" title="Enter letters and numbers only." aria-invalid={Boolean(getVisibleFieldError('partnerId', form.partnerId))} />
+          {getVisibleFieldError('partnerId', form.partnerId) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('partnerId', form.partnerId)}</p> : null}
         </label>
 
         <label className="lead-field lead-referral-partner-name">
           <span>Agent / Partner Name</span>
-          <input name="partnerName" value={form.partnerName} onChange={handleChange} disabled={!referralEnabled} />
+          <input name="partnerName" value={form.partnerName} onChange={handleChange} disabled={!referralEnabled} maxLength={60} title="Enter letters and spaces only. Maximum 60 characters." aria-invalid={Boolean(getVisibleFieldError('partnerName', form.partnerName))} />
+          {getVisibleFieldError('partnerName', form.partnerName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('partnerName', form.partnerName)}</p> : null}
         </label>
 
         <label className="lead-field lead-referral-employee-id">
           <span>Emp ID</span>
-          <input name="employeeId" value={form.employeeId} onChange={handleChange} disabled={!referralEnabled} />
+          <input name="employeeId" value={form.employeeId} onChange={handleChange} disabled={!referralEnabled} maxLength={20} pattern="[A-Za-z0-9_-]{3,20}" title="Enter 3 to 20 letters, numbers, hyphens, or underscores." aria-invalid={Boolean(getVisibleFieldError('employeeId', form.employeeId))} />
+          {getVisibleFieldError('employeeId', form.employeeId) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employeeId', form.employeeId)}</p> : null}
         </label>
 
         <label className="lead-field lead-referral-employee-name">
           <span>Emp Name</span>
-          <input name="employeeName" value={form.employeeName} onChange={handleChange} disabled={!referralEnabled} />
+          <input name="employeeName" value={form.employeeName} onChange={handleChange} disabled={!referralEnabled} maxLength={60} title="Enter letters and spaces only. Maximum 60 characters." aria-invalid={Boolean(getVisibleFieldError('employeeName', form.employeeName))} />
+          {getVisibleFieldError('employeeName', form.employeeName) ? <p className="lead-inline-hint lead-inline-hint-error" role="alert">{getVisibleFieldError('employeeName', form.employeeName)}</p> : null}
         </label>
       </div>
     );
@@ -2237,6 +2357,27 @@ export default function NewLead({ open, onClose, onCreate, onUpdate, initialData
     setSubmissionError('');
 
     if (!validateStep()) return;
+    if (form.dateOfBirth && getAgeFromDob(form.dateOfBirth) < 18) {
+      setSubmissionError('Applicant must be at least 18 years old.');
+      return;
+    }
+    const invalidFacilityCollection = ['existingBankCreditFacilities', 'otherBankCreditFacilities'].find((collection) =>
+      form[collection].some((facility) =>
+        Object.values(facility).some((fieldValue) => String(fieldValue ?? '').trim())
+        && getCreditFacilityError(collection, facility)));
+    if (invalidFacilityCollection) {
+      const invalidFacilityIndex = form[invalidFacilityCollection].findIndex((facility) =>
+        Object.values(facility).some((fieldValue) => String(fieldValue ?? '').trim())
+        && getCreditFacilityError(invalidFacilityCollection, facility));
+      setSubmissionError(`Facility ${invalidFacilityIndex + 1}: ${getCreditFacilityError(invalidFacilityCollection, form[invalidFacilityCollection][invalidFacilityIndex])}`);
+      return;
+    }
+    const referralInvalidField = ['partnerId', 'partnerName', 'employeeId', 'employeeName']
+      .find((name) => getFieldValidationMessage(name, form[name]));
+    if (referralInvalidField) {
+      setSubmissionError(getFieldValidationMessage(referralInvalidField, form[referralInvalidField]));
+      return;
+    }
 
     const customerName = [form.namePrefix, form.firstName, form.middleName, form.lastName].filter(Boolean).join(' ').trim();
     const statusLookupOptions = getStatusLookupOptions(lookups);
